@@ -17,6 +17,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -84,7 +85,7 @@ final class Overlay {
         bus.addListener((ScreenEvent.RenderInventoryMobEffects e) -> {
             if (isOn() && list.size() > 0) e.setCompact(true);
         });
-        bus.addListener((ScreenEvent.MouseButtonPressed.Pre e) -> {
+        bus.addListener(EventPriority.HIGH, (ScreenEvent.MouseButtonPressed.Pre e) -> {   // before JEI, which has the machines' arrows too
             if (!ready(e.getScreen())) return;
             if (press(e.getMouseButtonEvent(), e.isDoubleClick())) {
                 pressed = e.getButton();
