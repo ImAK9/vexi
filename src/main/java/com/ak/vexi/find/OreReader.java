@@ -102,7 +102,7 @@ public final class OreReader {
             for (Block b : blocks) for (ItemStack s : drops.apply(b)) if (gives.stream().noneMatch(o -> ItemStack.isSameItemSameComponents(o, s))) gives.add(s);
             ways.entrySet().stream().sorted(Comparator.comparingInt(e -> -e.getValue().size())).limit(MOST).forEach(e -> {
                 boolean most = e.getValue().size() * 2 > biomes.size();
-                Finds.Ore ore = ore(id, items, gives, bottom, top, e.getKey(), most ? List.of() : List.copyOf(e.getValue()));
+                Finds.Ore ore = ore(id, items, gives, bottom, top, type.hasSkyLight() ? stem.generator().getSeaLevel() : top, e.getKey(), most ? List.of() : List.copyOf(e.getValue()));
                 if (ore != null) all.add(ore);
             });
         });
@@ -135,15 +135,16 @@ public final class OreReader {
         }
     }
 
-    private static Finds.@Nullable Ore ore(Identifier dimension, List<Item> items, List<ItemStack> gives, int bottom, int top, List<Placed> placed, List<Identifier> biomes) {
+    private static Finds.@Nullable Ore ore(Identifier dimension, List<Item> items, List<ItemStack> gives, int bottom, int top, int ground, List<Placed> placed, List<Identifier> biomes) {
         boolean veinsKnown = placed.stream().allMatch(p -> p.veins > 0), sizesKnown = placed.stream().allMatch(p -> p.size > 0);
         double[] much = new double[top - bottom];
-        double veins = 0, blocks = 0;
+        double veins = 0, blocks = 0, above = 0;
         for (Placed p : placed) {
             double inside = 0, each = (veinsKnown ? p.veins : 1) * (sizesKnown ? p.size : 1);
             for (int i = 0; i < much.length; i++) {
                 double here = p.y.at(bottom + i);
                 inside += here;
+                if (bottom + i > ground) above += here * p.veins;
                 much[i] += here * each;
             }
             veins += p.veins * inside;   // those above or below the world are never there
@@ -157,7 +158,7 @@ public final class OreReader {
         for (double m : much) most = Math.max(most, m);
         List<Integer> amounts = new ArrayList<>(to - from);
         for (int i = from; i < to; i++) amounts.add((int) Math.round(much[i] / most * 65535));
-        return new Finds.Ore(dimension, items, gives, bottom, top, bottom + from, amounts, veinsKnown ? (float) veins : 0, veinsKnown && sizesKnown ? (float) (blocks / veins) : 0, biomes);
+        return new Finds.Ore(dimension, items, gives, bottom, top, bottom + from, amounts, veinsKnown && above * 2 <= veins ? (float) veins : 0, veinsKnown && sizesKnown ? (float) (blocks / veins) : 0, biomes);
     }
 
     private double mean(JsonElement count) {

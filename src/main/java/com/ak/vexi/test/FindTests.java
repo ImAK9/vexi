@@ -1,7 +1,6 @@
 package com.ak.vexi.test;
 
 import com.ak.vexi.Viewer;
-import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Book;
@@ -78,7 +77,7 @@ final class FindTests {
     // ---- against real rolls ----
 
     /** Rolls a table and compares, for each item, how often there is any and how many there are on average. */
-    private static void rolled(GameTestHelper h, Identifier id, Map<String, double[]> expect, LootParams params, int times) {
+    private static void rolled(GameTestHelper h, Identifier id, Map<String, double[]> expect, List<Finds.Loot> shown, int level, LootParams params, int times) {
         LootTable table = h.getLevel().getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
         Map<String, double[]> seen = new HashMap<>();   // times with any, sum, sum of squares
         RandomSource random = RandomSource.create(id.hashCode());
@@ -87,6 +86,11 @@ final class FindTests {
             table.getRandomItemsRaw(new net.minecraft.world.level.storage.loot.LootContext.Builder(params).withOptionalRandomSeed(random.nextLong() | 1).create(java.util.Optional.empty()), s -> {
                 if (!s.isEmpty()) now.merge(s.getItem() + s.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().map(p -> " " + p.getRegisteredName()).orElse(""), s.getCount(), Integer::sum);
             });
+            // what the page says: never more than that
+            for (Finds.Loot l : shown) if (!l.is(Finds.UNSURE)) {
+                int n = now.getOrDefault(l.item().getItem().toString(), 0), most = l.levels().get(Math.min(level, l.levels().size() - 1)).high();
+                check(h, n <= most, id + " gave " + n + " " + l.item().getItem() + ", we say up to " + most);
+            }
             now.forEach((item, n) -> {
                 double[] d = seen.computeIfAbsent(item, x -> new double[3]);
                 d[0]++;
@@ -108,7 +112,7 @@ final class FindTests {
         int n = 0;
         for (Identifier id : r.chests()) {
             if (r.mentions(id, "exploration_map")) continue;   // these look for the place the map leads to, each time
-            rolled(h, id, r.expect(id, null, "", 0), new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST), 1500);
+            rolled(h, id, r.expect(id, null, "", 0), List.of(), 0, new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST), 1500);
             n++;
         }
         check(h, n > 50, "only " + n + " chests rolled");
@@ -127,7 +131,7 @@ final class FindTests {
                 if (level > 0) tool.enchant(fortune, level);
                 LootParams params = new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).withParameter(LootContextParams.TOOL, tool)
                         .withParameter(LootContextParams.BLOCK_STATE, b.defaultBlockState()).create(LootContextParamSets.BLOCK);
-                rolled(h, id, r.expect(id, b.defaultBlockState(), "fortune", level), params, r.mentions(id, "apply_bonus") || r.mentions(id, "table_bonus") ? 3000 : 20);
+                rolled(h, id, r.expect(id, b.defaultBlockState(), "fortune", level), r.block(b), level, params, r.mentions(id, "apply_bonus") || r.mentions(id, "table_bonus") ? 3000 : 20);
                 n++;
             }
         }
@@ -148,7 +152,7 @@ final class FindTests {
                 LootParams params = new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.THIS_ENTITY, type.create(h.getLevel(), EntitySpawnReason.COMMAND)).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
                         .withParameter(LootContextParams.DAMAGE_SOURCE, source).withParameter(LootContextParams.ATTACKING_ENTITY, player).withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player)
                         .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player).create(LootContextParamSets.ENTITY);
-                rolled(h, id, r.expect(id, null, "looting", level), params, 6000);
+                rolled(h, id, r.expect(id, null, "looting", level), r.mob(type), level, params, 6000);
             }
         }
     }
@@ -171,12 +175,13 @@ final class FindTests {
         same(h, percents(flint), List.of(100, 143, 250, 1000), "flint from gravel, in thousandths");
         same(h, flint.only(), 0, "what flint needs");
         same(h, r.block(Blocks.GRAVEL).stream().filter(l -> l.item().is(Items.GRAVEL)).toList().size(), 0, "gravel from gravel");
-        same(h, one(h, r.block(Blocks.CARROTS), Items.CARROT).levels().getLast().high(), 7, "the most carrots with Fortune III");
+        same(h, one(h, r.block(Blocks.CARROTS), Items.CARROT).levels().getLast().high(), 8, "the most carrots with Fortune III");
         same(h, one(h, r.block(Blocks.CAVE_VINES), Items.GLOW_BERRIES).only(), Finds.STATE, "what glow berries need");
         Finds.Loot rod = one(h, r.mob(EntityType.BLAZE), Items.BLAZE_ROD);
         same(h, rod.only(), Finds.PLAYER, "what a blaze rod needs");
         same(h, rod.levels().stream().map(l -> l.low() + "-" + l.high()).toList(), List.of("0-1", "0-2", "0-3", "0-4"), "blaze rods with Looting");
         check(h, Math.abs(rod.any() - 0.5) < 0.001, "a blaze gives a rod " + rod.any());
+        same(h, one(h, r.mob(EntityType.WITCH), Items.GLOWSTONE_DUST).levels().getFirst().high(), 6, "the most glowstone from a witch, who may give some three times");
         same(h, percents(one(h, r.mob(EntityType.WITHER_SKELETON), Items.WITHER_SKELETON_SKULL)), List.of(25, 35, 45, 55), "skulls, in thousandths");
         same(h, one(h, r.block(Blocks.GLASS), Items.GLASS).only(), Finds.SILK, "what glass needs");
         same(h, one(h, r.block(Blocks.OAK_LEAVES), Items.OAK_LEAVES).only(), Finds.SILK | Finds.SHEARS, "what leaves need");
@@ -197,6 +202,7 @@ final class FindTests {
         List<Finds.Ore> iron = ores(h, Items.IRON_ORE);
         same(h, iron.size(), 1, "pages for iron ore");
         same(h, caption(h, Items.RAW_IRON), "Most at Y 16 and Y 232", "raw iron");
+        same(h, pages(h, Items.RAW_IRON, "ores").getFirst().lines().getFirst().getString(), "About 6 blocks a vein", "iron, most of whose tries are in the air");
         same(h, caption(h, Items.EMERALD), "Most at Y 232", "emeralds");
         same(h, caption(h, Items.DIAMOND), "Most at the bottom", "diamonds");
         same(h, caption(h, Items.LAPIS_LAZULI), "Most at Y 0", "lapis");
@@ -260,7 +266,7 @@ final class FindTests {
             check(h, p != null && p.extra().from() != null, "a page says not where it is from");
             check(h, p.width() <= 174 && p.height() <= 90, "a page is " + p.width() + " by " + p.height());
         }
-        for (Kind<?> k : b.kinds()) check(h, !k.icon().isEmpty(), k.id() + " has no icon");
+        same(h, b.kinds().stream().map(k -> k.icon().getItem()).toList(), List.of(Items.GRASS_BLOCK, Items.IRON_PICKAXE, Items.ZOMBIE_HEAD, Items.CHEST), "the tabs");
         List<Page> ingot = pages(h, Items.IRON_INGOT, "chests");
         check(h, ingot.size() > 15, "few chests with iron");
         same(h, ingot.getFirst().extra().rows().getFirst().name().getString(), "Buried Treasure", "the best chest for iron");

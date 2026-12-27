@@ -133,7 +133,7 @@ final class RecipeScreen extends Screen {
         for (int i = 0; i < tabIcons.length; i++) {
             int[] recipes = tabs.get(i).recipes();
             Page.From from = page(recipes[0]).extra().from();
-            tabIcons[i] = new Draw.Icon(from == null || from.icon().isEmpty() || look.kind != null ? tabs.get(i).kind().icon() : from.icon());
+            tabIcons[i] = new Draw.Icon(tabs.get(i).kind().icon());
             if (from == null) continue;
             String name = from.title().getString();
             for (int r = 1; r < Math.min(recipes.length, 200) && !mixed[i]; r++) {

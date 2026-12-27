@@ -31,10 +31,10 @@ public final class FindKinds {
 
     public static List<Kind<?>> of(Finds finds) {
         List<Kind<?>> kinds = new ArrayList<>();
-        if (!finds.ores().isEmpty()) kinds.add(new Kind<>(Viewer.id("ores"), Component.translatable("vexi.found_anywhere"), new ItemStack(Items.IRON_ORE), List.of(), finds.ores(), FindKinds::ore, o -> null));
-        add(kinds, finds, Finds.Where.BLOCK, "blocks", "vexi.dropped_by_blocks", new ItemStack(Items.GRAVEL));
-        add(kinds, finds, Finds.Where.MOB, "mobs", "vexi.dropped_by_mobs", new ItemStack(Items.ZOMBIE_SPAWN_EGG));
-        add(kinds, finds, Finds.Where.CHEST, "chests", "vexi.in_chests", new ItemStack(Items.BARREL));
+        if (!finds.ores().isEmpty()) kinds.add(new Kind<>(Viewer.id("ores"), Component.translatable("vexi.found_anywhere"), new ItemStack(Items.GRASS_BLOCK), List.of(), finds.ores(), FindKinds::ore, o -> null));
+        add(kinds, finds, Finds.Where.BLOCK, "blocks", "vexi.dropped_by_blocks", new ItemStack(Items.IRON_PICKAXE));
+        add(kinds, finds, Finds.Where.MOB, "mobs", "vexi.dropped_by_mobs", new ItemStack(Items.ZOMBIE_HEAD));
+        add(kinds, finds, Finds.Where.CHEST, "chests", "vexi.in_chests", new ItemStack(Items.CHEST));
         return kinds;
     }
 
@@ -59,7 +59,7 @@ public final class FindKinds {
         if (o.veins() > 0) {
             Component veins = o.veins() < 0.95F ? Component.translatable("vexi.vein_in", String.valueOf(Math.round(1 / o.veins()))) : Component.translatable("vexi.veins", o.veins() < 10 ? number(o.veins()) : String.valueOf(Math.round(o.veins())));
             lines.add(o.size() < 1 ? veins : Component.translatable("vexi.vein_size", veins, String.valueOf(Math.round(o.size()))));
-        }
+        } else if (o.size() >= 1) lines.add(Component.translatable("vexi.size", String.valueOf(Math.round(o.size()))));
         List<Component> biomes = o.biomes().stream().map(FindKinds::biome).toList();
         if (biomes.size() == 1) lines.add(Component.translatable("vexi.only_in", biomes.getFirst()));
         else if (!biomes.isEmpty()) {
@@ -69,7 +69,7 @@ public final class FindKinds {
         // the picture goes to round heights around the ore
         int end = o.from() + amounts.length, step = end - o.from() > 96 || o.top() - o.bottom() > 256 ? 64 : 32;
         int bottom = Math.max(o.bottom(), Math.floorDiv(o.from(), step) * step), top = Math.min(o.top(), -Math.floorDiv(-end, step) * step);
-        return Page.charted(new Page.Chart(bottom, top, o.from(), amounts, most(o, amounts), tip), new Page.From(dimension(o.dimension(), true), dimension(o.dimension(), false), new ItemStack(o.blocks().getFirst())), unseen, lines);
+        return Page.charted(new Page.Chart(bottom, top, o.from(), amounts, most(o, amounts), tip), new Page.From(dimension(o.dimension(), true), dimension(o.dimension(), false)), unseen, lines);
     }
 
     /** Where to dig: "Most at Y 48", two heights if there are two good ones, or from where to where if it is all the same. */
@@ -153,7 +153,7 @@ public final class FindKinds {
         if (l.is(Finds.STATE)) lines.add(Component.translatable("vexi.only_state"));
         if (l.levels().size() > 1) levels(g, unsure, lines, rows);
         Component note = !unsure && plain.low() == 0 && l.any() < 1 ? Component.translatable("vexi.at_least_one", percent(l.any())) : null;
-        return Page.flow(List.of(in), List.of(Slot.item(Slot.Role.OUT, l.item()).marked(mark, note)), 0, lines).with(new Page.From(Component.translatable("vexi.dropped_by", name), name, icon), unseen, rows);
+        return Page.flow(List.of(in), List.of(Slot.item(Slot.Role.OUT, l.item()).marked(mark, note)), 0, lines).with(new Page.From(Component.translatable("vexi.dropped_by", name), name), unseen, rows);
     }
 
     /** What Fortune or Looting does: a table if the chances change, a line if there are only more. */
@@ -184,8 +184,9 @@ public final class FindKinds {
         List<Component> tip = new ArrayList<>(List.of(name));
         if (unsure) tip.add(Component.translatable("vexi.sometimes"));
         String count = count(g.loot.levels().getFirst());
+        if (count != null) tip.add(Component.translatable("vexi.in_a_stack", count));
         return Page.listed(new Page.Row(name, Component.literal(count == null ? "1" : count), Component.literal(unsure ? "?" : percent(g.chance())), tip),
-                new Page.From(Component.translatable("vexi.in_chests"), name, new ItemStack(Items.BARREL)), List.of(Slot.item(Slot.Role.OUT, g.loot.item())));
+                new Page.From(Component.translatable("vexi.in_chests"), name), List.of(Slot.item(Slot.Role.OUT, g.loot.item())));
     }
 
     /** The game has no names for its chests: ours for some, else the words of the loot table's own name. */

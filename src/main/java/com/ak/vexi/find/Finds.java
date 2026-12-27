@@ -28,7 +28,7 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
      * @param gives  what those blocks drop, if not themselves
      * @param bottom the lowest and (top) the highest height there is
      * @param from   the height amounts begins at; the most is 65535, the rest in proportion
-     * @param veins  how often a chunk tries to place one, 0 if that is not known
+     * @param veins  how often a chunk tries to place one, 0 if that is not known or most tries are in the air
      * @param size   how many blocks a vein in solid stone has on average, 0 if that is not known
      * @param biomes the only biomes it is in, none if it is in most of the dimension
      */
@@ -63,7 +63,7 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
         }
     }
 
-    /** The chance to be picked, and how many there are then. */
+    /** The chance to be picked, and how many there are then: in one stack for a chest, in all for a block or a mob. */
     public record Level(float chance, int low, int high) {
         static final StreamCodec<ByteBuf, Level> CODEC = StreamCodec.composite(ByteBufCodecs.FLOAT, Level::chance, ByteBufCodecs.VAR_INT, Level::low, ByteBufCodecs.VAR_INT, Level::high, Level::new);
     }

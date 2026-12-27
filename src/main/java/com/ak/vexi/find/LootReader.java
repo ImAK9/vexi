@@ -296,13 +296,18 @@ public final class LootReader {
             byKey.forEach((k, list) -> {
                 while (list.size() < levels.length) list.add(new Found(Dist.ZERO, 1, 0, 0, false));
                 Found some = list.stream().filter(f -> f.high > 0).findFirst().orElseThrow();   // a level that gives none says no numbers of its own
-                Answer mine = new Answer(list.stream().map(f -> f.high > 0 ? new Finds.Level((float) (1 - f.missed), f.low, f.high) : new Finds.Level(0, some.low, some.high)).toList(), 1 - list.getFirst().count.at(0), list.stream().anyMatch(Found::unsure));
+                Answer mine = new Answer(list.stream().map(f -> level(f.high > 0 ? f : some, f, !enchantment.isEmpty())).toList(), 1 - list.getFirst().count.at(0), list.stream().anyMatch(Found::unsure));
                 times.merge(k, 1, Integer::sum);
                 merged.merge(k, mine, (a, b) -> a.equals(b) ? a : mixed(a, b));
             });
         }
         merged.replaceAll((k, a) -> times.get(k) == guesses.size() || a.unsure ? a : new Answer(a.levels, a.any, true));
         return merged;
+    }
+
+    /** together: all of it in one drop, as a mob may be asked several times; else one stack, as things lie in a chest. */
+    private static Finds.Level level(Found numbers, Found chance, boolean together) {
+        return new Finds.Level((float) (1 - chance.missed), together && numbers.missed < 1e-12 ? numbers.count.low() : numbers.low, together ? numbers.count.high() : numbers.high);
     }
 
     private static Answer mixed(Answer a, Answer b) {

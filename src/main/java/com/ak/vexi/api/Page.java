@@ -1,7 +1,6 @@
 package com.ak.vexi.api;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -17,7 +16,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
      * What only some pages have.
      *
      * @param unseen what it is also found by, without a slot on the page
-     * @param from   where the thing comes from, if not from a machine; then the tab shows this and not its kind
+     * @param from   where the thing comes from, if not from a machine; then this stands under its name
      * @param chart  how much there is at each height
      * @param rows   a small table: under the slots, or the whole page if there are none, one line in a long list
      */
@@ -26,7 +25,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
     }
 
     /** title: "Dropped by Blaze". name: "Blaze". */
-    public record From(Component title, Component name, ItemStack icon) {}
+    public record From(Component title, Component name) {}
 
     /** amounts: one for each height from "from" up, the most is 1. bottom and top: the heights the picture goes to. caption: stands below it. tip: over it. */
     public record Chart(int bottom, int top, int from, float[] amounts, Component caption, List<Component> tip) {}
