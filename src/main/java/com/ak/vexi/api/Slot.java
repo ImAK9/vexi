@@ -37,7 +37,7 @@ public record Slot(int x, int y, Role role, List<ItemStack> items, FluidStack fl
         return new Slot(x, y, role, items, fluid, big, mark, note);
     }
 
-    public Slot marked(Component mark, Component note) {
+    public Slot marked(@Nullable Component mark, @Nullable Component note) {
         return new Slot(x, y, role, items, fluid, big, mark, note);
     }
 

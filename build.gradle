@@ -66,5 +66,5 @@ tasks.withType(JavaCompile).configureEach {
 
 // The game test floor is for gradlew runGameTestServer only, not for players.
 tasks.named('jar') {
-    exclude 'data/*/structure/test/**'
+    exclude 'data/*/structure/test/**', 'com/ak/vexi/test/**'
 }

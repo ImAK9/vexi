@@ -27,7 +27,7 @@ public final class Viewer {
                 RecipeType.CAMPFIRE_COOKING, RecipeType.STONECUTTING, RecipeType.SMITHING));
         // optional: a client may join a server without the viewer, and the other way round
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").optional().playToServer(FillGrid.TYPE, FillGrid.STREAM_CODEC, FillGrid::receive));
-        if (!net.neoforged.fml.loading.FMLEnvironment.isProduction()) com.ak.vexi.test.Tests.register(modBus);
+        if (!net.neoforged.fml.loading.FMLEnvironment.isProduction() && Viewer.class.getResource("/data/vexi/structure/test/floor.nbt") != null) com.ak.vexi.test.Tests.register(modBus);   // not in the jar, which other mods' dev runs load
     }
 
     public static Identifier id(String path) {
