@@ -62,6 +62,15 @@ final class Draw {
         }
     }
 
+    /** Nine pixels large. */
+    static void small(GuiGraphicsExtractor g, Icon icon, int x, int y, long now) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(9 / 16F, 9 / 16F);
+        icon.draw(g, 0, 0, now);
+        g.pose().popMatrix();
+    }
+
     private static void broken(ItemStack stack, Throwable e) {
         if (BROKEN.add(stack.getItem())) Viewer.LOG.error("{} can not be drawn", BuiltInRegistries.ITEM.getKey(stack.getItem()), e);
     }

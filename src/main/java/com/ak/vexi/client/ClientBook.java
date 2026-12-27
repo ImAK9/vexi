@@ -68,6 +68,7 @@ public final class ClientBook {
         };
         NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent.ClientPacketReceived e) -> stale = true);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            Chests.close();
             recipes = null;
             finds = Finds.NONE;
             book = Book.EMPTY;

@@ -4,15 +4,17 @@ import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * What a tree says while one plays: what is still missing, and one thing that can be made of what is carried.
  *
  * @param missing the most of it first
+ * @param fetch   what lies in chests, the most of it first
  * @param ready   from 0 to 1, as {@link Plan#ready()}
  * @param done    the player has what the tree is for
  */
-public record Pin(List<Plan.Cost> missing, float ready, boolean done, @Nullable Next next) {
+public record Pin(List<Plan.Cost> missing, List<Map.Entry<Thing, Long>> fetch, float ready, boolean done, @Nullable Next next) {
     /** count: how many come out of it now. */
     public record Next(Plan.Make make, long count) {}
 
@@ -21,7 +23,7 @@ public record Pin(List<Plan.Cost> missing, float ready, boolean done, @Nullable 
     private static final Thing WATER = Thing.of(Fluids.WATER);
 
     public static Pin of(Plan plan, Pool owned) {
-        return new Pin(plan.costs.stream().filter(c -> c.left > 0).toList(), plan.ready(), plan.isDone(), next(plan, owned));
+        return new Pin(plan.costs.stream().filter(c -> c.left > 0).toList(), plan.fetch.entrySet().stream().sorted(Map.Entry.<Thing, Long>comparingByValue().reversed()).toList(), plan.ready(), plan.isDone(), next(plan, owned));
     }
 
     /** The first step there is everything for, or else the first with enough for a good part of it. */

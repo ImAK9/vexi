@@ -80,6 +80,7 @@ final class Overlay {
         bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
             saved().open(e.getPlayer().registryAccess());
             MyTrees.open(e.getPlayer().registryAccess());
+            Chests.open(e.getPlayer().registryAccess());
             favourites();
         });
         boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");   // JEI with its own screens and keys, which our bridge switches off

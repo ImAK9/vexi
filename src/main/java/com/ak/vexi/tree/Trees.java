@@ -85,6 +85,8 @@ public final class Trees {
     public final Map<String, String> machines = new LinkedHashMap<>(), power = new LinkedHashMap<>();
     /** What is missing for all trees shows while one plays. */
     private boolean pinnedAll;
+    /** What lies in the chests the player opened counts too. */
+    public boolean chests = true;
     /** On the right of the screen, not on the left. */
     public boolean pinRight;
     private final List<JsonElement> unreadWays = new ArrayList<>(), unreadPicks = new ArrayList<>();
@@ -270,14 +272,14 @@ public final class Trees {
 
     // ---- the file ----
 
-    private static JsonElement write(Thing t, DynamicOps<JsonElement> ops) {
+    static JsonElement write(Thing t, DynamicOps<JsonElement> ops) {
         if (!t.isFluid()) return ItemStack.CODEC.encodeStart(ops, t.stack).result().orElseGet(() -> new JsonPrimitive(t.id().toString()));
         JsonObject j = new JsonObject();
         j.addProperty("fluid", t.id().toString());
         return j;
     }
 
-    private static @Nullable Thing readThing(@Nullable JsonElement e, DynamicOps<JsonElement> ops) {
+    static @Nullable Thing readThing(@Nullable JsonElement e, DynamicOps<JsonElement> ops) {
         if (e == null) return null;
         if (e.isJsonObject() && e.getAsJsonObject().has("fluid")) {
             Identifier id = Identifier.tryParse(e.getAsJsonObject().get("fluid").getAsString());
@@ -355,6 +357,7 @@ public final class Trees {
         j.add("picks", ps);
         if (pinnedAll) j.addProperty("pinned", true);
         if (pinRight) j.addProperty("pin_right", true);
+        if (!chests) j.addProperty("chests", false);
         return j;
     }
 
@@ -400,6 +403,7 @@ public final class Trees {
             else all.picks.add(t);
         }
         all.pinnedAll = j.has("pinned") && j.get("pinned").getAsBoolean();
+        all.chests = !j.has("chests") || j.get("chests").getAsBoolean();
         all.pinRight = j.has("pin_right") && j.get("pin_right").getAsBoolean();
         return all;
     }

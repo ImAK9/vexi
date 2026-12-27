@@ -3,7 +3,6 @@ package com.ak.vexi.client;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
-import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Ways;
 import net.minecraft.client.Minecraft;
@@ -13,10 +12,7 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -25,6 +21,8 @@ import java.util.List;
 /** The player's trees, in config/vexi_trees.json, and what they are worked out with. */
 final class MyTrees {
     private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + "_trees.json");
+
+    private static final Pool NOTHING = new Pool();
 
     static Trees trees = new Trees();
     /** The tree that shows; null for the materials of all. */
@@ -60,31 +58,26 @@ final class MyTrees {
     }
 
     static Plan plan(List<Trees.Tree> on, Pool owned) {
-        return new Plan(on.stream().map(Trees.Tree::goal).toList(), trees.choices(on, ways()), owned);
+        return new Plan(on.stream().map(Trees.Tree::goal).toList(), trees.choices(on, ways()), owned, stored());
     }
 
-    /** What the player carries, and what lies in the chest that is open behind. */
+    /** What lies in chests, if it counts: the same object until something changes. */
+    static Pool stored() {
+        return trees.chests ? Chests.pool() : NOTHING;
+    }
+
+    /** What the player carries, and what lies in the machine or grid that is open behind; also in the chest, if chests do not count by themselves. */
     static Pool owned(@Nullable Screen behind) {
         Pool all = new Pool();
         var player = Minecraft.getInstance().player;
         if (player == null) return all;
         var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) add(all, inventory.getItem(i));
+        for (int i = 0; i < inventory.getContainerSize(); i++) all.add(inventory.getItem(i));
         if (!(behind instanceof AbstractContainerScreen<?> c) || behind instanceof CreativeModeInventoryScreen) return all;
-        add(all, c.getMenu().getCarried());
+        all.add(c.getMenu().getCarried());
+        if (trees.chests && Chests.holds(c.getMenu())) return all;
         for (Slot s : c.getMenu().slots)   // no filter slots, and no result that is not made yet
-            if (s.container != inventory && !s.isFake() && !(s.container instanceof ResultContainer) && s.hasItem() && s.mayPickup(player)) add(all, s.getItem());
+            if (s.container != inventory && !s.isFake() && !(s.container instanceof ResultContainer) && s.hasItem() && s.mayPickup(player)) all.add(s.getItem());
         return all;
-    }
-
-    private static void add(Pool to, ItemStack stack) {
-        if (stack.isEmpty()) return;
-        to.add(Thing.of(stack), stack.getCount());
-        try {
-            FluidStack held = FluidUtil.getFirstStackContained(stack.copyWithCount(1));
-            if (!held.isEmpty()) to.add(Thing.of(held.getFluid()), (long) held.getAmount() * stack.getCount());
-        } catch (RuntimeException e) {
-            // another mod's container that can not say
-        }
     }
 }

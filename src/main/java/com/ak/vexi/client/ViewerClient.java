@@ -70,6 +70,7 @@ public final class ViewerClient {
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
+        Chests.register();
         ClientBook.register();
         OVERLAY.register();
     }

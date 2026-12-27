@@ -12,6 +12,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
@@ -28,10 +30,11 @@ final class Pinned {
     private record Line(@Nullable Thing thing, Draw.Icon icon, Component name, Component count) {}
 
     private static boolean hidden, stale = true;
-    private static Pool owned = new Pool();
+    private static Pool owned = new Pool(), stored = new Pool();
     private static @Nullable Pin pin;
     private static Line head;
-    private static List<Line> rows = List.of();
+    private static List<Line> rows = List.of(), fetch = List.of();
+    private static final Draw.Icon CHEST = new Draw.Icon(new ItemStack(Items.CHEST));
     private static @Nullable Line next;
     private static int ticks, done;
 
@@ -70,9 +73,11 @@ final class Pinned {
         if (!stale && ++ticks % 5 != 0) return;
         List<Trees.Tree> on = MyTrees.trees.pinned();
         Pool now = on.isEmpty() ? owned : MyTrees.owned(null);
-        if (!stale && now.equals(owned)) return;
+        Pool chests = on.isEmpty() ? stored : MyTrees.stored();
+        if (!stale && chests == stored && now.equals(owned)) return;
         stale = false;
         owned = now;
+        stored = chests;
         work(on);
     }
 
@@ -89,6 +94,11 @@ final class Pinned {
             for (Plan.Cost c : made.missing()) {
                 if (rows.size() == MOST) break;
                 rows.add(line(c.thing, c.thing.name(), TreeScreen.count(c.thing, c.left, false)));
+            }
+            fetch = new ArrayList<>();
+            for (var e : made.fetch()) {
+                if (fetch.size() == MOST) break;
+                fetch.add(line(e.getKey(), e.getKey().name(), TreeScreen.count(e.getKey(), e.getValue(), false)));
             }
             Pin.Next n = made.next();
             next = n == null ? null : new Line(null, new Draw.Icon(n.make().way.station()), Component.translatable("vexi.pin.make", TreeScreen.count(n.make().thing, n.count(), true)), TreeScreen.machine(n.make().way));
@@ -119,17 +129,22 @@ final class Pinned {
     static void draw(GuiGraphicsExtractor g, Font font, boolean right, int y, int width, int height, long now) {
         Line last = pin.done() ? null : next;
         // room for the hotbar and what stands above it
-        int fit = Math.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - 50) / ROW, 1, MOST);
-        List<Line> rows = Pinned.rows.subList(0, Math.min(fit, Pinned.rows.size()));
+        int fit = Math.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - (fetch.isEmpty() ? 0 : 28) - 50) / ROW, 1, MOST);
+        List<Line> rows = Pinned.rows.subList(0, Math.min(Math.max(1, fit - Math.min(2, fetch.size())), Pinned.rows.size()));   // two are kept for the chests
+        List<Line> fetch = Pinned.fetch.subList(0, Math.min(fit - rows.size(), Pinned.fetch.size()));
+        Component chests = fetch.isEmpty() ? null : Component.translatable("vexi.pin.chests");
+        Component others = fetch.isEmpty() || pin.fetch().size() == fetch.size() ? null : Component.translatable("vexi.pin.more", pin.fetch().size() - fetch.size());
         int more = pin.missing().size() - rows.size();
         Component below = pin.done() ? Component.translatable(MyTrees.trees.isPinned(null) ? "vexi.pin.done_all" : "vexi.pin.done") : more > 0 ? Component.translatable("vexi.pin.more", more) : null;
         int most = Math.max(90, width / 2 - 110);   // clear of the top centre, where bosses and Jade are: what is longer is written small
         int w = wide(font, head.name, most);
-        for (Line l : rows) w = Math.max(w, wide(font, l.name, most - 14 - font.width(l.count)) + 14 + font.width(l.count));
+        for (List<Line> all : List.of(rows, fetch)) for (Line l : all) w = Math.max(w, wide(font, l.name, most - 14 - font.width(l.count)) + 14 + font.width(l.count));
+        if (chests != null) w = Math.max(w, font.width(chests));
+        if (others != null) w = Math.max(w, font.width(others));
         if (below != null) w = Math.max(w, font.width(below));
         if (last != null) w = Math.max(w, Math.max(wide(font, last.name, most), wide(font, last.count, most)));
         w += 30;
-        int h = 25 + ROW * rows.size() + (below == null ? 0 : 13) + (last == null ? 0 : 28) + (rows.isEmpty() ? 0 : 1);
+        int h = 25 + ROW * rows.size() + (below == null ? 0 : 13) + (last == null ? 0 : 28) + (rows.isEmpty() && fetch.isEmpty() ? 0 : 1) + (chests == null ? 0 : 15 + ROW * fetch.size()) + (others == null ? 0 : 13);
         int x = right ? width - 4 - w : 4;
         g.fill(x, y, x + w, y + h, BACK);
         icon(g, head, x + 3, y + 2, now);
@@ -138,21 +153,37 @@ final class Pinned {
         float ready = pin.done() ? 1 : pin.ready();
         if (ready > 0) g.fill(x + 4, y + 20, x + 4 + Math.max(1, (int) ((w - 8) * ready)), y + 21, ready >= 1 ? GREEN : AMBER);
         y += 24;
+        y = rows(g, font, rows, x, y, w, most, now);
+        if (below != null) {
+            g.text(font, below, x + 22, y + 2, SOFT, true);
+            y += 13;
+        }
+        if (chests != null) {
+            if (!rows.isEmpty()) g.fill(x + 4, y + 1, x + w - 4, y + 2, LINE);
+            Draw.small(g, CHEST, x + 7, y + 4, now);
+            g.text(font, chests, x + 22, y + 5, SOFT, true);
+            y = rows(g, font, fetch, x, y + 15, w, most, now);
+        }
+        if (others != null) {
+            g.text(font, others, x + 22, y + 2, SOFT, true);
+            y += 13;
+        }
+        if (last == null) return;
+        if (!rows.isEmpty() || chests != null) g.fill(x + 4, y + 2, x + w - 4, y + 3, LINE);
+        icon(g, last, x + 3, y + 7, now);
+        text(g, font, last.name, x + 22, y + 6, most, Draw.WHITE);
+        text(g, font, last.count, x + 22, y + 16, most, SOFT);
+    }
+
+    /** Returns where they end. */
+    private static int rows(GuiGraphicsExtractor g, Font font, List<Line> rows, int x, int y, int w, int most, long now) {
         for (Line l : rows) {
             icon(g, l, x + 3, y, now);
             text(g, font, l.name, x + 22, y + 4, most - 14 - font.width(l.count), NAME);
             g.text(font, l.count, x + w - 4 - font.width(l.count), y + 4, Draw.WHITE, true);
             y += ROW;
         }
-        if (below != null) {
-            g.text(font, below, x + 22, y + 2, SOFT, true);
-            y += 13;
-        }
-        if (last == null) return;
-        if (!rows.isEmpty()) g.fill(x + 4, y + 2, x + w - 4, y + 3, LINE);
-        icon(g, last, x + 3, y + 7, now);
-        text(g, font, last.name, x + 22, y + 6, most, Draw.WHITE);
-        text(g, font, last.count, x + 22, y + 16, most, SOFT);
+        return y;
     }
 
     private static void icon(GuiGraphicsExtractor g, Line l, int x, int y, long now) {

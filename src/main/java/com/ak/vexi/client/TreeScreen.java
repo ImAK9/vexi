@@ -88,7 +88,10 @@ final class TreeScreen extends Screen {
     /** The recipe window that Backspace goes back to. */
     private final @Nullable RecipeScreen from;
 
-    private Pool owned = new Pool();
+    private static final Draw.Icon CHEST = new Draw.Icon(new ItemStack(Items.CHEST));
+    private static final Component CHESTS = Component.translatable("vexi.tree.with_chests");
+
+    private Pool owned = new Pool(), stored = new Pool();
     private Plan plan = new Plan(List.of(), MyTrees.trees.choices(List.of(), MyTrees.ways()), owned);
     /** The trees the plan is for. */
     private List<Trees.Tree> counted = List.of();
@@ -223,6 +226,7 @@ final class TreeScreen extends Screen {
     private void work() {
         if (MyTrees.shown != null && MyTrees.trees.groupOf(MyTrees.shown) == null) MyTrees.shown = null;
         try {
+            stored = MyTrees.stored();
             counted = MyTrees.shown == null ? MyTrees.trees.active() : List.of(MyTrees.shown);
             plan = MyTrees.plan(counted, owned);
             factory = view() == View.FACTORY ? new FactoryView(this, MyTrees.trees.factory(counted, MyTrees.ways(), true), machines) : null;
@@ -421,14 +425,17 @@ final class TreeScreen extends Screen {
         } else if (view() == View.MATERIALS && !plan.costs.isEmpty()) {
             haveW = font.width(HAVE);
             needW = font.width(NEED);
-            nameW = 0;
+            nameW = Chests.isEmpty() ? 0 : chestsWidth() - 14;
             int goals = 0;
+            boolean fetched = false;
             for (Plan.Cost c : plan.costs) {
                 haveW = Math.max(haveW, font.width(count(c.thing, c.need - c.left, false)));
                 needW = Math.max(needW, font.width(count(c.thing, c.need, false)));
                 nameW = Math.max(nameW, font.width(c.thing.name()));
                 goals = Math.max(goals, goals(c.by).size());
+                fetched |= c.isFetched();
             }
+            if (fetched) haveW += 12;
             columns = Math.clamp((wide + 20) / (24 + nameW + 14 + haveW + 12 + needW + goals * 17 + 24), 1, 2);
             column = (wide + 20) / columns - 20;
             y = 14;
@@ -589,6 +596,15 @@ final class TreeScreen extends Screen {
         return MyTrees.shown != null && over(mx, my, right() - 10 - amountWidth(), 12, amountWidth(), 18);
     }
 
+    private int chestsWidth() {
+        return font.width(CHESTS) + 20;
+    }
+
+    /** The switch above the materials: whether what lies in chests counts. It is only there once there is a chest. */
+    private boolean onChests(double mx, double my) {
+        return factory == null && view() == View.MATERIALS && !plan.costs.isEmpty() && !Chests.isEmpty() && inOpen(mx, my) && over(inX(mx), inY(my), -wide / 2, -4, chestsWidth(), 15);
+    }
+
     /** What the button says: short if there is no room beside the tabs. */
     private Component pin() {
         if (MyTrees.trees.isPinned(MyTrees.shown)) return Component.translatable("vexi.tree.unpin");
@@ -621,7 +637,15 @@ final class TreeScreen extends Screen {
         g.pose().scale(scale(), scale());
         g.pose().translate((float) offX, (float) offY);
         Spot under = free ? spot(mx, my) : null;
+        boolean onChests = free && !far && onChests(mx, my);
         open(g, under, now);
+        if (spread == null && factory == null && view() == View.MATERIALS && !plan.costs.isEmpty() && !Chests.isEmpty()) {
+            int x = -wide / 2, w = chestsWidth();
+            if (MyTrees.trees.chests || onChests) g.fill(x, -4, x + w, 11, onChests ? Draw.LIGHT : CHOSEN);
+            g.outline(x, -4, w, 15, MyTrees.trees.chests ? Draw.MID : Draw.LINE);
+            Draw.small(g, CHEST, x + 3, -1, now);
+            g.text(font, CHESTS, x + 15, 0, MyTrees.trees.chests ? Draw.TEXT : GREY_TEXT, false);
+        }
         g.pose().popMatrix();
         g.disableScissor();
         if (spots.isEmpty()) {
@@ -648,7 +672,8 @@ final class TreeScreen extends Screen {
             g.nextStratum();
             popup.draw(g, mx, my, now);
             if (edit != null) edit.extractRenderState(g, mx, my, a);
-        } else if (under != null && !far) tip(g, under, mx, my);
+        } else if (onChests) lines(g, List.of(Component.translatable(MyTrees.trees.chests ? "vexi.tree.chests_tip" : "vexi.tree.chests_off_tip"), Component.translatable("vexi.tree.chests_seen")), mx, my);
+        else if (under != null && !far) tip(g, under, mx, my);
     }
 
     void icon(Thing t, GuiGraphicsExtractor g, int x, int y, long now) {
@@ -749,13 +774,14 @@ final class TreeScreen extends Screen {
 
     private void cost(GuiGraphicsExtractor g, Spot s, long now) {
         Plan.Cost c = s.cost;
-        boolean done = c.left == 0;
+        boolean there = c.left == 0, done = there && !c.isFetched();
         int end = s.x + needEnd();
         Component have = count(c.thing, c.need - c.left, false), need = count(c.thing, c.need, false);
         icon(c.thing, g, s.x, s.y, now);
         g.text(font, c.thing.name(), s.x + 21, s.y + 4, done ? GREY_TEXT : Draw.TEXT, false);
         g.text(font, need, end - font.width(need), s.y + 4, done ? GREEN_TEXT : Draw.TEXT, false);
-        g.text(font, have, end - needW - 12 - font.width(have), s.y + 4, done ? GREEN_TEXT : c.left == c.need ? GREY_TEXT : AMBER_TEXT, false);
+        g.text(font, have, end - needW - 12 - font.width(have), s.y + 4, there ? GREEN_TEXT : c.left == c.need ? GREY_TEXT : AMBER_TEXT, false);
+        if (c.isFetched()) Draw.small(g, CHEST, end - needW - 12 - font.width(have) - 12, s.y + 3, now);
         goals(g, s, c.by, s.y, now);
         g.fill(s.x, s.y + 17, s.x + s.w, s.y + 18, 0xFFBDBDBD);
     }
@@ -960,6 +986,15 @@ final class TreeScreen extends Screen {
         g.setComponentTooltipForNextFrame(font, all, mx, my);
     }
 
+    /** How much is carried and where the rest lies; nothing if no chest has it. */
+    private boolean places(Thing t, List<Component> lines) {
+        List<Component> all = Chests.lines(t);
+        if (all.isEmpty()) return false;
+        lines.add(Component.translatable("vexi.tree.carry", count(t, owned.count(List.of(t)), false)));
+        lines.addAll(all);
+        return true;
+    }
+
     private void tip(GuiGraphicsExtractor g, Spot s, int mx, int my) {
         if (s.line != null) {
             factory.tip(g, s, mx, my);
@@ -981,11 +1016,13 @@ final class TreeScreen extends Screen {
             if (n.isKept()) lines.add(Component.translatable("vexi.kept"));
             if (n.isCovered()) lines.add(Component.translatable("vexi.tree.covered_tip"));
             else lines.add(Component.translatable("vexi.tree.have_of", count(n.thing, n.need - n.left, false), count(n.thing, n.need, false)));
+            if (n.fetched > 0) places(n.thing, lines);
             if (n.way != null && n.runsLeft > 0) lines.add(Component.translatable("vexi.tree.times", machine(n.way), number(n.runsLeft)));
             if (n.part != null && n.part.any().size() > 1) lines.add(Component.translatable("vexi.any_of", n.part.any().size()));
             if (!n.isKept()) lines.add(Component.translatable(n.way == null || kids(n).isEmpty() ? "vexi.tree.click" : isOpen(n) ? "vexi.tree.click_fold" : "vexi.tree.click_open"));
         } else if (s.cost != null) {
             if (s.cost.left > 0) lines.add(Component.translatable("vexi.tree.still", count(s.thing, s.cost.left, false)));
+            if (MyTrees.trees.chests && !places(s.thing, lines) && s.cost.isFetched()) lines.add(Component.translatable("vexi.tree.less"));
             var into = s.cost.into.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).toList();
             for (var e : into.subList(0, Math.min(8, into.size()))) lines.add(Component.translatable("vexi.tree.into", count(s.thing, e.getValue(), false), e.getKey().name()));
             if (into.size() > 8) lines.add(Component.translatable("vexi.tree.into_more", into.size() - 8));
@@ -1508,6 +1545,13 @@ final class TreeScreen extends Screen {
             }
             return;
         }
+        if (button == 0 && onChests(mx, my)) {
+            sound();
+            MyTrees.trees.chests = !MyTrees.trees.chests;
+            owned = MyTrees.owned(parent);
+            changed(null);
+            return;
+        }
         Spot s = spot(mx, my);
         if (s == null || s.box == null && s.cost == null && s.make == null && s.line == null) return;
         if (s.line != null && s.raw < 0 && (button == 0 && s.line.work != null || s.line.thing == null)) {
@@ -1628,7 +1672,7 @@ final class TreeScreen extends Screen {
         else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.setScreen(null);   // the server closed the chest
         else if (++ticks % 10 == 0 && popup == null && pressed < 0) {
             Pool now = MyTrees.owned(parent);
-            if (now.equals(owned)) return;
+            if (now.equals(owned) && MyTrees.stored() == stored) return;
             owned = now;
             ready.clear();
             work();

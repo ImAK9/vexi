@@ -110,7 +110,7 @@ public final class FindKinds {
     }
 
     /** "Found in the Nether", or only its name. */
-    private static Component dimension(Identifier id, boolean found) {
+    public static Component dimension(Identifier id, boolean found) {
         if (found && id.getNamespace().equals("minecraft") && List.of("overworld", "the_nether", "the_end").contains(id.getPath())) return Component.translatable("vexi.found_in." + id.getPath());
         Component name = Component.translatableWithFallback(id.toLanguageKey("dimension"), words(id.getPath()));
         return found ? Component.translatable("vexi.found_in", name) : name;

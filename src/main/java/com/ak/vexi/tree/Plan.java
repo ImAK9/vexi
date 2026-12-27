@@ -45,6 +45,8 @@ public final class Plan {
         public long need, left, runs, runsLeft;
         /** How many of them are left over from another recipe. */
         public long spare;
+        /** How many of them must be fetched from a chest. */
+        public long fetched;
         public final List<Node> kids = new ArrayList<>();
         /** Stands for the blocks of the multiblock its parent controls, which are below it. need is 1, left is 0 when all are there. */
         public boolean isBuild;
@@ -67,11 +69,11 @@ public final class Plan {
         }
     }
 
-    /** Something to gather. kept: a tool, not used up. by: how many each goal needs. */
+    /** Something to gather. kept: a tool, not used up. by: how many each goal needs. carried: how many would be missing without the chests. */
     public static final class Cost {
         public final Thing thing;
         public final boolean kept;
-        public long need, left;
+        public long need, left, carried;
         public final Map<Integer, Long> by = new LinkedHashMap<>();
         /** How many go into what is made of it, from nothing. */
         public final Map<Thing, Long> into = new LinkedHashMap<>();
@@ -79,6 +81,11 @@ public final class Plan {
         private Cost(Thing thing, boolean kept) {
             this.thing = thing;
             this.kept = kept;
+        }
+
+        /** Whether less is missing thanks to the chests. */
+        public boolean isFetched() {
+            return left < carried;
         }
     }
 
@@ -104,15 +111,17 @@ public final class Plan {
     private static final long LIMIT = 1_000_000_000_000_000L;
 
     public final List<Node> roots = new ArrayList<>();
-    /** What is missing first, the most of it first. */
+    /** What is missing first, the most of it first; then what lies in chests. */
     public final List<Cost> costs;
     /** In an order in which it can be made. */
     public final List<Make> makes;
     /** What the recipes make too much of, from nothing. */
     public final Map<Thing, Long> over;
+    /** What to take out of the chests, of all that lies there: to gather or made already. */
+    public final Map<Thing, Long> fetch = new LinkedHashMap<>();
 
     private final Choices choices;
-    private final Pool owned;
+    private Pool owned, stored = new Pool();
     private Pool spare = new Pool();
     private final Map<Key, Cost> cost = new LinkedHashMap<>();
     private final Map<Key, Make> make = new LinkedHashMap<>();
@@ -120,6 +129,11 @@ public final class Plan {
     private int goal, places;
 
     public Plan(List<Goal> goals, Choices choices, Pool owned) {
+        this(goals, choices, owned, new Pool());
+    }
+
+    /** stored: what lies in chests. What is carried is taken first. */
+    public Plan(List<Goal> goals, Choices choices, Pool owned, Pool stored) {
         this.choices = choices;
         this.owned = new Pool(owned);
         for (Goal g : goals) {
@@ -131,18 +145,19 @@ public final class Plan {
             goal++;
         }
         over = spare.rest();
-        spare = new Pool();
-        for (int i = 0; i < goals.size(); i++) {
-            settle(roots.get(i), goals.get(i).count);
-            for (Node group : roots.get(i).kids) if (group.isBuild) for (Node kid : group.kids) {
-                settle(kid, kid.need);
-                if (kid.left > 0) group.left = 1;
-            }
+        settle(goals);
+        for (Cost c : cost.values()) c.carried = c.left;
+        if (!stored.isEmpty()) {   // once more with the chests
+            for (Cost c : cost.values()) c.left = 0;
+            for (Make m : make.values()) m.left = m.runsLeft = 0;
+            this.owned = new Pool(owned);
+            this.stored = new Pool(stored);
+            settle(goals);
         }
         costs = new ArrayList<>(cost.values());
         for (Cost c : costs) c.need = Math.max(c.need, c.left);   // what one recipe leaves over for another is not there if the first need not be made
         costs.removeIf(c -> c.need == 0);
-        costs.sort(Comparator.comparing((Cost c) -> c.left == 0).thenComparing(c -> -c.left).thenComparing(c -> -c.need));
+        costs.sort(Comparator.comparing((Cost c) -> c.left == 0).thenComparing(c -> !c.isFetched() && c.left == 0).thenComparing(c -> -c.left).thenComparing(c -> -c.need));
         makes = order();
     }
 
@@ -219,10 +234,26 @@ public final class Plan {
     }
 
     /** The same again with what the player has. */
+    private void settle(List<Goal> goals) {
+        spare = new Pool();
+        for (int i = 0; i < goals.size(); i++) {
+            settle(roots.get(i), goals.get(i).count);
+            for (Node group : roots.get(i).kids) if (group.isBuild) {
+                group.left = 0;
+                for (Node kid : group.kids) {
+                    settle(kid, kid.need);
+                    if (kid.left > 0) group.left = 1;
+                }
+            }
+        }
+    }
+
     private void settle(Node n, long need) {
         n.spare = spare.take(n.any, need);
         long rest = need - n.spare;
-        n.left = rest -= owned.take(n.any, rest);
+        rest -= owned.take(n.any, rest);
+        n.fetched = stored.take(n.any, rest, (t, c) -> fetch.merge(t, c, Plan::plus));
+        n.left = rest -= n.fetched;
         if (n.way == null) {
             Cost c = cost(n);
             c.left = plus(c.left, rest);
@@ -233,6 +264,8 @@ public final class Plan {
             if (kid.isBuild) continue;
             if (kid.isKept()) {
                 kid.left = n.runsLeft == 0 ? 0 : kid.need - Math.min(kid.need, owned.count(kid.any));
+                kid.fetched = stored.find(kid.any, kid.left, (t, c) -> fetch.merge(t, c, Math::max));   // once for all
+                kid.left -= kid.fetched;
                 Cost c = cost(kid);
                 c.left = Math.max(c.left, kid.left);
             } else settle(kid, times(n.runsLeft, kid.part.count()));
@@ -294,8 +327,8 @@ public final class Plan {
         return costs.isEmpty() || costs.getFirst().left == 0 ? 1 : (float) Math.min(0.99, sum / costs.size());
     }
 
-    /** Whether the player has all the trees are for. */
+    /** Whether the player carries all the trees are for. */
     public boolean isDone() {
-        return roots.stream().allMatch(r -> r.left == 0 && r.kids.stream().noneMatch(k -> k.isBuild && k.left > 0));
+        return fetch.isEmpty() && roots.stream().allMatch(r -> r.left == 0 && r.kids.stream().noneMatch(k -> k.isBuild && k.left > 0));
     }
 }
