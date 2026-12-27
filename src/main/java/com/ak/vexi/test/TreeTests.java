@@ -279,7 +279,7 @@ final class TreeTests {
             List<String> steps = p.makes.stream().map(m -> m.thing + "|" + m.way.id()).toList();
             for (Plan.Node n : all(p.roots.getFirst())) for (Plan.Node k : n.kids)
                 if (n.way != null && k.way != null) check(h, steps.contains(k.thing + "|" + k.way.id()) && steps.indexOf(k.thing + "|" + k.way.id()) < steps.indexOf(n.thing + "|" + n.way.id()), k.thing + " is made after " + n.thing + " for " + i);
-            for (int lists : new int[]{99, 2, 1}) {
+            for (int lists : new int[]{99, 2, 1, 0}) {
             Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), lists, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
             same(h, s.boxes.getFirst().x, 0, "the top box");
             for (var a : s.boxes) {

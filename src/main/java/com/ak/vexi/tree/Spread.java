@@ -70,7 +70,7 @@ public final class Spread<T> {
     public final List<Box<T>> boxes = new ArrayList<>();
     public final int left, right, bottom;
 
-    /** lists: the depth from which on there are lists, the top is 0. */
+    /** lists: the depth from which on there are lists, the top is 0. If this is 0, there is neither list nor pile, all of a row stand beside each other. */
     private final int lists;
 
     public Spread(T top, int lists, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
@@ -108,9 +108,9 @@ public final class Spread<T> {
         List<Box<T>> ends = new ArrayList<>();
         for (T kid : kids.apply(of)) {
             Box<T> k = box(kid, b, kids, width, height);
-            (k.kids.isEmpty() || k.depth >= lists ? ends : b.kids).add(k);
+            (lists > 0 && (k.kids.isEmpty() || k.depth >= lists) ? ends : b.kids).add(k);
         }
-        if (ends.size() > 1 || b.depth + 1 >= lists) for (int i = 0; i < ends.size(); i++) ends.get(i).pile = i;
+        if (lists > 0 && (ends.size() > 1 || b.depth + 1 >= lists)) for (int i = 0; i < ends.size(); i++) ends.get(i).pile = i;
         b.kids.addAll(ends);
         return b;
     }
