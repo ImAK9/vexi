@@ -93,7 +93,7 @@ public final class Book {
             try {
                 List<Object> in = new ArrayList<>(), out = new ArrayList<>();
                 int order = Integer.MAX_VALUE;
-                for (Slot s : kind.page().apply(recipe).slots()) {
+                for (Slot s : all(kind.page().apply(recipe))) {
                     if (s.role() == Slot.Role.SHOWN || s.isEmpty()) continue;
                     List<Object> to = s.role() == Slot.Role.OUT ? out : in;
                     if (!s.fluid().isEmpty()) to.add(s.fluid().getFluid());
@@ -108,6 +108,14 @@ public final class Book {
         }
         if (bad > 1) Viewer.LOG.warn("{} recipes of {} can not be shown", bad, kind.id());
         return entries;
+    }
+
+    /** What a recipe is found by: its slots, and what it has no slot for. */
+    private static List<Slot> all(Page p) {
+        if (p.extra().unseen().isEmpty()) return p.slots();
+        List<Slot> all = new ArrayList<>(p.slots());
+        all.addAll(p.extra().unseen());
+        return all;
     }
 
     private static <K> void put(Reference2ObjectOpenHashMap<K, IntArrayList> map, K key, int number) {
@@ -193,7 +201,7 @@ public final class Book {
             for (int r : byItem) {
                 Page p = page(r);
                 if (p == null) continue;
-                for (Slot s : p.slots()) if (s.role() != Slot.Role.SHOWN && (s.role() == Slot.Role.OUT) == out && s.fluid().isEmpty() && ask.in(s)) {
+                for (Slot s : all(p)) if (s.role() != Slot.Role.SHOWN && (s.role() == Slot.Role.OUT) == out && s.fluid().isEmpty() && ask.in(s)) {
                     exact.add(r);
                     break;
                 }

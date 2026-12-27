@@ -1,5 +1,7 @@
 package com.ak.vexi;
 
+import com.ak.vexi.find.Finder;
+import com.ak.vexi.find.Finds;
 import com.ak.vexi.net.FillGrid;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.Identifier;
@@ -26,7 +28,9 @@ public final class Viewer {
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> e.sendRecipes(RecipeType.CRAFTING, RecipeType.SMELTING, RecipeType.BLASTING, RecipeType.SMOKING,
                 RecipeType.CAMPFIRE_COOKING, RecipeType.STONECUTTING, RecipeType.SMITHING));
         // optional: a client may join a server without the viewer, and the other way round
-        modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").optional().playToServer(FillGrid.TYPE, FillGrid.STREAM_CODEC, FillGrid::receive));
+        modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").optional().playToServer(FillGrid.TYPE, FillGrid.STREAM_CODEC, FillGrid::receive)
+                .playToClient(Finds.TYPE, Finds.STREAM_CODEC, (finds, context) -> Finds.listener.accept(finds)));
+        Finder.register();
         if (!net.neoforged.fml.loading.FMLEnvironment.isProduction() && Viewer.class.getResource("/data/vexi/structure/test/floor.nbt") != null) com.ak.vexi.test.Tests.register(modBus);   // not in the jar, which other mods' dev runs load
     }
 

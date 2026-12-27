@@ -1,6 +1,7 @@
 package com.ak.vexi.api;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -11,7 +12,54 @@ import java.util.List;
  * and tested without a screen. Pages of every mod look alike: use {@link #flow}, which places everything, unless the places
  * themselves say something, as a crafting grid's do. arrowX is -1 for no arrow.
  */
-public record Page(int width, int height, List<Slot> slots, int arrowX, int arrowY, int ticks, @Nullable Component arrowNote, List<Component> lines) {
+public record Page(int width, int height, List<Slot> slots, int arrowX, int arrowY, int ticks, @Nullable Component arrowNote, List<Component> lines, Extra extra) {
+    /**
+     * What only some pages have.
+     *
+     * @param unseen what it is also found by, without a slot on the page
+     * @param from   where the thing comes from, if not from a machine; then the tab shows this and not its kind
+     * @param chart  how much there is at each height
+     * @param rows   a small table: under the slots, or the whole page if there are none, one line in a long list
+     */
+    public record Extra(List<Slot> unseen, @Nullable From from, @Nullable Chart chart, List<Row> rows) {
+        public static final Extra NONE = new Extra(List.of(), null, null, List.of());
+    }
+
+    /** title: "Dropped by Blaze". name: "Blaze". */
+    public record From(Component title, Component name, ItemStack icon) {}
+
+    /** amounts: one for each height from "from" up, the most is 1. bottom and top: the heights the picture goes to. caption: stands below it. tip: over it. */
+    public record Chart(int bottom, int top, int from, float[] amounts, Component caption, List<Component> tip) {}
+
+    /** name on the left, value on the right, count before it. tip: when the mouse is over it. */
+    public record Row(Component name, @Nullable Component count, Component value, List<Component> tip) {}
+
+    /** The chart's size with its frame, a row's height under slots and in a list, and the width of a list. */
+    public static final int CHART_W = 156, CHART_H = 54, ROW = 12, LIST_ROW = 15, LIST_W = 174;
+
+    public Page(int width, int height, List<Slot> slots, int arrowX, int arrowY, int ticks, @Nullable Component arrowNote, List<Component> lines) {
+        this(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines, Extra.NONE);
+    }
+
+    /** One line of a list. */
+    public static Page listed(Row row, From from, List<Slot> unseen) {
+        return new Page(LIST_W, LIST_ROW, List.of(), -1, 0, 0, null, List.of(), new Extra(unseen, from, null, List.of(row)));
+    }
+
+    public static Page charted(Chart chart, From from, List<Slot> unseen, List<Component> lines) {
+        return new Page(CHART_W, CHART_H + 21, List.of(), -1, 0, 0, null, lines, new Extra(unseen, from, chart, List.of()));
+    }
+
+    /** The same with where it comes from, and rows below the slots. */
+    public Page with(From from, List<Slot> unseen, List<Row> rows) {
+        return new Page(width, height + (rows.isEmpty() ? 0 : 7 + rows.size() * ROW), slots, arrowX, arrowY, ticks, arrowNote, lines, new Extra(unseen, from, null, rows));
+    }
+
+    /** One line of a list, close to the next. */
+    public boolean isListed() {
+        return slots.isEmpty() && !extra.rows.isEmpty();
+    }
+
     /** Where the arrow and the result stand, right of up to three columns of slots. */
     public static final int ARROW = 61, RESULT = 92, BIG = 26, ARROW_W = 23, ARROW_H = 15;
 
@@ -37,7 +85,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
     }
 
     public Page taking(int ticks) {
-        return new Page(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines);
+        return new Page(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines, extra);
     }
 
     /** A crafting grid, at least 3 by 3: cells row by row, columns wide. */

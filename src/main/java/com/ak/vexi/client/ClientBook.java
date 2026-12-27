@@ -5,6 +5,8 @@ import com.ak.vexi.api.AddKindsEvent;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
+import com.ak.vexi.find.FindKinds;
+import com.ak.vexi.find.Finds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.util.Util;
@@ -23,6 +25,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -33,6 +36,8 @@ import java.util.concurrent.CompletableFuture;
 public final class ClientBook {
     private static Book book = Book.EMPTY;
     private static @Nullable RecipeMap recipes;
+    /** What the server says about where things are found; nothing if it has no viewer. */
+    private static Finds finds = Finds.NONE;
     private static boolean stale;
     /** Which making is the newest: one that is overtaken is thrown away. */
     private static int making;
@@ -44,9 +49,14 @@ public final class ClientBook {
             recipes = e.getRecipeMap();
             stale = true;
         });
+        Finds.listener = f -> {
+            finds = f;
+            stale = true;
+        };
         NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent.ClientPacketReceived e) -> stale = true);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             recipes = null;
+            finds = Finds.NONE;
             book = Book.EMPTY;
             stale = false;
             making++;
@@ -86,9 +96,11 @@ public final class ClientBook {
         ContextMap context = SlotDisplayContext.fromLevel(mc.level);
         var brewing = mc.level.potionBrewing();
         var fuel = mc.level.fuelValues();
+        Finds found = finds;
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            List<Kind<?>> kinds = GameKinds.addTo(event, context, brewing, fuel, items);
+            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, brewing, fuel, items));
+            kinds.addAll(FindKinds.of(found));
             Book made = Book.make(items, kinds, ClientBook::modName);
             Viewer.LOG.info("{} items and {} recipes of {} kinds ready in {} ms", items.size(), made.size(), made.kinds().size(), (System.nanoTime() - from) / 1_000_000);
             return made;

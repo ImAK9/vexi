@@ -41,6 +41,15 @@ public final class Tests {
         add("families_share_a_cell", ShelfTests::groups);
         add("list_places", ShelfTests::places);
         add("quick_on_big_lists", ShelfTests::quick);
+        add("chests_as_rolled", FindTests::chests);
+        add("blocks_as_rolled", FindTests::blocks);
+        add("mobs_as_rolled", FindTests::mobs);
+        add("what_loot_needs", FindTests::words);
+        add("where_ores_are", FindTests::ores);
+        add("ore_heights", FindTests::heights);
+        add("ore_veins", FindTests::veins);
+        add("find_pages", FindTests::pages);
+        add("finds_are_sent", FindTests::sent);
         add("fill_the_grid", FillTests::fills);
         add("fill_as_many_as_fit", FillTests::fillsAll);
         add("fill_refuses", FillTests::refuses);

@@ -70,6 +70,9 @@ final class RecipeScreen extends Screen {
     private List<Shown> shown = List.of();
     private Draw.Icon icon = new Draw.Icon(ItemStack.EMPTY);
     private Draw.Icon[] tabIcons = {}, stations = {};
+    /** What each tab says under the thing's name, if it is not its kind; and whether its pages are from different places, so each must say from which. */
+    private Component[] tabFrom = {};
+    private boolean[] mixed = {};
     private int ticks;
 
     private RecipeScreen(@Nullable Screen parent, Look look) {
@@ -124,7 +127,21 @@ final class RecipeScreen extends Screen {
             tabs = look.uses ? uses : recipes;
             icon = new Draw.Icon(look.ask.stack());
         }
-        tabIcons = tabs.stream().map(t -> new Draw.Icon(t.kind().icon())).toArray(Draw.Icon[]::new);
+        tabIcons = new Draw.Icon[tabs.size()];
+        tabFrom = new Component[tabs.size()];
+        mixed = new boolean[tabs.size()];
+        for (int i = 0; i < tabIcons.length; i++) {
+            int[] recipes = tabs.get(i).recipes();
+            Page.From from = page(recipes[0]).extra().from();
+            tabIcons[i] = new Draw.Icon(from == null || from.icon().isEmpty() || look.kind != null ? tabs.get(i).kind().icon() : from.icon());
+            if (from == null) continue;
+            String name = from.title().getString();
+            for (int r = 1; r < Math.min(recipes.length, 200) && !mixed[i]; r++) {
+                Page.From other = page(recipes[r]).extra().from();
+                mixed[i] = other == null || !other.title().getString().equals(name);
+            }
+            if (!mixed[i]) tabFrom[i] = from.title();
+        }
         look.tab = Math.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
         lay();
     }
@@ -156,8 +173,8 @@ final class RecipeScreen extends Screen {
             Page p = page(tab.recipes()[i]);
             List<FormattedCharSequence> l = lines(p);
             int h = tall(p, l);
-            if (!pages.isEmpty() && used + GAP + h > room) break;
-            used += h + (pages.isEmpty() ? 0 : GAP);
+            if (!pages.isEmpty() && used + gap(p) + h > room) break;
+            used += h + (pages.isEmpty() ? 0 : gap(p));
             pages.add(p);
             lines.add(l);
         }
@@ -165,7 +182,7 @@ final class RecipeScreen extends Screen {
         boolean whole = look.first == 0 && last == tab.recipes().length;
         high = whole ? Math.clamp(used + head + FOOT + 12, 100, most) : most;   // the same height on every page of a long list
         top = (height - high) / 2 + 11;
-        int y = top + head + Math.max(2, (high - head - FOOT - used) / 2);
+        int y = top + head + (pages.getFirst().isListed() ? 4 : Math.max(2, (high - head - FOOT - used) / 2));
         List<Shown> all = new ArrayList<>();
         var menu = parent instanceof AbstractContainerScreen<?> c ? c.getMenu() : null;
         for (int n = 0; n < pages.size(); n++) {
@@ -180,7 +197,7 @@ final class RecipeScreen extends Screen {
                 fixed[s] = look.kind != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
             }
             all.add(new Shown(p, x, y, icons, fixed, lines.get(n), offer));
-            y += tall(p, lines.get(n)) + GAP;
+            y += tall(p, lines.get(n)) + gap(p);
         }
         shown = all;
     }
@@ -197,8 +214,14 @@ final class RecipeScreen extends Screen {
         return -1;
     }
 
+    /** Between this and the next. */
+    private static int gap(Page p) {
+        return p.isListed() ? 1 : GAP;
+    }
+
     private List<FormattedCharSequence> lines(Page p) {
         List<FormattedCharSequence> all = new ArrayList<>();
+        if (mixed[look.tab] && !p.isListed() && p.extra().from() != null) all.addAll(font.split(p.extra().from().name(), (int) ((WIDTH - 24) / Draw.small())));
         for (Component c : p.lines()) all.addAll(font.split(c, (int) ((WIDTH - 24) / Draw.small())));
         return all;
     }
@@ -224,7 +247,10 @@ final class RecipeScreen extends Screen {
         if (firstTab + TABS < tabs.size()) g.text(font, ">", left + WIDTH + 4, top - 13, onTabArrow(mx, my) > 0 ? Draw.WHITE : 0xFFA8A8A8);
 
         head(g, mx, my, now);
-        for (Shown s : shown) recipe(g, s, mx, my, now);
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i).page.isListed() && (look.first + i) % 2 == 0) g.fill(shown.get(i).x, shown.get(i).y, shown.get(i).x + Page.LIST_W, shown.get(i).y + Page.LIST_ROW, Draw.STRIPE);
+            recipe(g, shown.get(i), mx, my, now);
+        }
         if (tabs.isEmpty() && look.kind == null) {
             Component none = Component.translatable(look.uses ? "vexi.no_uses" : "vexi.no_recipes");
             g.text(font, none, left + (WIDTH - font.width(none)) / 2, top + 50, 0xFF6A6A6A, false);
@@ -254,7 +280,7 @@ final class RecipeScreen extends Screen {
         if (look.kind != null) under = tabs.isEmpty() ? null : Component.translatable("vexi.count", tabs.getFirst().recipes().length);
         else if (!tabs.isEmpty()) {
             Kind<?> k = tabs.get(look.tab).kind();
-            under = k.stations().isEmpty() ? k.title() : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.title());
+            under = tabFrom[look.tab] != null ? tabFrom[look.tab] : k.stations().isEmpty() ? k.title() : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.title());
         }
         if (under != null) line(g, under, left + 28, top + 18, 0xFF6A6A6A);
         if (stations.length < 2) return;
@@ -307,6 +333,7 @@ final class RecipeScreen extends Screen {
                 tip(g, slot, item, mx, my);
             }
         }
+        extra(g, s, mx, my);
         for (int i = 0; i < s.lines.size(); i++) {
             float w = font.width(s.lines.get(i)) * Draw.small();
             Draw.smallText(g, font, s.lines.get(i), left + (WIDTH - w) / 2, s.y + p.height() + 4 + i * line(), 0xFF6A6A6A, false);
@@ -314,6 +341,41 @@ final class RecipeScreen extends Screen {
         if (s.offer != null) {
             Draw.plus(g, s.plusX(), s.plusY(), s.offer.can(), onPlus);
             if (onPlus) g.setTooltipForNextFrame(font, s.offer.tip(), mx, my);
+        }
+    }
+
+    /** The chart and the rows of a page that has them. */
+    private void extra(GuiGraphicsExtractor g, Shown s, int mx, int my) {
+        Page p = s.page;
+        Page.Chart c = p.extra().chart();
+        if (c != null) {
+            Draw.chart(g, font, c, s.x, s.y);
+            int in = Page.CHART_W - 4, at = mx - s.x - 2;
+            if (at >= 0 && at < in && my >= s.y && my < s.y + Page.CHART_H) {
+                g.fill(mx, s.y + 1, mx + 1, s.y + Page.CHART_H - 1, Draw.HOVER);
+                List<Component> tip = new ArrayList<>(List.of(Component.translatable("vexi.height", c.bottom() + at * (c.top() - c.bottom()) / in)));
+                c.tip().forEach(t -> tip.add(t.copy().withStyle(ChatFormatting.GRAY)));
+                g.setComponentTooltipForNextFrame(font, tip, mx, my);
+            }
+        }
+        List<Page.Row> rows = p.extra().rows();
+        if (p.isListed()) {
+            Page.Row r = rows.getFirst();
+            int right = s.x + p.width() - 4, count = right - 31;
+            Component text = r.name();
+            int room = count - (r.count() == null ? 0 : font.width(r.count()) + 4) - s.x - 4;
+            g.text(font, font.width(text) <= room ? text : Component.literal(font.plainSubstrByWidth(text.getString(), room - font.width("...")) + "..."), s.x + 4, s.y + 4, Draw.TEXT, false);
+            if (r.count() != null) g.text(font, r.count(), count - font.width(r.count()), s.y + 4, Draw.SOFT, false);
+            g.text(font, r.value(), right - font.width(r.value()), s.y + 4, Draw.TEXT, false);
+            if (mx >= s.x && mx < s.x + p.width() && my >= s.y && my < s.y + p.height()) g.setComponentTooltipForNextFrame(font, r.tip(), mx, my);
+            return;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Page.Row r = rows.get(i);
+            int y = s.y + p.height() - (rows.size() - i) * Page.ROW + 2, x = left + 44, right = left + 146;
+            g.text(font, r.name(), x, y, Draw.SOFT, false);
+            g.text(font, r.value(), right - font.width(r.value()), y, Draw.TEXT, false);
+            if (r.count() != null) g.text(font, r.count(), right - 34 - font.width(r.count()), y, Draw.SOFT, false);
         }
     }
 
@@ -333,7 +395,7 @@ final class RecipeScreen extends Screen {
         if (item == null) {
             extra.add(slot.fluid().getHoverName());
             extra.add(Component.translatable("vexi.amount", String.format(java.util.Locale.ROOT, "%,d", slot.fluid().getAmount())).withStyle(ChatFormatting.GRAY));
-        } else if (slot.role() != Slot.Role.OUT) {
+        } else if (slot.role() == Slot.Role.IN || slot.role() == Slot.Role.KEPT) {
             int have = have(slot);
             extra.add(have > 0 ? Component.translatable("vexi.have", have).withStyle(ChatFormatting.GREEN) : Component.translatable("vexi.have_none").withStyle(ChatFormatting.GRAY));
         }
@@ -520,10 +582,10 @@ final class RecipeScreen extends Screen {
             look.first = last;
         } else {
             if (look.first == 0) return true;
-            int room = Math.min(MOST, height - 56) - head - FOOT - 8, first = look.first, used = -GAP;
+            int room = Math.min(MOST, height - 56) - head - FOOT - 8, first = look.first, used = -gap(page(all[first - 1]));
             while (first > 0) {
                 Page p = page(all[first - 1]);
-                used += GAP + tall(p, lines(p));
+                used += gap(p) + tall(p, lines(p));
                 if (used > room && first < look.first) break;
                 first--;
             }

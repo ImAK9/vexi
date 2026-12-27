@@ -28,7 +28,7 @@ import java.util.Set;
 
 /** The pieces both the list and the recipe window are drawn from: the game's own light window and slots, plain items, tooltips. */
 final class Draw {
-    static final int PANEL = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, MID = 0xFF8B8B8B, DARK = 0xFF555555, TEXT = 0xFF404040, LINE = 0xFFABABAB, SLOT_DARK = 0xFF373737, WHITE = 0xFFFFFFFF, HOVER = 0x80FFFFFF;
+    static final int PANEL = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, MID = 0xFF8B8B8B, DARK = 0xFF555555, TEXT = 0xFF404040, LINE = 0xFFABABAB, SLOT_DARK = 0xFF373737, WHITE = 0xFFFFFFFF, HOVER = 0x80FFFFFF, SOFT = 0xFF6A6A6A, HILL = 0xFFE6EEF2, STRIPE = 0xFFBDBDBD;
     /** Items whose drawing failed once: not tried again, said once. */
     private static final Set<Item> BROKEN = new HashSet<>();
 
@@ -102,6 +102,29 @@ final class Draw {
     static void arrow(GuiGraphicsExtractor g, int x, int y) {
         g.fill(x, y + 6, x + 15, y + 9, MID);
         for (int i = 0; i < 8; i++) g.fill(x + 15 + i, y + i, x + 16 + i, y + 15 - i, MID);
+    }
+
+    /** How much there is at each height: a sunk field with a light hill, and the heights below it. */
+    static void chart(GuiGraphicsExtractor g, Font font, com.ak.vexi.api.Page.Chart c, int x, int y) {
+        int w = com.ak.vexi.api.Page.CHART_W, h = com.ak.vexi.api.Page.CHART_H, in = w - 4, span = Math.max(1, c.top() - c.bottom());
+        g.fill(x, y, x + w, y + h, MID);
+        g.fill(x, y, x + w - 1, y + 1, SLOT_DARK);
+        g.fill(x, y, x + 1, y + h - 1, SLOT_DARK);
+        g.fill(x + 1, y + h - 1, x + w, y + h, LIGHT);
+        g.fill(x + w - 1, y + 1, x + w, y + h, LIGHT);
+        for (int i = 0; i < in; i++) {
+            int from = c.bottom() + i * span / in - c.from(), to = Math.max(from + 1, c.bottom() + (i + 1) * span / in - c.from());
+            float most = 0;
+            for (int k = Math.max(0, from); k < Math.min(to, c.amounts().length); k++) most = Math.max(most, c.amounts()[k]);
+            if (most > 0) g.fill(x + 2 + i, y + h - 2 - Math.max(1, Math.round(most * (h - 8))), x + 3 + i, y + h - 2, HILL);
+        }
+        int step = span > 128 ? 64 : 32;
+        for (int v = -Math.floorDiv(-c.bottom(), step) * step; v <= c.top(); v += step) {
+            String text = String.valueOf(v);
+            float width = (font.width(text) - 1) * small(), at = x + 2 + (float) (v - c.bottom()) * in / span - width / 2;
+            smallText(g, font, Component.literal(text).getVisualOrderText(), Math.clamp(at, x, x + w - width), y + h + 3, SOFT, false);
+        }
+        g.text(font, c.caption(), x + (w - font.width(c.caption())) / 2, y + h + 12, TEXT, false);
     }
 
     /** The + that fills the grid. */
