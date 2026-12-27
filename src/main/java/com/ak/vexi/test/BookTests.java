@@ -71,6 +71,7 @@ final class BookTests {
             Page p = book.page(i);
             check(h, p != null, "recipe " + i + " has no page");
             check(h, p.width() + 21 <= 166 && p.height() <= 90, "a page is " + p.width() + " by " + p.height());
+            check(h, p.arrowX() >= 0 || p.slots().size() != 1 || p.width() == 18, "one slot alone, as fuel has, is in the middle");
             for (int a = 0; a < p.slots().size(); a++) {
                 Slot s = p.slots().get(a);
                 check(h, s.x() >= 0 && s.y() >= 0 && s.x() + s.size() <= p.width() && s.y() + s.size() <= p.height(), "a slot sticks out of the page of " + book.key(i));
