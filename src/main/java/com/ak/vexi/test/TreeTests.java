@@ -265,11 +265,20 @@ final class TreeTests {
         same(h, Sum.of("(1"), -1L, "an open bracket");
     }
 
-    /** No two boxes touch, each stands over its own. */
+    private static List<Plan.Node> all(Plan.Node top) {
+        List<Plan.Node> all = new java.util.ArrayList<>(List.of(top));
+        for (int i = 0; i < all.size(); i++) all.addAll(all.get(i).kids);
+        return all;
+    }
+
+    /** What goes into a thing is made before it, no two boxes touch, each stands over its own. */
     static void spread(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
         for (Item i : List.of(Items.STICK, Items.BOOKSHELF, Items.CAKE, Items.PISTON, Items.BEACON, Items.CRAFTER, Items.BEDROCK, Items.CHISELED_BOOKSHELF, Items.HOPPER_MINECART)) {
             Plan p = plan(trees(i, 1), ways, new Pool());
+            List<String> steps = p.makes.stream().map(m -> m.thing + "|" + m.way.id()).toList();
+            for (Plan.Node n : all(p.roots.getFirst())) for (Plan.Node k : n.kids)
+                if (n.way != null && k.way != null) check(h, steps.contains(k.thing + "|" + k.way.id()) && steps.indexOf(k.thing + "|" + k.way.id()) < steps.indexOf(n.thing + "|" + n.way.id()), k.thing + " is made after " + n.thing + " for " + i);
             for (int lists : new int[]{99, 2, 1}) {
             Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), lists, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
             same(h, s.boxes.getFirst().x, 0, "the top box");
@@ -279,6 +288,9 @@ final class TreeTests {
                 check(h, a.pile < 0 || a.kids.stream().allMatch(k -> k.pile >= 0 && k.left() == a.left() + Spread.INDENT && k.y > a.y), "something hangs beside its list for " + i);
                 if (a.up != null) check(h, a.y >= a.up.y + a.up.height + (a.isInner() ? Spread.PILE : Spread.DOWN), "a box is too close under another for " + i);
                 for (var b : s.boxes) if (a != b) check(h, a.right() + Spread.GAP <= b.left() || b.right() + Spread.GAP <= a.left() || a.y + a.height + Spread.PILE <= b.y || b.y + b.height + Spread.PILE <= a.y, "two boxes touch for " + i);
+                if (a.pile < 0) continue;
+                int top = a.up.kids.stream().filter(k -> k.pile == 0).findFirst().orElseThrow().y, x = a.line();
+                for (var b : s.boxes) check(h, b.y + b.height <= top || b.y >= a.y + a.height / 2 || x < b.left() || x > b.right() + 1, "a line runs along a box for " + i);
             }
             }
         }

@@ -144,8 +144,11 @@ public final class Spread<T> {
         if (!pile.isEmpty()) parts.add(new Part<>(pile, under));
         for (Part<T> p : parts) {
             int by = Integer.MIN_VALUE;
-            for (Box<T> k : p.all) for (Box<T> o : all)
-                if (o != b && o.y < k.y + k.height + PILE && k.y < o.y + o.height + PILE) by = Math.max(by, o.right() + GAP - (k.pile < 0 ? k.left() : k.left() - LINE));
+            for (Box<T> k : p.all) {
+                int from = k.pile < 0 ? k.y : k.up.kids.stream().filter(s -> s.pile == 0).findFirst().orElse(k).y - DOWN / 2;   // a list's line comes down from its first
+                for (Box<T> o : all)
+                    if (o != b && o.y < k.y + k.height + PILE && from < o.y + o.height + PILE) by = Math.max(by, o.right() + GAP - (k.pile < 0 ? k.left() : k.left() - LINE));
+            }
             if (by != Integer.MIN_VALUE) p.move(by);
             all.addAll(p.all);
         }
