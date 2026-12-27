@@ -51,6 +51,7 @@ final class MyTrees {
 
     static void bookChanged() {
         ways = null;
+        Pinned.stale();
     }
 
     static Ways ways() {

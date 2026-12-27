@@ -359,7 +359,7 @@ final class TreeScreen extends Screen {
     }
 
     /** "4 Motor", "250 mB Steam"; without the name "4" and "250 mB". */
-    private static Component count(Thing t, long n, boolean named) {
+    static Component count(Thing t, long n, boolean named) {
         String s = !t.isFluid() ? number(n) : n < 1000 ? n + " mB" : number(n / 1000.0) + " B";
         return named ? Component.literal(s + " ").append(t.name()) : Component.literal(s);
     }
@@ -589,6 +589,23 @@ final class TreeScreen extends Screen {
         return MyTrees.shown != null && over(mx, my, right() - 10 - amountWidth(), 12, amountWidth(), 18);
     }
 
+    /** What the button says: short if there is no room beside the tabs. */
+    private Component pin() {
+        if (MyTrees.trees.isPinned(MyTrees.shown)) return Component.translatable("vexi.tree.unpin");
+        Component name = Component.translatable("vexi.tree.pin");
+        int tabs = left() + 10;
+        for (View v : views()) tabs += font.width(word(v)) + 17;
+        return tabs + font.width(name) + 14 <= right() - 10 ? name : Component.translatable("vexi.tree.pin_short");
+    }
+
+    private int pinWidth() {
+        return font.width(pin()) + 14;
+    }
+
+    private boolean onPin(double mx, double my) {
+        return over(mx, my, right() - 10 - pinWidth(), 35, pinWidth(), 15);
+    }
+
     // ---- drawing ----
 
     @Override
@@ -793,9 +810,15 @@ final class TreeScreen extends Screen {
             g.text(font, word(v), tab + 7, 39, v == view() ? Draw.TEXT : Draw.SOFT, false);
             tab += w + 3;
         }
+        int pin = end - pinWidth();
+        boolean onPin = popup == null && onPin(mx, my);
+        g.fill(pin, 35, end, 50, onPin ? Draw.LIGHT : CHOSEN);
+        g.outline(pin, 35, pinWidth(), 15, Draw.MID);
+        g.text(font, pin(), pin + 7, 39, Draw.TEXT, false);
+        if (onPin) lines(g, List.of(Component.translatable("vexi.tree.pin_tip"), Component.translatable("vexi.tree.pin_side")), mx, 66);   // below it
         if (factory != null && factory.factory.held != null) {
             Component held = Component.translatable("vexi.factory.held", FactoryView.machine(factory.factory.held));
-            if (tab + font.width(held) < end) g.text(font, held, end - font.width(held), 39, AMBER_TEXT, false);
+            if (tab + 6 + font.width(held) < pin) g.text(font, held, pin - 6 - font.width(held), 39, AMBER_TEXT, false);
         }
         Component title;
         Trees.Tree tree = MyTrees.shown;
@@ -850,7 +873,7 @@ final class TreeScreen extends Screen {
         });
     }
 
-    private static final Draw.Icon BOOK = new Draw.Icon(new ItemStack(Items.WRITABLE_BOOK));
+    static final Draw.Icon BOOK = new Draw.Icon(new ItemStack(Items.WRITABLE_BOOK));
 
     private void list(GuiGraphicsExtractor g, int mx, int my, long now) {
         boolean free = popup == null;
@@ -1278,6 +1301,7 @@ final class TreeScreen extends Screen {
         Trees.Group group = MyTrees.trees.groupOf(tree);
         if (group == null) return;
         gone = new Tree(tree, group);
+        if (MyTrees.trees.isPinned(tree)) MyTrees.trees.pin(null, false);
         int at = MyTrees.trees.all().indexOf(tree);
         group.trees.remove(tree);
         MyTrees.save();
@@ -1435,6 +1459,22 @@ final class TreeScreen extends Screen {
                 return;
             }
             tab += w + 3;
+        }
+        if (onPin(mx, my)) {
+            Trees trees = MyTrees.trees;
+            if (button == 0) {
+                sound();
+                trees.pin(MyTrees.shown, !trees.isPinned(MyTrees.shown));
+                Pinned.show();
+                MyTrees.save();
+            } else {
+                popup = new Menu().add(trees.pinRight ? "pin_left" : "pin_right", () -> {
+                    trees.pinRight = !trees.pinRight;
+                    MyTrees.save();
+                });
+                popup.at(mx, my);
+            }
+            return;
         }
         if (factory != null && factory.onBuild(mx, my)) {
             sound();

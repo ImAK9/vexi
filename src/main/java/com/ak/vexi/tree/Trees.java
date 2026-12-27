@@ -22,12 +22,14 @@ import java.util.Map;
 /** The trees a player keeps, in groups, and the recipes they chose. What can not be read, as its mod is gone, stays in the file as it is. */
 public final class Trees {
     /** name: empty for the thing's own. aside: not counted. alone: a multiblock's controller without the other blocks. ways: recipes chosen for this tree only.
+     *  pinned: it shows while one plays, one at most.
      *  rate: how many the factory is to make each minute, 0 if nobody said. have: how many machines there are of what the factory would take more of, by {@link Factory.Line#key()}. */
     public static final class Tree {
         public final Thing thing;
         public String name = "";
         public long count = 1;
         public boolean aside, alone;
+        private boolean pinned;
         public final Map<Thing, String> ways = new LinkedHashMap<>();
         public double rate;
         public final Map<String, Integer> have = new LinkedHashMap<>();
@@ -81,6 +83,10 @@ public final class Trees {
     public final List<Thing> picks = new ArrayList<>();
     /** The machine chosen for a kind ({@link com.ak.vexi.api.Work#id()}), and what makes the energy of a unit. */
     public final Map<String, String> machines = new LinkedHashMap<>(), power = new LinkedHashMap<>();
+    /** What is missing for all trees shows while one plays. */
+    private boolean pinnedAll;
+    /** On the right of the screen, not on the left. */
+    public boolean pinRight;
     private final List<JsonElement> unreadWays = new ArrayList<>(), unreadPicks = new ArrayList<>();
 
     public List<Tree> all() {
@@ -90,6 +96,22 @@ public final class Trees {
     /** Those that are not set aside. */
     public List<Tree> active() {
         return groups.stream().filter(g -> !g.aside).flatMap(g -> g.trees.stream()).filter(t -> !t.aside).toList();
+    }
+
+    /** null: all trees together. */
+    public boolean isPinned(@Nullable Tree tree) {
+        return tree == null ? pinnedAll : tree.pinned;
+    }
+
+    /** Takes the place of what was pinned. */
+    public void pin(@Nullable Tree tree, boolean on) {
+        for (Tree t : all()) t.pinned = on && t == tree;
+        pinnedAll = on && tree == null;
+    }
+
+    /** The trees that show while one plays, together; none if nothing is pinned. */
+    public List<Tree> pinned() {
+        return pinnedAll ? active() : all().stream().filter(t -> t.pinned).toList();
     }
 
     public @Nullable Group groupOf(Tree tree) {
@@ -309,6 +331,7 @@ public final class Trees {
                 if (!t.name.isEmpty()) tj.addProperty("name", t.name);
                 if (t.aside) tj.addProperty("aside", true);
                 if (t.alone) tj.addProperty("alone", true);
+                if (t.pinned) tj.addProperty("pinned", true);
                 if (t.rate > 0) tj.addProperty("rate", t.rate);
                 if (!t.have.isEmpty()) {
                     JsonObject have = new JsonObject();
@@ -330,6 +353,8 @@ public final class Trees {
         for (Thing t : picks) ps.add(write(t, ops));
         unreadPicks.forEach(ps::add);
         j.add("picks", ps);
+        if (pinnedAll) j.addProperty("pinned", true);
+        if (pinRight) j.addProperty("pin_right", true);
         return j;
     }
 
@@ -356,6 +381,7 @@ public final class Trees {
                     if (tj.has("name")) t.name = tj.get("name").getAsString();
                     t.aside = tj.has("aside") && tj.get("aside").getAsBoolean();
                     t.alone = tj.has("alone") && tj.get("alone").getAsBoolean();
+                    if (tj.has("pinned")) t.pinned = tj.get("pinned").getAsBoolean();
                     if (tj.has("rate")) t.rate = Math.clamp(tj.get("rate").getAsDouble(), 0, Sum.MOST);
                     if (tj.has("have")) tj.getAsJsonObject("have").entrySet().forEach(e -> t.have.put(e.getKey(), Math.max(1, e.getValue().getAsInt())));
                     read(tj.get("recipes"), t.ways, t.unread, ops);
@@ -373,6 +399,8 @@ public final class Trees {
             if (t == null) all.unreadPicks.add(e);
             else all.picks.add(t);
         }
+        all.pinnedAll = j.has("pinned") && j.get("pinned").getAsBoolean();
+        all.pinRight = j.has("pin_right") && j.get("pin_right").getAsBoolean();
         return all;
     }
 }

@@ -67,6 +67,9 @@ public final class Tests {
         add("trees_are_saved", TreeTests::saved);
         add("tree_amounts", TreeTests::sums);
         add("tree_places", TreeTests::spread);
+        add("pin_says_what_is_missing", TreeTests::pin);
+        add("pin_with_liquids", TreeTests::pinLiquids);
+        add("pins_are_saved", TreeTests::pinned);
         add("factory_machines", FactoryTests::machines);
         add("factory_choices", FactoryTests::choices);
         add("factory_circles", FactoryTests::circles);

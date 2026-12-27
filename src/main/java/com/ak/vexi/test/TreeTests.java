@@ -5,6 +5,7 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.tree.Pin;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Spread;
@@ -304,6 +305,69 @@ final class TreeTests {
         check(h, kept.toString().contains("gone:cake") && kept.toString().contains("gone:planks") && kept.toString().contains("Party"), "what can not be read is lost: " + kept);
         less.ungroup(less.groups.get(1));
         check(h, less.groups.size() == 1 && less.all().size() == 2 && less.active().size() == 1 && less.write(registries).toString().contains("gone:cake"), "a group that goes takes its trees along");
+    }
+
+    /** "book 4, leather 2 | paper 9": what is missing, then what can be made now. */
+    private static String pin(Trees trees, Ways ways, Pool owned) {
+        Pin pin = Pin.of(plan(trees, ways, owned), owned);
+        String missing = pin.missing().stream().map(c -> c.thing.id().getPath() + " " + c.left).sorted().collect(Collectors.joining(", "));
+        return missing + (pin.next() == null ? " |" : " | " + pin.next().make().thing.id().getPath() + " " + pin.next().count()) + (pin.done() ? " done" : "");
+    }
+
+    static void pin(GameTestHelper h) {
+        Ways ways = ways(BookTests.game(h));
+        Trees shelves = trees(Items.BOOKSHELF, 8);   // 24 leather, 12 logs, 72 cane
+        same(h, pin(shelves, ways, new Pool()), "leather 24, oak_log 12, sugar_cane 72 |", "with nothing");
+        same(h, pin(shelves, ways, pool(Items.OAK_LOG, 12, Items.LEATHER, 5)), "leather 19, sugar_cane 72 | oak_planks 48", "with all the logs");
+        same(h, pin(shelves, ways, pool(Items.OAK_LOG, 3, Items.SUGAR_CANE, 47)), "leather 24, oak_log 9, sugar_cane 25 |", "15 times is not worth saying");
+        same(h, pin(shelves, ways, pool(Items.SUGAR_CANE, 64)), "leather 24, oak_log 12, sugar_cane 8 | paper 63", "a good part");
+        same(h, pin(shelves, ways, pool(Items.SUGAR_CANE, 64, Items.OAK_LOG, 12)), "leather 24, sugar_cane 8 | oak_planks 48", "a whole step before a part of one");
+        same(h, pin(shelves, ways, pool(Items.OAK_PLANKS, 48, Items.PAPER, 72, Items.LEATHER, 24)), " | book 24", "all gathered");
+        same(h, pin(shelves, ways, pool(Items.OAK_PLANKS, 48, Items.BOOK, 24)), " | bookshelf 8", "the last step");
+        same(h, pin(shelves, ways, pool(Items.BOOKSHELF, 8)), " | done", "all there");
+        // one pile is not counted for two parts of a recipe
+        Trees odd = trees(Items.BELL, 1);
+        Ways twice = ways(BookTests.make(h, with(kind("t:two", Items.PISTON, Page.flow(List.of(in(Items.FLINT, 2), Slot.items(Slot.Role.IN, List.of(new ItemStack(Items.FLINT), new ItemStack(Items.BONE)))), List.of(out(Items.BELL, 1)), 1, List.of())))));
+        same(h, pin(odd, twice, pool(Items.FLINT, 2)), "flint 1 |", "two flint for three");
+        same(h, pin(odd, twice, pool(Items.FLINT, 2, Items.BONE, 1)), " | bell 1", "a bone for the third");
+    }
+
+    static void pinLiquids(GameTestHelper h) {
+        Slot hammer = Slot.item(Slot.Role.KEPT, new ItemStack(Items.MACE));
+        Ways ways = ways(BookTests.make(h, with(kind("t:press", Items.PISTON,
+                Page.flow(List.of(in(Items.HEAVY_CORE, 1)), List.of(Slot.fluid(Slot.Role.OUT, new FluidStack(Fluids.LAVA, 1000))), 1, List.of()),
+                Page.flow(List.of(Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 100))), List.of(out(Items.SPONGE, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.FLINT, 1), Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 250))), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.ELYTRA, 1), hammer, Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 100))), List.of(out(Items.BELL, 1)), 1, List.of())))));
+        Trees trees = trees(Items.BELL, 4);
+        trees.choose(null, Thing.of(Fluids.LAVA), ways.of(Thing.of(Fluids.LAVA)).stream().filter(w -> w.kind().getPath().equals("press")).findFirst().orElseThrow().id());
+        same(h, pin(trees, ways, pool(Items.FLINT, 4)), "heavy_core 1, mace 1, water 400 |", "lava must be made first");
+        same(h, pin(trees, ways, pool(Items.FLINT, 4, Items.HEAVY_CORE, 1)), "mace 1, water 400 | lava 1000", "and can be");
+        Pool lava = pool(Items.FLINT, 4);
+        lava.add(Thing.of(Fluids.LAVA), 1000);
+        same(h, pin(trees, ways, lava), "mace 1, water 400 | elytra 4", "lava in a bucket");
+        same(h, pin(trees, ways, pool(Items.ELYTRA, 4)), "mace 1, water 400 |", "a tool is missing");
+        same(h, pin(trees, ways, pool(Items.ELYTRA, 4, Items.MACE, 1)), "water 400 | bell 4", "water is only fetched");
+        same(h, pin(trees(Items.SPONGE, 2), ways, pool(Items.FLINT, 4)), "water 200 |", "of water alone");
+    }
+
+    static void pinned(GameTestHelper h) {
+        var registries = h.getLevel().registryAccess();
+        Trees trees = trees(Items.BOOKSHELF, 8, Items.CAKE, 1);
+        Trees.Tree shelf = trees.all().getFirst(), cake = trees.all().getLast();
+        check(h, trees.pinned().isEmpty() && !trees.isPinned(null) && !trees.isPinned(cake), "something is pinned by itself");
+        trees.pin(shelf, true);
+        trees.pin(cake, true);
+        trees.pinRight = true;
+        check(h, !cake.copy().equals(cake) && !trees.isPinned(cake.copy()), "a copy is pinned too");
+        Trees read = Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries);
+        same(h, read.pinned().stream().map(Trees.Tree::title).toList() + " " + read.pinRight, "[Cake] true", "one is pinned at a time, and read again");
+        read.pin(null, true);
+        read.all().getFirst().aside = true;
+        read = Trees.read(JsonParser.parseString(read.write(registries).toString()).getAsJsonObject(), registries);
+        same(h, read.pinned().stream().map(Trees.Tree::title).toList() + " " + read.isPinned(null) + read.isPinned(read.all().getLast()), "[Cake] truefalse", "all that are not set aside");
+        read.pin(null, false);
+        check(h, read.pinned().isEmpty(), "still pinned");
     }
 
     static void sums(GameTestHelper h) {
