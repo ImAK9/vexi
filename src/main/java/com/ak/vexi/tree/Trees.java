@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.ak.vexi.book.Stuffs;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
@@ -275,12 +276,16 @@ public final class Trees {
     static JsonElement write(Thing t, DynamicOps<JsonElement> ops) {
         if (!t.isFluid()) return ItemStack.CODEC.encodeStart(ops, t.stack).result().orElseGet(() -> new JsonPrimitive(t.id().toString()));
         JsonObject j = new JsonObject();
-        j.addProperty("fluid", t.id().toString());
+        j.addProperty(t.stuff != null ? "stuff" : "fluid", t.id().toString());
         return j;
     }
 
     static @Nullable Thing readThing(@Nullable JsonElement e, DynamicOps<JsonElement> ops) {
         if (e == null) return null;
+        if (e.isJsonObject() && e.getAsJsonObject().has("stuff")) {
+            Identifier id = Identifier.tryParse(e.getAsJsonObject().get("stuff").getAsString());
+            return id == null ? null : Thing.of(Stuffs.of(id));
+        }
         if (e.isJsonObject() && e.getAsJsonObject().has("fluid")) {
             Identifier id = Identifier.tryParse(e.getAsJsonObject().get("fluid").getAsString());
             Fluid f = id == null ? Fluids.EMPTY : BuiltInRegistries.FLUID.getValue(id);

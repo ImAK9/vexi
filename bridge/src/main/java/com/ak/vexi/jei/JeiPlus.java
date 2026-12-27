@@ -2,7 +2,7 @@ package com.ak.vexi.jei;
 
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.client.Filler;
+import com.ak.vexi.api.client.Filler;
 import com.mojang.datafixers.util.Either;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;

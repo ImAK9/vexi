@@ -1,8 +1,14 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.client.Source;
+import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.Viewer;
+import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.Kind;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.client.AddScreens;
+import com.ak.vexi.api.client.Painter;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -20,6 +26,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -37,6 +44,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -52,11 +61,46 @@ public final class ViewerClient {
     static final List<Filler> FILLERS = new CopyOnWriteArrayList<>();   // these four: mods add to them while they load, several at once
     private static final Filler GRID = new GridFiller();
     private static final List<Source> SOURCES = new CopyOnWriteArrayList<>();
-    private static final Map<Class<?>, Function<Screen, List<Places.Taken>>> TAKEN = new ConcurrentHashMap<>();
-    private static final Map<Class<?>, Function<Screen, @Nullable Arrow>> ARROWS = new ConcurrentHashMap<>();
 
-    /** Where a click on a machine's screen shows its recipes, in the whole window's pixels, and the kinds it shows: the first of them there is. */
-    public record Arrow(int x, int y, int w, int h, Identifier... kinds) {}
+    /** What mods said about one class of screens. */
+    private static final class Said<T> {
+        private record One<T>(Class<?> screen, T what) {}
+
+        private final List<One<T>> all = new CopyOnWriteArrayList<>();
+        private final Set<Object> failed = ConcurrentHashMap.newKeySet();
+        private final String asked;
+
+        Said(String asked) {
+            this.asked = asked;
+        }
+
+        void add(Class<?> screen, T what) {
+            all.add(new One<>(screen, what));
+        }
+
+        /** The first answer that is no null. One that fails is named once and passed over. */
+        <A> @Nullable A first(Screen screen, Function<T, @Nullable A> ask) {
+            for (One<T> o : all) if (o.screen.isInstance(screen)) try {
+                A answer = ask.apply(o.what);
+                if (answer != null) return answer;
+            } catch (RuntimeException | LinkageError problem) {
+                if (failed.add(o)) Viewer.LOG.error("A mod could not say {} of {}", asked, screen.getClass().getName(), problem);
+            }
+            return null;
+        }
+    }
+
+    private static final Said<Function<Screen, List<Area>>> TAKEN = new Said<>("what is beside the window");
+    private static final Said<Function<Screen, @Nullable Area>> WINDOWS = new Said<>("where the window is");
+    private static final Said<Function<Screen, AddScreens.@Nullable Arrow>> ARROWS = new Said<>("where the arrow is");
+    private static final Said<AddScreens.Under<Screen>> UNDER = new Said<>("what is under the mouse");
+    private static final Said<BiFunction<Screen, Ask, List<Source.Drop>>> DROPS = new Said<>("where a thing may be dropped");
+    private static final Said<BiPredicate<Screen, Ask>> SENDS = new Said<>("whether it takes a thing");
+    private static final Said<Boolean> NO_LIST = new Said<>("whether the list is wanted");
+    private static final Map<Identifier, List<Painter>> PAINTERS = new ConcurrentHashMap<>();
+    /** Lines under things' names, from the plugins. */
+    private static List<AddItems.Tip> tips = List.of();
+    private static final Set<AddItems.Tip> NO_TIPS = ConcurrentHashMap.newKeySet();
 
     private static KeyMapping key(String name, KeyModifier modifier, int code) {
         return new KeyMapping("key." + Viewer.ID + "." + name, KeyConflictContext.GUI, modifier, InputConstants.Type.KEYSYM, code, KEYS);
@@ -70,6 +114,7 @@ public final class ViewerClient {
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
+        modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(Plugins::load));
         Chests.register();
         ClientBook.register();
         OVERLAY.register();
@@ -77,29 +122,103 @@ public final class ViewerClient {
 
     /** Parts beside a screen's window that the item list must keep clear of. */
     @SuppressWarnings("unchecked")
-    public static <S extends Screen> void addTaken(Class<S> screen, Function<S, List<Places.Taken>> taken) {
-        TAKEN.put(screen, (Function<Screen, List<Places.Taken>>) (Function<?, ?>) taken);
+    public static <S extends Screen> void addTaken(Class<S> screen, Function<S, List<Area>> taken) {
+        TAKEN.add(screen, (Function<Screen, List<Area>>) (Function<?, ?>) taken);
     }
 
-    static List<Places.Taken> taken(Screen screen) {
-        List<Places.Taken> all = new ArrayList<>();
-        TAKEN.forEach((type, areas) -> {
-            if (type.isInstance(screen)) all.addAll(areas.apply(screen));
+    static List<Area> taken(Screen screen) {
+        List<Area> all = new ArrayList<>();
+        TAKEN.first(screen, areas -> {
+            all.addAll(areas.apply(screen));
+            return null;
         });
         for (Source s : SOURCES) all.addAll(s.taken(screen));
         return all;
     }
 
     /** The window of a screen without slots that another mod wants the item list beside. */
-    static Places.@Nullable Taken window(Screen screen) {
+    static @Nullable Area window(Screen screen) {
+        Area told = WINDOWS.first(screen, w -> w.apply(screen));
+        if (told != null) return told;
         for (Source s : SOURCES) {
-            Places.Taken window = s.window(screen);
+            Area window = s.window(screen);
             if (window != null) return window;
         }
         return null;
     }
 
+    @SuppressWarnings("unchecked")
+    public static <S extends Screen> void addWindow(Class<S> screen, Function<S, @Nullable Area> window) {
+        WINDOWS.add(screen, (Function<Screen, @Nullable Area>) (Function<?, ?>) window);
+    }
+
+    public static void addNoList(Class<? extends Screen> screen) {
+        NO_LIST.add(screen, true);
+    }
+
+    static boolean noList(Screen screen) {
+        return NO_LIST.first(screen, b -> b) != null;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <S extends Screen> void addUnder(Class<S> screen, AddScreens.Under<S> under) {
+        UNDER.add(screen, (AddScreens.Under<Screen>) under);
+    }
+
+    /** What lies here in another mod's screen without being a slot. */
+    static @Nullable Ask at(Screen screen, double mx, double my) {
+        return UNDER.first(screen, u -> {
+            Ask a = u.at(screen, mx, my);
+            return a == null || a.isEmpty() ? null : a;
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <S extends Screen> void addDrops(Class<S> screen, BiFunction<S, Ask, List<Source.Drop>> places) {
+        DROPS.add(screen, (BiFunction<Screen, Ask, List<Source.Drop>>) (BiFunction<?, ?, ?>) places);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <S extends Screen> void addSend(Class<S> screen, BiPredicate<S, Ask> taken) {
+        SENDS.add(screen, (BiPredicate<Screen, Ask>) (BiPredicate<?, ?>) taken);
+    }
+
+    public static void addSlots(Class<?> menu, Identifier kind, int[] slots) {
+        FILLERS.addLast(new SlotFiller(menu, kind, slots.clone()));
+    }
+
+    public static void addPainter(Identifier kind, Painter painter) {
+        PAINTERS.computeIfAbsent(kind, k -> new CopyOnWriteArrayList<>()).add(painter);
+    }
+
+    static List<Painter> painters(Identifier kind) {
+        return PAINTERS.getOrDefault(kind, List.of());
+    }
+
+    static void tips(List<AddItems.Tip> said) {
+        tips = said;
+    }
+
+    /** What the plugins say under a thing's name. */
+    static List<Component> tips(Supplier<Ask> thing) {
+        if (tips.isEmpty()) return List.of();
+        Ask ask = thing.get();
+        List<Component> all = new ArrayList<>();
+        for (AddItems.Tip t : tips) if (!NO_TIPS.contains(t)) try {
+            all.addAll(t.of(ask));
+        } catch (RuntimeException | LinkageError problem) {
+            NO_TIPS.add(t);
+            Viewer.LOG.error("{} could not say anything about a thing", t.getClass().getName(), problem);
+        }
+        return all;
+    }
+
     static Source.@Nullable Drops drops(Screen screen, Ask thing) {
+        List<Source.Drop> told = DROPS.first(screen, d -> {
+            List<Source.Drop> places = d.apply(screen, thing);
+            return places.isEmpty() ? null : places;
+        });
+        if (told != null) return new Source.Drops(told, () -> {});
         for (Source s : SOURCES) try {
             Source.Drops drops = s.drops(screen, thing);
             if (drops != null) return drops;
@@ -118,13 +237,14 @@ public final class ViewerClient {
     }
 
     static boolean send(Screen screen, Ask thing) {
+        if (SENDS.first(screen, s -> s.test(screen, thing) ? true : null) != null) return true;
         return any("was given a thing", s -> s.send(screen, thing));
     }
 
     /** A machine's arrow: a click on it shows what the machine makes. null while there is none. JEI's own is left alone while the viewer is hidden or knows no such recipes. */
     @SuppressWarnings("unchecked")
-    public static <S extends Screen> void addArrow(Class<S> screen, Function<S, @Nullable Arrow> arrow) {
-        ARROWS.put(screen, (Function<Screen, @Nullable Arrow>) (Function<?, ?>) arrow);
+    public static <S extends Screen> void addArrow(Class<S> screen, Function<S, AddScreens.@Nullable Arrow> arrow) {
+        ARROWS.add(screen, (Function<Screen, AddScreens.@Nullable Arrow>) (Function<?, ?>) arrow);
     }
 
     /** A click here: whether it was on an arrow with recipes, which are open now. */
@@ -161,13 +281,10 @@ public final class ViewerClient {
     }
 
     private static boolean ours(Screen screen, double mx, double my) {
-        for (var e : ARROWS.entrySet()) if (e.getKey().isInstance(screen)) try {
-            Arrow a = e.getValue().apply(screen);
-            if (a != null && mx >= a.x && my >= a.y && mx < a.x + a.w && my < a.y + a.h && show(a.kinds)) return true;
-        } catch (RuntimeException | LinkageError problem) {
-            Viewer.LOG.error("The arrow of {} could not be asked", screen.getClass().getName(), problem);
-        }
-        return false;
+        return ARROWS.first(screen, f -> {
+            AddScreens.Arrow a = f.apply(screen);
+            return a != null && a.area().has(mx, my) && show(a.kinds()) ? true : null;
+        }) != null;
     }
 
     /** Another menu's own + on recipes; asked before those added earlier. */
@@ -252,6 +369,11 @@ public final class ViewerClient {
     /** Opens what makes this, or what it goes into, whether or not there is anything. */
     public static void open(Ask ask, boolean uses) {
         RecipeScreen.open(ask, uses);
+    }
+
+    /** Opens the tree of this thing. */
+    public static void tree(Ask ask) {
+        if (!ask.isEmpty()) TreeScreen.open(com.ak.vexi.tree.Thing.of(ask));
     }
 
     public static void open(Source.Topic topic, boolean uses) {

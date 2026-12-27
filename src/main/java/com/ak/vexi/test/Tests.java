@@ -82,12 +82,27 @@ public final class Tests {
         add("factory_of_everything", FactoryTests::everything);
         add("factory_places", FactoryTests::places);
         add("factory_is_saved", FactoryTests::saved);
+        add("plugin_recipes", ApiTests::recipes);
+        add("plugin_chances", ApiTests::chances);
+        add("plugin_changes_others", ApiTests::changed);
+        add("plugin_texts", ApiTests::abouts);
+        add("plugin_items", ApiTests::items);
+        add("plugin_variants", ApiTests::variants);
+        add("plugin_stuff", ApiTests::stuff);
+        add("plugin_planner", ApiTests::planner);
+        add("plugin_that_fails", ApiTests::failing);
+        add("plugin_pages", ApiTests::pages);
+        add("plugin_screens", ApiTests::screens);
+        add("fill_a_machine", ApiTests::fillsMachine);
+        add("fill_a_machine_refuses", ApiTests::machineRefuses);
+        add("fill_a_machine_loses_nothing", ApiTests::machineLosesNothing);
     }
 
     private Tests() {}
 
     public static void register(IEventBus bus) {
         FUNCTIONS.register(bus);
+        com.ak.vexi.test.example.PressRecipe.TYPES.register(bus);
         bus.addListener((RegisterGameTestsEvent event) -> {
             Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Viewer.id("plain"), new TestEnvironmentDefinition.AllOf(List.of()));
             for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),

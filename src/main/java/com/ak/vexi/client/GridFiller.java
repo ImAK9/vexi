@@ -1,5 +1,6 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.net.FillGrid;

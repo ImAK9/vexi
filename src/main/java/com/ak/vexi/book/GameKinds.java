@@ -1,6 +1,6 @@
 package com.ak.vexi.book;
 
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
@@ -56,7 +56,7 @@ public final class GameKinds {
     private GameKinds() {}
 
     /** Adds them all: the game's before the mods' kinds that are in the event already, other mods' recipes by their displays after. */
-    public static List<Kind<?>> addTo(AddKindsEvent event, ContextMap context, PotionBrewing brewing, FuelValues fuel, List<ItemStack> items) {
+    public static List<Kind<?>> addTo(AddRecipes event, ContextMap context, PotionBrewing brewing, FuelValues fuel, List<ItemStack> items) {
         Map<RecipeType<?>, List<Shown>> byType = new LinkedHashMap<>();
         for (RecipeType<?> t : STATIONS.keySet()) byType.put(t, new ArrayList<>());
         for (RecipeHolder<?> h : event.recipes().values()) {
@@ -67,7 +67,7 @@ public final class GameKinds {
                 // a mod's recipe that can not say how it looks: not shown
             }
         }
-        AddKindsEvent mine = new AddKindsEvent(event.registries(), event.recipes());
+        AddRecipes mine = new AddRecipes(event.registries(), event.recipes());
         for (RecipeType<?> t : STATIONS.keySet()) mine.add(kind(t, byType.remove(t), context, STATIONS.get(t)));
         mine.add(brewing(event, brewing, items));
         mine.add(fuel(fuel));
@@ -75,13 +75,13 @@ public final class GameKinds {
         List<Kind<?>> theirs = event.finish();
         Set<Identifier> taken = new HashSet<>();
         for (Kind<?> k : theirs) taken.add(k.id());
-        for (Kind<?> k : mine.finish()) if (!taken.contains(k.id())) all.add(event.withStations(k));
+        for (Kind<?> k : mine.finish()) if (!taken.contains(k.id())) all.add(event.finished(k));
         all.addAll(theirs);
         byType.forEach((t, shown) -> {
             if (shown.isEmpty()) return;
             ItemStack station = shown.getFirst().display.craftingStation().resolveForFirstStack(context);
             Kind<?> k = kind(t, shown, context, station.isEmpty() ? new ItemLike[0] : new ItemLike[]{station.getItem()});
-            if (!taken.contains(k.id())) all.add(event.withStations(k));
+            if (!taken.contains(k.id())) all.add(event.finished(k));
         });
         return all;
     }
@@ -124,7 +124,7 @@ public final class GameKinds {
     private record Brew(ItemStack ingredient, ItemStack from, ItemStack to) {}
 
     /** The brewing stand has no recipe files: every bottle is tried with everything that brews. */
-    private static Kind<Brew> brewing(AddKindsEvent event, PotionBrewing brewing, List<ItemStack> items) {
+    private static Kind<Brew> brewing(AddRecipes event, PotionBrewing brewing, List<ItemStack> items) {
         List<ItemStack> ingredients = new ArrayList<>();
         Set<Item> seen = new HashSet<>();
         for (ItemStack s : items) if (seen.add(s.getItem()) && brewing.isIngredient(s)) ingredients.add(s);

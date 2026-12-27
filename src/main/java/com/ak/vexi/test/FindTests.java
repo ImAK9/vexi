@@ -2,7 +2,7 @@ package com.ak.vexi.test;
 
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Page;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finder;

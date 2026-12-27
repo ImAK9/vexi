@@ -4,7 +4,7 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Work;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -53,7 +53,7 @@ public final class Ways {
             "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, Identifier.parse(id))).toList();
 
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
-    private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil");
+    private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
     /** Machines nobody means unless they say so, as they make what the world gives as well. */
     private static final Set<String> SELDOM = Set.of("hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber");
 
@@ -284,7 +284,7 @@ public final class Ways {
     }
 
     private static boolean holds(Thing item, Thing fluid) {
-        return !item.isFluid() && Ask.of(item.stack).fluid().isSame(fluid.fluid);
+        return !item.isFluid() && fluid.stuff == null && Ask.of(item.stack).fluid().isSame(fluid.fluid);
     }
 
     /** Which of a part's things is taken if nobody chose: the game's own, then one of the same mod as what is made, then the first. */

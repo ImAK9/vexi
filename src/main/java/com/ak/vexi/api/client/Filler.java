@@ -1,4 +1,4 @@
-package com.ak.vexi.client;
+package com.ak.vexi.api.client;
 
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
-/** What the + on a recipe does in a menu. A mod adds its own with {@link ViewerClient#addFiller}. */
+/** What the + on a recipe does in a menu. A mod adds its own with {@link AddScreens#plus(Filler)}. */
 public interface Filler {
     /**
      * @param can   whether it works now; if not, the + is grey and slots are marked red

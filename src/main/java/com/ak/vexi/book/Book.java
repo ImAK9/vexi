@@ -1,12 +1,16 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.Viewer;
+import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -26,7 +30,7 @@ import java.util.function.UnaryOperator;
  * the screens read it without locks. Each recipe is drawn once here to learn what is in it and only its number is kept; a page is
  * made again when someone looks at it.
  */
-public final class Book {
+public final class Book implements Known {
     public static final Book EMPTY = make(List.of(), List.of(), UnaryOperator.identity());
 
     /** The recipes of one kind that answer a question, by number. */
@@ -60,7 +64,12 @@ public final class Book {
 
     /** items: everything in the item list, in order. modName: a mod's id to its name. */
     public static Book make(List<ItemStack> items, List<Kind<?>> kinds, UnaryOperator<String> modName) {
-        Shelf shelf = Shelf.of(items, modName);
+        return make(items, java.util.Map.of(), List.of(), kinds, modName);
+    }
+
+    /** words: more to find items by. families: which share a cell, before the viewer's own. */
+    public static Book make(List<ItemStack> items, java.util.Map<Item, String> words, List<AddItems.Family> families, List<Kind<?>> kinds, UnaryOperator<String> modName) {
+        Shelf shelf = Shelf.of(items, words, families, modName);
         Reference2IntOpenHashMap<Item> place = new Reference2IntOpenHashMap<>();
         place.defaultReturnValue(Integer.MAX_VALUE);
         for (int i = 0; i < items.size(); i++) place.putIfAbsent(items.get(i).getItem(), i);
@@ -100,10 +109,13 @@ public final class Book {
             try {
                 List<Object> in = new ArrayList<>(), out = new ArrayList<>();
                 int order = Integer.MAX_VALUE;
-                for (Slot s : all(kind.page().apply(recipe))) {
+                Page page = kind.page().apply(recipe);
+                if (page == null) continue;   // left out on purpose
+                for (Slot s : all(page)) {
                     if (s.role() == Slot.Role.SHOWN || s.isEmpty()) continue;
                     List<Object> to = s.role() == Slot.Role.OUT ? out : in;
-                    if (!s.fluid().isEmpty()) to.add(s.fluid().getFluid());
+                    if (s.stuff() != null) to.add(Stuffs.key(s));
+                    else if (!s.fluid().isEmpty()) to.add(s.fluid().getFluid());
                     Item last = null;
                     for (ItemStack stack : s.items()) if (stack.getItem() != last) to.add(last = stack.getItem());
                     if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().getFirst().getItem());
@@ -138,17 +150,44 @@ public final class Book {
         return packed;
     }
 
+    @Override
     public int size() {
         return recipes.length;
     }
 
-    /** Whether a page here shows this recipe. */
+    @Override
     public boolean has(ResourceKey<Recipe<?>> key) {
         return keys.contains(key);
     }
 
+    @Override
     public List<Kind<?>> kinds() {
         return kinds;
+    }
+
+    @Override
+    public List<Known.Entry> making(Ask thing) {
+        return entries(recipes(thing));
+    }
+
+    @Override
+    public List<Known.Entry> using(Ask thing) {
+        return entries(uses(thing));
+    }
+
+    @Override
+    public List<Known.Entry> all(Identifier kind) {
+        for (int k = 0; k < kinds.size(); k++) if (kinds.get(k).id().equals(kind)) return entries(List.of(whole(k)));
+        return List.of();
+    }
+
+    private List<Known.Entry> entries(List<Tab> tabs) {
+        List<Known.Entry> all = new ArrayList<>();
+        for (Tab t : tabs) for (int r : t.recipes) {
+            Page p = page(r);
+            if (p != null) all.add(new Known.Entry(t.kind, recipes[r], key(r), p));
+        }
+        return all;
     }
 
     private int kindOf(int recipe) {
@@ -216,13 +255,14 @@ public final class Book {
     }
 
     private int[] find(Reference2ObjectOpenHashMap<Object, int[]> map, Ask ask, boolean out) {
+        if (ask.stuff() != null) return map.getOrDefault(Stuffs.key(ask.stuff().id()), new int[0]);
         int[] byItem = ask.stack().isEmpty() ? null : map.get(ask.stack().getItem());
         if (byItem != null && (ask.strict() || !ask.stack().getComponentsPatch().isEmpty())) {   // many different things of one item: look inside
             IntArrayList exact = new IntArrayList();
             for (int r : byItem) {
                 Page p = page(r);
                 if (p == null) continue;
-                for (Slot s : all(p)) if (s.role() != Slot.Role.SHOWN && (s.role() == Slot.Role.OUT) == out && s.fluid().isEmpty() && ask.in(s)) {
+                for (Slot s : all(p)) if (s.role() != Slot.Role.SHOWN && (s.role() == Slot.Role.OUT) == out && !s.items().isEmpty() && ask.in(s)) {
                     exact.add(r);
                     break;
                 }

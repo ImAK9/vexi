@@ -1,9 +1,11 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.Viewer;
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.AddItems;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
@@ -121,13 +123,11 @@ public final class ClientBook {
     private static void start(RecipeMap map) {
         Minecraft mc = Minecraft.getInstance();
         int mine = ++making;
-        List<ItemStack> items = ViewerClient.listed(items(mc));
-        AddKindsEvent event = new AddKindsEvent(mc.level.registryAccess(), map);
-        try {
-            NeoForge.EVENT_BUS.post(event);
-        } catch (RuntimeException | LinkageError e) {
-            Viewer.LOG.error("A mod could not add its recipes", e);
-        }
+        AddItems told = new AddItems(mc.level.registryAccess(), items(mc));
+        Plugins.each("items", p -> p.items(told));
+        List<ItemStack> items = ViewerClient.listed(told.finish());
+        AddRecipes event = new AddRecipes(mc.level.registryAccess(), map);
+        Plugins.each("recipes", p -> p.recipes(event));
         Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(Identifier.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
         ContextMap context = SlotDisplayContext.fromLevel(mc.level);
         var brewing = mc.level.potionBrewing();
@@ -137,9 +137,10 @@ public final class ClientBook {
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
             List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, brewing, fuel, items));
-            kinds.addAll(Builds.of(event.builds()));
-            kinds.addAll(FindKinds.of(found));
-            Book made = Book.make(items, kinds, ClientBook::modName);
+            Builds.of(event.builds()).forEach(k -> kinds.add(event.finished(k)));
+            FindKinds.of(found).forEach(k -> kinds.add(event.finished(k)));
+            kinds.addAll(Abouts.of(event.abouts()));
+            Book made = Book.make(items, told.words(), told.families(), event.sorted(kinds), ClientBook::modName);
             Viewer.LOG.info("{} items and {} recipes of {} kinds ready in {} ms", items.size(), made.size(), made.kinds().size(), (System.nanoTime() - from) / 1_000_000);
             return made;
         }, Util.backgroundExecutor()).whenCompleteAsync((made, problem) -> {
@@ -152,8 +153,10 @@ public final class ClientBook {
                 builds = event.builds();
                 works = event.works();
                 planned = event.planned();
+                ViewerClient.tips(told.tips());
                 MyTrees.bookChanged();
                 ViewerClient.OVERLAY.bookChanged();
+                Plugins.each("ready", p -> p.ready(made));
             }
         }, mc);
     }

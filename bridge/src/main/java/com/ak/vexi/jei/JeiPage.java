@@ -1,7 +1,7 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.book.Ask;
-import com.ak.vexi.client.Source;
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.Source;
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;

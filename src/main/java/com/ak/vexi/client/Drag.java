@@ -1,5 +1,8 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.client.Source;
+
+
 /** A thing from the item list on its way to where it may be dropped. Until the mouse has moved it is still a click. Public only for the bridge's tests. */
 public final class Drag {
     /** How far the mouse must go, and how long the button must be down before the places light up. */

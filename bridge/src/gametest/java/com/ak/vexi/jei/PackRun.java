@@ -1,9 +1,10 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.client.Lookups;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
-import com.ak.vexi.client.Source;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
@@ -132,19 +133,15 @@ final class PackRun {
         JeiSource source = new JeiSource(() -> Minecraft.getInstance().player);
         source.ready(new JeiSource.Jei(runtime.getRecipeManager(), runtime.getIngredientManager(), runtime.getJeiHelpers().getIngredientVisibility(), runtime.getJeiHelpers().getFocusFactory(), runtime.getRecipeTransferManager(), runtime.getScreenHelper()));
         List<ItemStack> items = List.copyOf(runtime.getIngredientManager().getAllItemStacks());
-        AddKindsEvent kinds = new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes kinds = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
         source.claim(kinds);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(kinds);
-        try {   // Industry adds its kinds only in the game itself
-            Class.forName("com.ak.newmod.compat.viewer.MachineKinds").getMethod("add", AddKindsEvent.class).invoke(null, kinds);
-        } catch (ReflectiveOperationException e) {
-            LOG.info("PACK without Industry's machines: {}", e.toString());
-        }
+        com.ak.vexi.client.Plugins.load();   // Industry's among them, if it is there
+        com.ak.vexi.client.Plugins.each("recipes", p -> p.recipes(kinds));
         java.util.Set<String> direct = new java.util.HashSet<>();   // as in ClientBook
         kinds.finish().forEach(k -> direct.add(k.id().getNamespace()));
         direct.remove("minecraft");
         Book book = Book.make(items, GameKinds.addTo(kinds, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
-        Ways.More more = (t, to) -> Source.give(source.find(t.ask(), false, book).stream().filter(f -> !direct.contains(f.id().getNamespace())).toList(), t, book, to);
+        Ways.More more = (t, to) -> Lookups.give(source.find(t.ask(), false, book).stream().filter(f -> !direct.contains(f.id().getNamespace())).toList(), t, book, to);
         List<String> slow = new ArrayList<>();
         List<Long> times = new ArrayList<>();
         java.util.Map<String, Integer> by = new java.util.TreeMap<>();

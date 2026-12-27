@@ -1,5 +1,7 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.api.Area;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,35 +13,24 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
     public static final int CELL = 18, TOP = 24, BOTTOM = 30, MOST_COLUMNS = 11, FEWEST = 3;
     public static final Places NONE = new Places(0, 0, 0, 0, new int[0], new int[0]);
 
-    /** A rectangle something else has. */
-    public record Taken(int x, int y, int w, int h) {
-        boolean hits(int cx, int cy) {
-            return cx < x + w && cx + CELL > x && cy < y + h && cy + CELL > y;
-        }
-
-        public boolean has(double px, double py) {
-            return px >= x && py >= y && px < x + w && py < y + h;
-        }
-    }
-
     /** The item list: against the right edge, right of from. */
-    public static Places list(int from, int width, int height, List<Taken> taken) {
+    public static Places list(int from, int width, int height, List<Area> taken) {
         int columns = Math.min(MOST_COLUMNS, (width - from - 9) / CELL), rows = (height - TOP - BOTTOM) / CELL;
         return columns < FEWEST || rows < 1 ? NONE : of(width - 6 - columns * CELL, TOP, columns, rows, taken);
     }
 
     /** The favourites: against the left edge, left of to. */
-    public static Places favourites(int to, int height, List<Taken> taken) {
+    public static Places favourites(int to, int height, List<Area> taken) {
         int columns = Math.min(4, (to - 12) / CELL), rows = (height - TOP - BOTTOM) / CELL;
         return columns < 1 || rows < 1 ? NONE : of(8, TOP, columns, rows, taken);
     }
 
-    private static Places of(int x, int y, int columns, int rows, List<Taken> taken) {
+    private static Places of(int x, int y, int columns, int rows, List<Area> taken) {
         List<int[]> free = new ArrayList<>(columns * rows);
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < columns; c++) {
                 int cx = x + c * CELL, cy = y + r * CELL;
-                if (taken.stream().noneMatch(t -> t.hits(cx, cy))) free.add(new int[]{cx, cy});
+                if (taken.stream().noneMatch(t -> t.meets(cx, cy, CELL))) free.add(new int[]{cx, cy});
             }
         return new Places(x, y, columns, rows, free.stream().mapToInt(p -> p[0]).toArray(), free.stream().mapToInt(p -> p[1]).toArray());
     }

@@ -44,7 +44,7 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
         for (Slot s : page.slots()) {
             if (s.isEmpty() || s.role() == Slot.Role.SHOWN || s.instead()) continue;
             List<Thing> any = things(s);
-            long count = s.fluid().isEmpty() ? Math.max(1, s.items().getFirst().getCount()) : s.fluid().getAmount();
+            long count = Math.max(1, s.count());
             if (s.role() == Slot.Role.OUT) {
                 out.add(new Gives(any.getFirst(), count, chance(s)));
                 continue;
@@ -70,6 +70,7 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
     }
 
     private static List<Thing> things(Slot s) {
+        if (s.stuff() != null) return List.of(Thing.of(s.stuff()));
         if (!s.fluid().isEmpty()) return List.of(Thing.of(s.fluid().getFluid()));
         Set<Thing> all = new LinkedHashSet<>();
         for (ItemStack i : s.items()) all.add(Thing.of(i));

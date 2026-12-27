@@ -124,6 +124,7 @@ final class FactoryView {
     /** "300", "19.2", "0.25"; liquids "250 mB", "1.5 B". */
     static Component amount(@Nullable Thing t, double n) {
         if (t == null || !t.isFluid()) return Component.literal(number(n));
+        if (!t.unit().equals("mB")) return Component.literal((number(n) + " " + t.unit()).strip());
         return Component.literal(n < 999.5 ? number(n) + " mB" : number(n / 1000) + " B");
     }
 

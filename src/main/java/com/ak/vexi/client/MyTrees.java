@@ -1,5 +1,6 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
@@ -53,7 +54,7 @@ final class MyTrees {
     }
 
     static Ways ways() {
-        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Source.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds()).working(ClientBook.works(), ClientBook.planned());
+        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Lookups.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds()).working(ClientBook.works(), ClientBook.planned());
         return ways;
     }
 

@@ -1,15 +1,16 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Ask;
-import com.ak.vexi.book.Book;
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.Known;
 import com.ak.vexi.book.Places;
-import com.ak.vexi.client.Filler;
-import com.ak.vexi.client.Source;
-import com.ak.vexi.client.ViewerClient;
+import com.ak.vexi.api.client.Filler;
+import com.ak.vexi.api.client.Source;
+import com.ak.vexi.api.client.Vexi;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
@@ -129,7 +130,7 @@ final class JeiSource implements Source {
     // ---- what VEXI need not show ----
 
     /** Recipe types with a page here, as VEXI would only make a plain one of them; and other mods' furnaces and the like, for the game's own tabs. */
-    void claim(AddKindsEvent event) {
+    void claim(AddRecipes event) {
         if (jei == null) return;
         jei.recipes.createRecipeCategoryLookup().includeHidden().get().forEach(c -> {   // hidden ones too, or VEXI would show what the pack hides
             Identifier id = c.getRecipeType().getUid();
@@ -147,7 +148,7 @@ final class JeiSource implements Source {
     // ---- looking up ----
 
     @Override
-    public List<Found> find(Ask ask, boolean uses, Book book) {
+    public List<Found> find(Ask ask, boolean uses, Known book) {
         if (jei == null) return List.of();
         List<IFocus<?>> focuses = new ArrayList<>();
         for (RecipeIngredientRole role : roles(uses)) {
@@ -161,7 +162,7 @@ final class JeiSource implements Source {
         return uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CRAFTING_STATION) : List.of(RecipeIngredientRole.OUTPUT);
     }
 
-    private List<Found> find(List<IFocus<?>> focuses, Book book) {
+    private List<Found> find(List<IFocus<?>> focuses, Known book) {
         forget();   // JEI may have been given more since
         Set<Identifier> ours = new HashSet<>();
         book.kinds().forEach(k -> ours.add(k.id()));
@@ -281,7 +282,7 @@ final class JeiSource implements Source {
     }
 
     /** One of the game's own ways: only what VEXI does not have, and which of VEXI's are hidden in JEI. */
-    private <R> Found joined(IRecipeCategory<R> category, boolean visible, Book book, List<IFocus<?>> focuses, IFocusGroup group) {
+    private <R> Found joined(IRecipeCategory<R> category, boolean visible, Known book, List<IFocus<?>> focuses, IFocusGroup group) {
         IRecipeType<R> type = category.getRecipeType();
         List<R> seen = !visible ? List.of() : jei.recipes.createRecipeLookup(type).limitFocus(focuses).get().toList();
         Set<ResourceKey<Recipe<?>>> hidden = new HashSet<>();
@@ -320,11 +321,12 @@ final class JeiSource implements Source {
     <T> boolean open(ITypedIngredient<T> thing, boolean uses) {
         Ask ask = JeiPage.ask(thing);
         if (ask != null && ask.isEmpty()) return false;
-        if (ask != null) ViewerClient.open(ask, uses);
+        if (ask != null && uses) Vexi.showUses(ask);
+        else if (ask != null) Vexi.showRecipes(ask);
         else {
             Topic topic = topic(thing);
             if (topic == null || topic.find().find(uses).isEmpty()) return false;
-            ViewerClient.open(topic, uses);
+            Vexi.showTopic(topic, uses);
         }
         return true;
     }
@@ -337,26 +339,26 @@ final class JeiSource implements Source {
         T is = thing.getIngredient();
         return new Topic(List.of(thing.getType().getUid(), helper.getUid(is, UidContext.Recipe)), Component.literal(helper.getDisplayName(is)),
                 (g, x, y) -> renderer.render(g, is, x, y, IIngredientRenderContext.INGREDIENT), List.of(), true, uses -> jei == null ? List.of()
-                : find(roles(uses).stream().<IFocus<?>>map(r -> jei.focuses.createFocus(r, thing)).toList(), ViewerClient.book()));
+                : find(roles(uses).stream().<IFocus<?>>map(r -> jei.focuses.createFocus(r, thing)).toList(), Vexi.known()));
     }
 
     /** All recipes of these tabs, as a click on a machine's arrow asks for. */
     void open(List<IRecipeType<?>> types) {
-        Topic topic = topic(types, ViewerClient.book());
-        if (topic != null) ViewerClient.open(topic, true);
+        Topic topic = topic(types, Vexi.known());
+        if (topic != null) Vexi.showTopic(topic, true);
     }
 
-    @Nullable Topic topic(List<IRecipeType<?>> asked, Book now) {
+    @Nullable Topic topic(List<IRecipeType<?>> asked, Known now) {
         if (jei == null) return null;
         List<IRecipeType<?>> types = asked.stream().filter(t -> jei.recipes.getRecipeType(t.getUid()).isPresent()).toList();   // JEI throws for a tab that nobody made
         if (types.isEmpty()) return null;
         List<Identifier> ids = types.stream().map(t -> FUEL.contains(t) ? VEXI_FUEL : t.getUid()).distinct().toList();
-        Topic topic = new Topic(ids, null, null, ids, false, uses -> jei == null ? List.of() : all(types, ViewerClient.book()));
-        boolean any = now.kinds().stream().anyMatch(k -> ids.contains(k.id()) && now.all(k).stream().anyMatch(t -> t.recipes().length > 0));
+        Topic topic = new Topic(ids, null, null, ids, false, uses -> jei == null ? List.of() : all(types, Vexi.known()));
+        boolean any = now.kinds().stream().anyMatch(k -> ids.contains(k.id()));
         return any || all(types, now).stream().anyMatch(f -> f.count() > 0) ? topic : null;
     }
 
-    private List<Found> all(List<IRecipeType<?>> types, Book book) {
+    private List<Found> all(List<IRecipeType<?>> types, Known book) {
         Set<Identifier> ours = new HashSet<>();
         book.kinds().forEach(k -> ours.add(k.id()));
         Set<IRecipeCategory<?>> visible = jei.recipes.createRecipeCategoryLookup().limitTypes(types).get().collect(Collectors.toSet());
@@ -378,7 +380,7 @@ final class JeiSource implements Source {
         if (jei == null || recipes.isEmpty()) return;
         IFocusGroup group = jei.focuses.createFocusGroup(focuses);
         Found found = new Found(category.getRecipeType().getUid(), category.getTitle(), picture(category), stations(category), recipes.size(), i -> made(category, recipes.get(i), group), Set.of());
-        ViewerClient.open(new Topic(List.copyOf(recipes), null, null, List.of(), false, uses -> List.of(found)), true);
+        Vexi.showTopic(new Topic(List.copyOf(recipes), null, null, List.of(), false, uses -> List.of(found)), true);
     }
 
     @Override
@@ -402,20 +404,19 @@ final class JeiSource implements Source {
         this.gui = gui;
     }
 
-    private @Nullable Book brewed;
+    private @Nullable Known brewed;
     private Set<Brew> brews = Set.of();
 
     /** What is brewed from what with what, to tell whether VEXI has it: these recipes have no names. */
     private record Brew(Object from, Object with, Object to) {}
 
     /** All of the book's, as one of JEI's may be for many ingredients at once. Kept until there is a new book. */
-    private Set<Brew> brews(Book book, Identifier id) {
+    private Set<Brew> brews(Known book, Identifier id) {
         if (brewed == book) return brews;
         Set<Brew> all = new HashSet<>();
-        for (var kind : book.kinds()) if (kind.id().equals(id)) for (Book.Tab t : book.all(kind)) for (int r : t.recipes()) {
-            Page p = book.page(r);
-            if (p == null || p.slots().size() != 3) continue;
-            List<Slot> s = p.slots();
+        for (Known.Entry e : book.all(id)) {
+            List<Slot> s = e.page().slots();
+            if (s.size() != 3) continue;
             all.add(new Brew(uid(s.get(0).items().getFirst()), uid(s.get(1).items().getFirst()), uid(s.get(2).items().getFirst())));
         }
         brewed = book;
@@ -527,12 +528,12 @@ final class JeiSource implements Source {
     // ---- beside other mods' screens ----
 
     @Override
-    public Places.@Nullable Taken window(Screen screen) {
+    public @Nullable Area window(Screen screen) {
         return screens == null ? null : screens.window(screen);
     }
 
     @Override
-    public List<Places.Taken> taken(Screen screen) {
+    public List<Area> taken(Screen screen) {
         return screens == null ? List.of() : screens.taken(screen);
     }
 

@@ -1,5 +1,6 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.api.AddItems;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.core.component.DataComponents;
@@ -28,7 +29,7 @@ public final class Shelf {
 
     private final ItemStack[] items;
     private final String[] names;
-    /** More words to find it by: an enchanted book's enchantments. Empty for most. */
+    /** More words to find it by: an enchanted book's enchantments, and what mods say. Empty for most. */
     private final String[] extras;
     /** The first letter of each word of the name, or "" for a single word. */
     private final String[] initials;
@@ -45,14 +46,14 @@ public final class Shelf {
         this.groups = groups;
     }
 
-    static Shelf of(List<ItemStack> list, UnaryOperator<String> modName) {
+    static Shelf of(List<ItemStack> list, java.util.Map<net.minecraft.world.item.Item, String> words, List<AddItems.Family> families, UnaryOperator<String> modName) {
         int n = list.size();
         ItemStack[] items = list.toArray(new ItemStack[0]);
         String[] names = new String[n], extras = new String[n], initials = new String[n], mods = new String[n];
         java.util.Map<String, String> modText = new java.util.HashMap<>();
         for (int i = 0; i < n; i++) {
             ItemStack s = items[i];
-            extras[i] = "";
+            extras[i] = words.getOrDefault(s.getItem(), "");
             String id = "";
             try {
                 id = BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace();
@@ -61,7 +62,7 @@ public final class Shelf {
                 if (enchantments != null) {
                     StringBuilder b = new StringBuilder();
                     for (var e : enchantments.keySet()) b.append(e.value().description().getString().toLowerCase(Locale.ROOT)).append(' ');
-                    extras[i] = b.toString();
+                    extras[i] = extras[i].isEmpty() ? b.toString() : b + extras[i];
                 }
             } catch (RuntimeException | LinkageError e) {   // a mod's item that can not say its name: it is there without one
                 if (names[i] == null) names[i] = "";
@@ -69,7 +70,7 @@ public final class Shelf {
             initials[i] = initials(names[i]);
             mods[i] = modText.computeIfAbsent(id, m -> m + " " + modName.apply(m).toLowerCase(Locale.ROOT).replace(" ", ""));
         }
-        return new Shelf(items, names, extras, initials, mods, Groups.of(items));
+        return new Shelf(items, names, extras, initials, mods, Groups.of(items, families));
     }
 
     private static String initials(String name) {

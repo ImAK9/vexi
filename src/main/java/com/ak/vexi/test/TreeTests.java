@@ -1,6 +1,6 @@
 package com.ak.vexi.test;
 
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
@@ -88,7 +88,7 @@ final class TreeTests {
         return Slot.item(Slot.Role.OUT, new ItemStack(i, n));
     }
 
-    private static Consumer<AddKindsEvent> with(Kind<?>... kinds) {
+    private static Consumer<AddRecipes> with(Kind<?>... kinds) {
         return e -> {
             for (Kind<?> k : kinds) e.add(k);
         };

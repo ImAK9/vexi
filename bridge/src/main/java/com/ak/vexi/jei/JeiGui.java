@@ -1,7 +1,8 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.book.Ask;
-import com.ak.vexi.client.ViewerClient;
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.Vexi;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.handlers.IGuiProperties;
 import mezz.jei.api.gui.handlers.IScreenHandler;
@@ -76,40 +77,40 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
     /** In the recipe window. */
     @Override
     public <T> Optional<T> getIngredientUnderMouse(IIngredientType<T> type) {
-        return Optional.ofNullable(as(ViewerClient.under(true), type));
+        return Optional.ofNullable(as(Vexi.underInWindow(), type));
     }
 
     @Override
     public Optional<Screen> getParentScreen() {
-        return Optional.ofNullable(ViewerClient.behind());
+        return Optional.ofNullable(Vexi.behind());
     }
 
     /** The item list. A class of its own, as JEI has a method for the thing under the mouse twice, with different answers. */
     private final class Overlay implements IIngredientListOverlay {
         @Override
         public Optional<ITypedIngredient<?>> getIngredientUnderMouse() {
-            Ask ask = ViewerClient.under(false);
+            Ask ask = Vexi.underInList();
             return ask == null || ask.isEmpty() ? Optional.empty() : typed(ingredients, ask);
         }
 
         @Override
         public <T> @Nullable T getIngredientUnderMouse(IIngredientType<T> type) {
-            return as(ViewerClient.under(false), type);
+            return as(Vexi.underInList(), type);
         }
 
         @Override
         public boolean isListDisplayed() {
-            return ViewerClient.isListed();
+            return Vexi.isListed();
         }
 
         @Override
         public boolean hasKeyboardFocus() {
-            return ViewerClient.isTyping();
+            return Vexi.isTyping();
         }
 
         @Override
         public <T> List<T> getVisibleIngredients(IIngredientType<T> type) {
-            return ViewerClient.visible().stream().flatMap(s -> type.castIngredient(s).stream()).toList();
+            return Vexi.visible().stream().flatMap(s -> type.castIngredient(s).stream()).toList();
         }
     }
 
@@ -117,18 +118,18 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
 
     @Override
     public void setFilterText(String text) {
-        ViewerClient.search(text);
+        Vexi.search(text);
     }
 
     @Override
     public String getFilterText() {
-        return ViewerClient.search();
+        return Vexi.search();
     }
 
     @Override
     public <T> List<T> getFilteredIngredients(IIngredientType<T> type) {
-        if (type.equals(VanillaTypes.ITEM_STACK)) return ViewerClient.filtered().stream().flatMap(s -> type.castIngredient(s).stream()).toList();
-        return ViewerClient.search().isBlank() ? List.copyOf(ingredients.getAllIngredients(type)) : List.of();   // the list has only items
+        if (type.equals(VanillaTypes.ITEM_STACK)) return Vexi.found().stream().flatMap(s -> type.castIngredient(s).stream()).toList();
+        return Vexi.search().isBlank() ? List.copyOf(ingredients.getAllIngredients(type)) : List.of();   // the list has only items
     }
 
     // ---- both ----
@@ -140,6 +141,7 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
     }
 
     private static Optional<ITypedIngredient<?>> typed(IIngredientManager all, Ask ask) {
+        if (ask.stuff() != null) return Optional.empty();   // JEI does not know it
         return (ask.stack().isEmpty() ? all.createTypedIngredient(NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidType.BUCKET_VOLUME), false) : all.createTypedIngredient(VanillaTypes.ITEM_STACK, ask.stack().copy(), false)).map(t -> t);
     }
 

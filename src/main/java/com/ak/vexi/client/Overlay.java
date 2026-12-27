@@ -1,7 +1,9 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.Viewer;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import com.ak.vexi.tree.Thing;
@@ -172,14 +174,15 @@ final class Overlay {
 
     // ---- where things go ----
 
-    private record Around(Screen screen, int width, int height, int x, int w, boolean on, List<Places.Taken> taken) {}
+    private record Around(Screen screen, int width, int height, int x, int w, boolean on, List<Area> taken) {}
 
     /** Works out the places again if the window, the screen or what is beside it changed. */
     private void place(Screen s) {
-        Places.Taken window = null;
-        if (!(s instanceof AbstractContainerScreen<?>) && !(s instanceof RecipeScreen)) {
+        Area window = null;
+        boolean no = ViewerClient.noList(s);
+        if (no || !(s instanceof AbstractContainerScreen<?>) && !(s instanceof RecipeScreen)) {
             try {
-                window = ViewerClient.window(s);
+                if (!no) window = ViewerClient.window(s);
             } catch (RuntimeException | LinkageError e) {
                 Viewer.LOG.error("Where {} is could not be asked", s.getClass().getName(), e);
             }
@@ -191,7 +194,7 @@ final class Overlay {
             }
         }
         int x, w, to;
-        List<Places.Taken> taken;
+        List<Area> taken;
         try {
             taken = ViewerClient.taken(s);
         } catch (RuntimeException | LinkageError e) {
@@ -206,7 +209,7 @@ final class Overlay {
             var player = Minecraft.getInstance().player;
             if (s.showsActiveEffects() && player != null && !player.getActiveEffects().isEmpty()) {
                 int n = player.getActiveEffects().size();
-                taken.add(new Places.Taken(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
+                taken.add(new Area(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
             }
         } else if (window != null) {
             x = window.x();
@@ -359,7 +362,7 @@ final class Overlay {
         g.nextStratum();
         for (Source.Drop d : drag.places()) {
             if (!d.marked()) continue;
-            Places.Taken a = d.area();
+            Area a = d.area();
             boolean over = a.has(mx, my);
             g.fill(a.x(), a.y(), a.x() + a.w(), a.y() + a.h(), over ? 0x9050C850 : 0x5050C850);
             if (over) g.outline(a.x() - 1, a.y() - 1, a.w() + 2, a.h() + 2, Draw.WHITE);
@@ -631,6 +634,6 @@ final class Overlay {
         if (mine != null) return mine;
         if (s instanceof RecipeScreen r) return r.under(mx, my);
         if (s instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() != null) return Ask.of(c.getHoveredSlot().getItem());
-        return null;
+        return ViewerClient.at(s, mx, my);
     }
 }

@@ -1,9 +1,10 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.client.Drag;
-import com.ak.vexi.client.Source;
+import com.ak.vexi.api.client.Source;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
@@ -73,7 +74,7 @@ final class ScreenTests {
         jei.ready();
         var screen = Fakes.bench(null);
         Source.Drops d = jei.source.drops(screen, ask(Items.CLOCK));
-        check(h, d != null && d.places().size() == 1 && d.places().getFirst().area().equals(new Places.Taken(10, 10, 16, 16)) && d.places().getFirst().marked(), "one place, not twice");
+        check(h, d != null && d.places().size() == 1 && d.places().getFirst().area().equals(new Area(10, 10, 16, 16)) && d.places().getFirst().marked(), "one place, not twice");
         d.places().getFirst().take();
         d.done().run();
         check(h, filter.heard.equals(List.of("asked true", "got minecraft:clock", "done")), "taken, then done: " + filter.heard);
@@ -142,12 +143,12 @@ final class ScreenTests {
         jei.ready();
         var screen = Fakes.bench(null);
         var taken = jei.source.taken(screen);
-        check(h, taken.equals(List.of(new Places.Taken(200, 20, 30, 40))), "the panel, and not the empty one: " + taken);
+        check(h, taken.equals(List.of(new Area(200, 20, 30, 40))), "the panel, and not the empty one: " + taken);
         check(h, taken.equals(jei.source.taken(screen)), "the same again, so nothing is laid out anew every tick");
         Places list = Places.list(196, 427, 240, taken);
         for (int i = 0; i < list.size(); i++) check(h, list.xs()[i] >= 230 || list.xs()[i] + 18 <= 200 || list.ys()[i] >= 60 || list.ys()[i] + 18 <= 20, "no cell on the panel");
         check(h, jei.source.taken(screen).isEmpty() && jei.source.taken(screen).isEmpty() && asked[0] == 3, "one that breaks is not asked again");
-        check(h, jei.source.window(Fakes.make(Fakes.FilterScreen.class)).equals(new Places.Taken(100, 50, 180, 120)), "a window without slots has the list beside it");
+        check(h, jei.source.window(Fakes.make(Fakes.FilterScreen.class)).equals(new Area(100, 50, 180, 120)), "a window without slots has the list beside it");
         check(h, jei.source.window(Fakes.make(Other.class)) == null, "any other has not");
         check(h, jei.source.drops(Fakes.make(Fakes.FilterScreen.class), Ask.of(new ItemStack(Items.CLOCK))) == null, "nor does it take anything");
     }

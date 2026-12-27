@@ -1,14 +1,11 @@
-package com.ak.vexi.client;
+package com.ak.vexi.api.client;
 
+import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Kind;
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Ask;
-import com.ak.vexi.book.Book;
-import com.ak.vexi.book.Places;
-import com.ak.vexi.tree.Thing;
-import com.ak.vexi.tree.Ways;
+import com.ak.vexi.api.Ask;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -21,8 +18,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntFunction;
@@ -30,8 +25,8 @@ import java.util.function.Supplier;
 
 /**
  * Recipes the viewer does not hold itself: they are looked up when someone asks, and may draw themselves. For another viewer's
- * pages; a mod with its own recipes is better off with {@link com.ak.vexi.api.AddKindsEvent}, whose pages are looked up faster and
- * look like all others. Added with {@link ViewerClient#addSource}. Everything here is called on the game's thread.
+ * pages, or for so many recipes that they can not be listed; a mod with its own recipes is better off with {@link com.ak.vexi.api.AddRecipes}, whose pages are
+ * looked up faster and look like all others. Added with {@link AddScreens#source}. Everything here is called on the game's thread.
  */
 public interface Source {
     /** The item list as it should be shown: some taken out, others added. Called each time the viewer reads its recipes. */
@@ -39,8 +34,8 @@ public interface Source {
         return all;
     }
 
-    /** What makes the thing, or what it goes into. book: what the viewer holds itself, so nothing is shown twice. */
-    List<Found> find(Ask ask, boolean uses, Book book);
+    /** What makes the thing, or what it goes into. known: what the viewer holds itself, so nothing is shown twice. */
+    List<Found> find(Ask ask, boolean uses, Known known);
 
     /**
      * A tab. One with the id of a kind the viewer has joins that kind's tab.
@@ -53,7 +48,7 @@ public interface Source {
     record Found(Identifier id, Component title, @Nullable Picture icon, List<ItemStack> stations, int count, IntFunction<@Nullable Made> recipe, Set<ResourceKey<Recipe<?>>> hidden) {}
 
     /**
-     * Something to look up that the viewer itself does not know: a gas, or a choice of tabs. Opened with {@link ViewerClient#open(Topic, boolean)}.
+     * Something to look up that the viewer itself does not know: a gas, or a choice of tabs. Opened with {@link Vexi#showTopic}.
      *
      * @param key   the same for the same thing
      * @param title null for the name of the tab that is open, as its picture then
@@ -90,48 +85,9 @@ public interface Source {
         }
 
         /** What it takes and makes, or null if only its mod knows. */
-        @Nullable Page contents() {
+        public @Nullable Page contents() {
             return holds != null ? holds.get() : live == null ? page : null;
         }
-    }
-
-    /** The so-manieth recipe of what was found, made again when it is needed. */
-    record Again(Found found, int n) {}
-
-    /** Other mods' recipes of one tab that a tree looks at for one thing: each is laid out for it. */
-    int MOST = 64;
-
-    /** Gives a tree what was found to make a thing. Returns which of the viewer's own recipes are hidden. */
-    static Set<ResourceKey<Recipe<?>>> give(List<Found> found, Thing thing, Book book, Ways.Taker to) {
-        Set<ResourceKey<Recipe<?>>> hidden = new HashSet<>();
-        for (Found f : found) {
-            hidden.addAll(f.hidden);
-            if (Ways.isNone(f.id)) continue;
-            ItemStack station = f.stations.isEmpty() ? ItemStack.EMPTY : f.stations.getFirst();
-            if (station.isEmpty()) for (Kind<?> k : book.kinds()) if (k.id().equals(f.id)) station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
-            for (int i = 0; i < Math.min(MOST, f.count); i++) try {
-                int n = i;
-                Made made = f.recipe.apply(i);
-                Page page = made == null ? null : made.contents();
-                if (page != null) to.take(f.id, f.title, station, null, made.live == null ? page : sure(page, thing), new Again(f, n));
-            } catch (RuntimeException | LinkageError e) {
-                Viewer.LOG.error("A recipe of {} can not be in a tree", f.id, e);
-                break;   // the others would fail too
-            }
-        }
-        return hidden;
-    }
-
-    /** Whether something always comes is often only drawn on such a page. So of several results only the first and what is asked for count. */
-    private static Page sure(Page page, Thing thing) {
-        List<Slot> slots = new ArrayList<>();
-        boolean first = true;
-        for (Slot s : page.slots()) {
-            boolean out = s.role() == Slot.Role.OUT && !s.isEmpty();
-            if (!out || first || thing.isMadeBy(s)) slots.add(s);
-            first &= !out;
-        }
-        return new Page(page.width(), page.height(), slots, -1, 0, 0, null, List.of());
     }
 
     /** What the + does in the menu of this screen, or null for no +. Asked again every second. */
@@ -165,12 +121,12 @@ public interface Source {
     // ---- beside other mods' screens ----
 
     /** Where the window of a screen without slots is, if the item list should stand beside it. Asked every tick, as the next. */
-    default Places.@Nullable Taken window(Screen screen) {
+    default @Nullable Area window(Screen screen) {
         return null;
     }
 
     /** What stands beside a screen's window: the item list keeps clear of it. */
-    default List<Places.Taken> taken(Screen screen) {
+    default List<Area> taken(Screen screen) {
         return List.of();
     }
 
@@ -187,13 +143,31 @@ public interface Source {
     /** done: called once when it was dropped, anywhere. */
     record Drops(List<Drop> places, Runnable done) {}
 
-    /** marked: whether the viewer shows that it can be dropped here. */
+    /** One place where a thing may be dropped. */
     interface Drop {
-        Places.Taken area();
+        Area area();
 
-        boolean marked();
+        /** Whether the viewer shows that it can be dropped here. */
+        default boolean marked() {
+            return true;
+        }
 
+        /** It was dropped here. */
         void take();
+
+        static Drop of(Area area, Runnable take) {
+            return new Drop() {
+                @Override
+                public Area area() {
+                    return area;
+                }
+
+                @Override
+                public void take() {
+                    take.run();
+                }
+            };
+        }
     }
 
     /** A recipe on screen that draws itself and listens to the mouse. All places are the whole window's pixels. */

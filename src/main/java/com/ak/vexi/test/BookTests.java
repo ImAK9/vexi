@@ -1,10 +1,10 @@
 package com.ak.vexi.test;
 
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -36,9 +36,9 @@ final class BookTests {
         return CreativeModeTabs.searchTab().getDisplayItems().stream().map(ItemStack::copy).toList();
     }
 
-    static Book make(GameTestHelper h, Consumer<AddKindsEvent> more) {
+    static Book make(GameTestHelper h, Consumer<AddRecipes> more) {
         var level = h.getLevel();
-        AddKindsEvent event = new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes event = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
         more.accept(event);
         List<ItemStack> items = items(h);
         return Book.make(items, GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items),
@@ -130,7 +130,7 @@ final class BookTests {
         check(h, !java.util.Arrays.equals(book.uses(Ask.of(swift)).getFirst().recipes(), book.uses(Ask.of(healing)).getFirst().recipes()), "two potions have the same uses");
     }
 
-    private static Consumer<AddKindsEvent> pump() {
+    private static Consumer<AddRecipes> pump() {
         Slot water = Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 1000)), lava = Slot.fluid(Slot.Role.OUT, new FluidStack(Fluids.LAVA, 250));
         return e -> e.add(new Kind<>(Identifier.parse("other:heater"), Component.literal("Heater"), List.of(new ItemStack(Items.MAGMA_BLOCK), new ItemStack(Items.OBSERVER)), List.of(1, 2),
                 i -> Page.flow(List.of(water, Slot.item(Slot.Role.KEPT, new ItemStack(Items.BLAZE_ROD))), List.of(lava, Slot.item(Slot.Role.OUT, new ItemStack(Items.OBSIDIAN, i))), 100, List.of()), i -> null));

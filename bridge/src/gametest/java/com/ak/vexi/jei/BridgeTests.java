@@ -1,14 +1,15 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.client.Lookups;
 import com.ak.vexi.Viewer;
-import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
-import com.ak.vexi.client.Source;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
@@ -88,6 +89,7 @@ public final class BridgeTests {
         add("dropping_on_a_mods_screen", ScreenTests::drops);
         add("a_drag_or_a_click", ScreenTests::drag);
         add("beside_a_mods_screen", ScreenTests::beside);
+        add("vexi_finds_the_bridge", BridgeTests::found);
     }
 
     private static void add(String name, Consumer<GameTestHelper> test) {
@@ -120,7 +122,7 @@ public final class BridgeTests {
     static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
-        return Book.make(items, GameKinds.addTo(new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
     }
 
     @SuppressWarnings("unchecked")
@@ -150,6 +152,13 @@ public final class BridgeTests {
         return found.stream().filter(f -> f.id().toString().equals(id)).findFirst().orElseThrow(() -> h.assertionException(Component.literal("no tab " + id + " in " + tabs(found))));
     }
 
+    /** VEXI finds a plugin by its mark alone, and leaves those that need a mod that is not there. */
+    private static void found(GameTestHelper h) {
+        com.ak.vexi.client.Plugins.load();
+        List<String> all = com.ak.vexi.client.Plugins.all().stream().map(p -> p.getClass().getSimpleName()).toList();
+        check(h, all.equals(List.of("Ours")), "the plugins found are " + all);
+    }
+
     /** Found by what they make, what they take, a liquid too, and the machine; as large as their mod says. */
     private static void pages(GameTestHelper h) {
         Core jei = new Core(h, all(h));
@@ -175,12 +184,12 @@ public final class BridgeTests {
         Core jei = new Core(h, all(h));
         Book book = book(h);
         jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.CRAFTING_TABLE, 2), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
-        Ways ways = new Ways(book, (thing, to) -> Source.give(jei.source.find(thing.ask(), false, book), thing, book, to));
+        Ways ways = new Ways(book, (thing, to) -> Lookups.give(jei.source.find(thing.ask(), false, book), thing, book, to));
         Thing core = Thing.of(new ItemStack(Items.HEAVY_CORE));
         Way way = ways.usual(core);
         check(h, way != null && way.kind().toString().equals("testmod:press") && way.station().is(Items.PISTON) && way.in().size() == 2 && way.makes(core) == 1, "the press is the way to make it: " + way);
         check(h, ways.byId(core, way.id()) == way && way.id().startsWith("testmod:press|minecraft:crafting_table*2"), "it is found again by " + way.id());
-        check(h, ways.from(way) instanceof Source.Again again && again.found().id().equals(way.kind()) && again.found().recipe().apply(again.n()).plus() != null, "the + of its step comes from the page itself");
+        check(h, ways.from(way) instanceof Lookups.Again again && again.found().id().equals(way.kind()) && again.found().recipe().apply(again.n()).plus() != null, "the + of its step comes from the page itself");
         Trees trees = new Trees();
         Trees.Tree tree = new Trees.Tree(core);
         tree.count = 4;
@@ -191,9 +200,9 @@ public final class BridgeTests {
         // more ways to make a piston than VEXI has, and none twice
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
         Thing piston = Thing.of(new ItemStack(Items.PISTON));
-        check(h, new Ways(book, (thing, to) -> Source.give(jei.source.find(thing.ask(), false, book), thing, book, to)).of(piston).size() == 1, "a piston is made in one way");
+        check(h, new Ways(book, (thing, to) -> Lookups.give(jei.source.find(thing.ask(), false, book), thing, book, to)).of(piston).size() == 1, "a piston is made in one way");
         jei.recipes.hideRecipes(RecipeTypes.CRAFTING, List.of(recipe(h, "minecraft:piston")));
-        check(h, new Ways(book, (thing, to) -> Source.give(jei.source.find(thing.ask(), false, book), thing, book, to)).of(piston).isEmpty(), "what JEI hides is no way");
+        check(h, new Ways(book, (thing, to) -> Lookups.give(jei.source.find(thing.ask(), false, book), thing, book, to)).of(piston).isEmpty(), "what JEI hides is no way");
         // what a slot says about its chance, not what the item says about itself
         Component own = Component.literal("+20% Speed");
         check(h, "12.5%".equals(JeiSource.chance(List.of(Component.literal("Thing"), own, Component.literal("Chance: 12.5%")), List.of(own))) && JeiSource.chance(List.of(own), List.of(own)) == null
@@ -272,7 +281,7 @@ public final class BridgeTests {
             jei.recipes.addRecipes(Core.SQUASH, List.of(recipe));
             if (round == 1) jei.recipes.hideRecipeCategory(Core.SQUASH);
             if (round == 2) jei.recipes.hideRecipes(Core.SQUASH, List.of(recipe));
-            AddKindsEvent event = new AddKindsEvent(level.registryAccess(), RecipeMap.create(List.of(recipe)));
+            AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(List.of(recipe)));
             check(h, kinds(h, event, items).contains("testmod:squash"), "without JEI there is a plain page");
             jei.source.claim(event);
             check(h, event.isClaimed(SQUASHING.get()) && !kinds(h, event, items).contains("testmod:squash"), "with it there is none, round " + round);
@@ -280,7 +289,7 @@ public final class BridgeTests {
         }
     }
 
-    private static List<String> kinds(GameTestHelper h, AddKindsEvent event, List<ItemStack> items) {
+    private static List<String> kinds(GameTestHelper h, AddRecipes event, List<ItemStack> items) {
         var level = h.getLevel();
         return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().map(k -> k.id().toString()).toList();
     }
@@ -324,7 +333,7 @@ public final class BridgeTests {
         Core jei = new Core(h, all(h));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
         var level = h.getLevel();
-        AddKindsEvent event = new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes event = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
         jei.source.claim(event);
         check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
         List<ItemStack> items = all(h);

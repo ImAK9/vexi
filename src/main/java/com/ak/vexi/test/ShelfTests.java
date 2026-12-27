@@ -1,10 +1,11 @@
 package com.ak.vexi.test;
 
+import com.ak.vexi.api.Area;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
@@ -80,7 +81,7 @@ final class ShelfTests {
         same(h, p.columns() + "x" + p.rows() + " at " + p.x() + "," + p.y(), "11x17 at 436,24", "the list");
         for (int gui = 176; gui <= 256; gui += 20) for (int w = 320; w <= 1920; w += 37) for (int height = 240; height <= 1080; height += 41) {
             int left = (w - gui) / 2;
-            var potions = new Places.Taken(left + gui + 2, (height - 166) / 2, 34, 99);
+            var potions = new Area(left + gui + 2, (height - 166) / 2, 34, 99);
             Places list = Places.list(left + gui, w, height, List.of(potions)), fav = Places.favourites(left, height, List.of());
             for (int i = 0; i < list.size(); i++) {
                 int x = list.xs()[i], y = list.ys()[i];

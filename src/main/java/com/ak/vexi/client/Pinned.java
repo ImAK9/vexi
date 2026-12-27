@@ -187,7 +187,8 @@ final class Pinned {
     }
 
     private static void icon(GuiGraphicsExtractor g, Line l, int x, int y, long now) {
-        if (l.thing != null && l.thing.isFluid()) Draw.fluid(g, new FluidStack(l.thing.fluid, 1), x, y);
+        if (l.thing != null && l.thing.stuff != null) Draw.stuff(g, l.thing.stuff, x, y, now);
+        else if (l.thing != null && l.thing.isFluid()) Draw.fluid(g, new FluidStack(l.thing.fluid, 1), x, y);
         else l.icon.draw(g, x, y, now);
     }
 

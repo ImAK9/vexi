@@ -1,5 +1,7 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.client.Source;
+import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
@@ -375,7 +377,7 @@ final class TreeScreen extends Screen {
 
     /** "4 Motor", "250 mB Steam"; without the name "4" and "250 mB". */
     static Component count(Thing t, long n, boolean named) {
-        String s = !t.isFluid() ? number(n) : n < 1000 ? n + " mB" : number(n / 1000.0) + " B";
+        String s = !t.isFluid() ? number(n) : !t.unit().equals("mB") ? (number(n) + " " + t.unit()).strip() : n < 1000 ? n + " mB" : number(n / 1000.0) + " B";
         return named ? Component.literal(s + " ").append(t.name()) : Component.literal(s);
     }
 
@@ -526,7 +528,7 @@ final class TreeScreen extends Screen {
                 Page page = p.book().page(p.recipe());
                 return page == null ? null : ViewerClient.offer(c, p.book().kind(p.recipe()), p.book().key(p.recipe()), Source.Made.of(page));
             }
-            if (!(from instanceof Source.Again again)) return null;
+            if (!(from instanceof Lookups.Again again)) return null;
             Source.Made made = mades.get(m.way);
             if (made == null) {
                 made = again.found().recipe().apply(again.n());
@@ -799,7 +801,8 @@ final class TreeScreen extends Screen {
     }
 
     void icon(Thing t, GuiGraphicsExtractor g, int x, int y, long now) {
-        if (t.isFluid()) Draw.fluid(g, new net.neoforged.neoforge.fluids.FluidStack(t.fluid, 1), x, y);
+        if (t.stuff != null) Draw.stuff(g, t.stuff, x, y, now);
+        else if (t.isFluid()) Draw.fluid(g, new net.neoforged.neoforge.fluids.FluidStack(t.fluid, 1), x, y);
         else icon(t).draw(g, x, y, now);
     }
 
@@ -1102,9 +1105,7 @@ final class TreeScreen extends Screen {
     private List<Component> tooltip(Thing t, List<Component> under) {
         List<Component> gray = under.stream().map(c -> (Component) c.copy().withStyle(ChatFormatting.GRAY)).toList();
         if (!t.isFluid()) return Draw.tooltip(t.stack, gray.toArray(Component[]::new));
-        List<Component> all = new ArrayList<>(List.of(t.name()));
-        all.addAll(gray);
-        return all;
+        return Draw.tooltip(t.ask(), t.name(), gray);
     }
 
     /** A tooltip of a thing, with these lines below. */

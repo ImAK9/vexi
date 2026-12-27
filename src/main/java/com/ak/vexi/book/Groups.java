@@ -1,5 +1,6 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.api.AddItems;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
@@ -36,7 +37,7 @@ final class Groups {
     private Groups() {}
 
     /** A number for each item, the same for those that belong together, -1 for one on its own. */
-    static int[] of(ItemStack[] items) {
+    static int[] of(ItemStack[] items, List<AddItems.Family> told) {
         int n = items.length;
         Object[] keys = new Object[n];
         Map<String, Integer> colours = new HashMap<>();
@@ -47,7 +48,11 @@ final class Groups {
             sets[i] = colourSet(BuiltInRegistries.ITEM.getKey(items[i].getItem()));
             if (sets[i] != null) colours.merge(sets[i], 1, Integer::sum);
         }
-        for (int i = 0; i < n; i++) keys[i] = sets[i] != null && colours.get(sets[i]) >= COLOURS ? sets[i] : family(items[i], times.get(items[i].getItem()) > 1);
+        for (int i = 0; i < n; i++) {
+            ItemStack s = items[i];
+            AddItems.Family t = told.isEmpty() ? null : told.stream().filter(f -> f.has().test(s)).findFirst().orElse(null);
+            keys[i] = t != null ? t.id() == null ? null : t : sets[i] != null && colours.get(sets[i]) >= COLOURS ? sets[i] : family(items[i], times.get(items[i].getItem()) > 1);
+        }
         Map<Object, Integer> count = new HashMap<>(), number = new HashMap<>();
         for (Object k : keys) if (k != null) count.merge(k, 1, Integer::sum);
         int[] groups = new int[n];

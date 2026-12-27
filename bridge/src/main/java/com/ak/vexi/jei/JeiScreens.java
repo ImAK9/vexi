@@ -1,8 +1,9 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Places;
-import com.ak.vexi.client.Source;
+import com.ak.vexi.api.client.Source;
 import com.mojang.datafixers.util.Either;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
@@ -38,7 +39,7 @@ import java.util.stream.Stream;
 
 /** What other mods told JEI about their screens: what stands beside them, and which of their slots take a thing from the item list. */
 final class JeiScreens {
-    private static final Places.Taken NOWHERE = new Places.Taken(0, 0, 0, 0);
+    private static final Area NOWHERE = new Area(0, 0, 0, 0);
     private final IScreenHelper screens;
     private final IIngredientManager ingredients;
     /** What failed for which screen: said once, not asked again. */
@@ -49,14 +50,14 @@ final class JeiScreens {
         this.ingredients = ingredients;
     }
 
-    List<Places.Taken> taken(Screen screen) {
+    List<Area> taken(Screen screen) {
         return guard("what is beside", screen, List.of(), () -> screens.getGuiExclusionAreas(screen).map(JeiScreens::area).filter(a -> a.w() > 0 && a.h() > 0).distinct().toList());
     }
 
     /** The window of a screen without slots that has JEI's list beside it; not JEI's own. */
-    Places.@Nullable Taken window(Screen screen) {
+    @Nullable Area window(Screen screen) {
         if (screen.getClass().getName().startsWith("mezz.jei.")) return null;
-        return guard("where the window is of", screen, null, () -> screens.getGuiProperties(screen).map(p -> new Places.Taken(p.guiLeft(), p.guiTop(), p.guiXSize(), p.guiYSize())).orElse(null));
+        return guard("where the window is of", screen, null, () -> screens.getGuiProperties(screen).map(p -> new Area(p.guiLeft(), p.guiTop(), p.guiXSize(), p.guiYSize())).orElse(null));
     }
 
     Source.@Nullable Drops drops(Screen screen, Ask thing) {
@@ -160,7 +161,7 @@ final class JeiScreens {
 
     private record Place<T>(JeiScreens of, Screen screen, boolean marked, IGhostIngredientHandler.Target<T> target, T thing) implements Source.Drop {
         @Override
-        public Places.Taken area() {
+        public Area area() {
             return of.guard("where to drop on", screen, NOWHERE, () -> JeiScreens.area(target.getArea()));
         }
 
@@ -173,8 +174,8 @@ final class JeiScreens {
         }
     }
 
-    private static Places.Taken area(Rect2i r) {
-        return new Places.Taken(r.getX(), r.getY(), r.getWidth(), r.getHeight());
+    private static Area area(Rect2i r) {
+        return new Area(r.getX(), r.getY(), r.getWidth(), r.getHeight());
     }
 
     private <T> T guard(String what, Screen screen, T otherwise, Supplier<T> ask) {

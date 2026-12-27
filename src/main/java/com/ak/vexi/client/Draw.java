@@ -1,7 +1,10 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.api.Stuff;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -171,7 +174,10 @@ final class Draw {
     /** What is in a slot whose inside starts here, with its count, amount or mark. */
     static void content(GuiGraphicsExtractor g, Font font, Slot slot, @Nullable Icon icon, int x, int y, long now) {
         String corner = null;
-        if (!slot.fluid().isEmpty()) {
+        if (slot.stuff() != null) {
+            stuff(g, slot.stuff(), x, y, now);
+            corner = slot.amount() <= 0 ? null : slot.stuff().unit().equals("mB") ? amount((int) Math.min(Integer.MAX_VALUE, slot.amount())) : shorter(slot.amount());
+        } else if (!slot.fluid().isEmpty()) {
             fluid(g, slot.fluid(), x, y);
             corner = amount(slot.fluid().getAmount());
         } else if (icon != null) {
@@ -198,6 +204,50 @@ final class Draw {
         return s + "B";
     }
 
+    /** 12000 is 12k. */
+    static String shorter(long n) {
+        String s = n < 10_000 ? String.valueOf(n) : n < 1_000_000 ? String.format(Locale.ROOT, "%.1fk", n / 1000.0) : String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0);
+        return s.replace(".0", "");
+    }
+
+    /** Items of stuff that looks like an item, kept between frames. */
+    private static final java.util.Map<net.minecraft.resources.Identifier, Icon> STUFF = new java.util.HashMap<>();
+
+    static void stuff(GuiGraphicsExtractor g, Stuff stuff, int x, int y, long now) {
+        switch (stuff.icon()) {
+            case Stuff.Icon.OfItem(ItemStack like) -> {
+                Icon icon = STUFF.get(stuff.id());
+                if (icon == null || !ItemStack.isSameItemSameComponents(icon.stack, like)) STUFF.put(stuff.id(), icon = new Icon(like));
+                icon.draw(g, x, y, now);
+            }
+            case Stuff.Icon.Texture(var texture, int colour) -> g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, 16, 16, 16, 16, colour);
+        }
+    }
+
+    /** What a mod draws on its page. x and y: the page's corner. */
+    static void part(GuiGraphicsExtractor g, Font font, Page.Part part, int x, int y, long now) {
+        switch (part) {
+            case Page.Part.Words w -> {
+                var text = w.text().getVisualOrderText();
+                float wide = (font.width(text) - 1) * (w.small() ? small() : 1), at = x + w.x() - wide * w.align();
+                if (w.small()) smallText(g, font, text, at, y + w.y(), w.colour(), false);
+                else g.text(font, text, Math.round(at), y + w.y(), w.colour(), false);
+            }
+            case Page.Part.Box b -> g.fill(x + b.x(), y + b.y(), x + b.x() + b.w(), y + b.y() + b.h(), b.colour());
+            case Page.Part.Image i -> image(g, i, x, y, 0, 0, i.w(), i.h());
+            case Page.Part.Filling(Page.Part.Image i, int ticks, Page.Part.Way way) -> {
+                boolean across = way == Page.Part.Way.RIGHT || way == Page.Part.Way.LEFT;
+                int all = across ? i.w() : i.h(), n = (int) (now % (Math.max(1, ticks) * 50L) * (all + 1) / (Math.max(1, ticks) * 50L));
+                if (n > 0) image(g, i, x, y, way == Page.Part.Way.LEFT ? all - n : 0, way == Page.Part.Way.UP ? all - n : 0, across ? n : i.w(), across ? i.h() : n);
+            }
+            case Page.Part.Hover h -> {}
+        }
+    }
+
+    private static void image(GuiGraphicsExtractor g, Page.Part.Image i, int x, int y, int du, int dv, int w, int h) {
+        g.blit(RenderPipelines.GUI_TEXTURED, i.texture(), x + i.x() + du, y + i.y() + dv, i.u() + du, i.v() + dv, w, h, i.fileW(), i.fileH());
+    }
+
     static void fluid(GuiGraphicsExtractor g, FluidStack stack, int x, int y) {
         Fluid f = stack.getFluid();
         try {
@@ -218,9 +268,23 @@ final class Draw {
             broken(stack, e);
             lines = new ArrayList<>(List.of(Component.literal(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())));
         }
-        lines.addAll(Math.min(1, lines.size()), List.of(under));
+        List<Component> more = new ArrayList<>(ViewerClient.tips(() -> Ask.of(stack)));
+        more.addAll(List.of(under));
+        lines.addAll(Math.min(1, lines.size()), more);
         String mod = ClientBook.modName(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
         if (lines.stream().skip(1).noneMatch(l -> l.getString().equals(mod))) lines.add(Component.literal(mod).withStyle(ChatFormatting.BLUE));
+        return lines;
+    }
+
+    /** The same for what is no item. */
+    static List<Component> tooltip(Ask thing, Component name, List<Component> under) {
+        List<Component> lines = new ArrayList<>(List.of(name));
+        lines.addAll(ViewerClient.tips(() -> thing));
+        lines.addAll(under);
+        if (thing.stuff() != null) {
+            lines.addAll(thing.stuff().tip());
+            lines.add(Component.literal(ClientBook.modName(thing.stuff().id().getNamespace())).withStyle(ChatFormatting.BLUE));
+        }
         return lines;
     }
 

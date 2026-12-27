@@ -1,10 +1,13 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.client.Source;
+import com.ak.vexi.api.client.Filler;
+import com.ak.vexi.api.client.Painter;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Ask;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.tree.Thing;
@@ -151,6 +154,11 @@ final class RecipeScreen extends Screen {
             return i < own.length ? ClientBook.book().key(own[i]) : null;
         }
 
+        /** The recipe as its kind knows it, or null for a source's. */
+        @Nullable Object own(int i) {
+            return i < own.length ? ClientBook.book().recipe(own[i]) : null;
+        }
+
         void draw(GuiGraphicsExtractor g, int x, int y, long now) {
             if (picture != null) picture.draw(g, x, y);
             else icon.draw(g, x, y, now);
@@ -174,13 +182,17 @@ final class RecipeScreen extends Screen {
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
-    private record Shown(Page page, Source.@Nullable Live live, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer) {
+    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer) {
         int plusX() {
             return x + page.width() + 8;
         }
 
         int plusY() {
             return y + (page.height() - 13) / 2;
+        }
+
+        Painter.Shown painted(double mx, double my) {
+            return new Painter.Shown(recipe, page, x, y, (int) Math.floor(mx), (int) Math.floor(my));
         }
 
         boolean on(double mx, double my) {
@@ -205,6 +217,7 @@ final class RecipeScreen extends Screen {
     private Source.@Nullable Live held;
     /** Those that failed to draw themselves: not tried again. */
     private final Set<Source.Live> broken = new HashSet<>();
+    private static final Set<Painter> BROKEN = new HashSet<>();
     private boolean marksFailed;
     /** What each tab says under the thing's name, if it is not its kind; and whether its pages are from different places, so each must say from which. */
     private Component[] tabFrom = {};
@@ -385,7 +398,8 @@ final class RecipeScreen extends Screen {
             }
             Source.Live live = tab.recipe(look.first + n).live();
             if (live != null) live.place(x, y);
-            all.add(new Shown(p, live, x, y, icons, fixed, lines.get(n), offer));
+            Object own = tab.own(look.first + n);
+            all.add(new Shown(p, live, own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines.get(n), offer));
             y += tall(p, lines.get(n)) + gap(p);
         }
         shown = all;
@@ -465,9 +479,10 @@ final class RecipeScreen extends Screen {
         if (look.topic != null) {
             if (look.topic.picture() != null) look.topic.picture().draw(g, left + 8, top + 7);
             else if (on != null) on.draw(g, left + 8, top + 7, now);
-        } else if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
+        } else if (look.ask.stuff() != null) Draw.stuff(g, look.ask.stuff(), left + 8, top + 7, now);
+        else if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
         else icon.draw(g, left + 8, top + 7, now);
-        Component name = look.topic != null ? look.topic.title() != null ? look.topic.title() : on != null ? on.title : Component.empty() : look.kind != null ? look.kind.title() : icon.stack.isEmpty() ? look.ask.fluid().getFluidType().getDescription() : icon.stack.getHoverName();
+        Component name = look.topic != null ? look.topic.title() != null ? look.topic.title() : on != null ? on.title : Component.empty() : look.kind != null ? look.kind.title() : look.ask.stuff() != null ? look.ask.stuff().name() : icon.stack.isEmpty() ? look.ask.fluid().getFluidType().getDescription() : icon.stack.getHoverName();
         line(g, name, left + 28, top + 7, Draw.TEXT);
         Component under = null;
         if (look.kind != null) under = tabs.isEmpty() ? null : Component.translatable("vexi.count", tabs.getFirst().count());
@@ -504,6 +519,11 @@ final class RecipeScreen extends Screen {
     private void recipe(GuiGraphicsExtractor g, Shown s, int mx, int my, long now) {
         Page p = s.page;
         if (s.live != null) live(g, s, mx, my);
+        paint(g, s, (painter, page) -> painter.behind(g, page), mx, my);
+        for (Page.Part part : p.extra().parts()) {
+            Draw.part(g, font, part, s.x, s.y, now);
+            if (part instanceof Page.Part.Hover(var area, var tip) && area.has(mx - s.x, my - s.y)) g.setComponentTooltipForNextFrame(font, tip, mx, my);   // a slot on it says its own after this
+        }
         if (p.arrowX() >= 0) {
             int x = s.x + p.arrowX(), y = s.y + p.arrowY();
             Draw.arrow(g, x, y);
@@ -518,7 +538,7 @@ final class RecipeScreen extends Screen {
         for (int i = 0; i < p.slots().size(); i++) {
             Slot slot = p.slots().get(i);
             int x = s.x + slot.x(), y = s.y + slot.y(), in = slot.big() ? 5 : 1;
-            Draw.slot(g, x, y, slot.size());
+            if (!slot.bare()) Draw.slot(g, x, y, slot.size());
             if (missing != null && missing[i]) g.fill(x + 1, y + 1, x + slot.size() - 1, y + slot.size() - 1, 0x80C03030);
             Draw.Icon item = choice(s, i, now);
             Draw.content(g, font, slot, item, x + in, y + in, now);
@@ -529,6 +549,7 @@ final class RecipeScreen extends Screen {
             }
         }
         extra(g, s, mx, my);
+        paint(g, s, (painter, page) -> painter.over(g, page), mx, my);
         for (int i = 0; i < s.lines.size(); i++) {
             float w = font.width(s.lines.get(i)) * Draw.small();
             Draw.smallText(g, font, s.lines.get(i), left + (wide - w) / 2, s.y + p.height() + 4 + i * line(), 0xFF6A6A6A, false);
@@ -559,6 +580,34 @@ final class RecipeScreen extends Screen {
             broken.add(s.live);
             Viewer.LOG.error("A recipe of {} can not be drawn", tabs.get(look.tab).title.getString(), e);
         }
+    }
+
+    /** A plugin draws here with code. */
+    private static void paint(GuiGraphicsExtractor g, Shown s, java.util.function.BiConsumer<Painter, Painter.Shown> how, int mx, int my) {
+        for (Painter painter : s.painters) {
+            if (BROKEN.contains(painter)) continue;
+            Matrix3x2f before = new Matrix3x2f(g.pose());
+            try {
+                how.accept(painter, s.painted(mx, my));
+            } catch (RuntimeException | LinkageError e) {
+                g.pose().set(before);
+                broken(painter, e);
+            }
+        }
+    }
+
+    private static void broken(Painter painter, Throwable e) {
+        BROKEN.add(painter);
+        Viewer.LOG.error("{} failed, so it is not asked again", painter.getClass().getName(), e);
+    }
+
+    private static boolean painted(Shown s, double mx, double my, int button) {
+        for (Painter painter : s.painters) if (!BROKEN.contains(painter)) try {
+            if (painter.click(s.painted(mx, my), button)) return true;
+        } catch (RuntimeException | LinkageError e) {
+            broken(painter, e);
+        }
+        return false;
     }
 
     /** Another mod marks what is missing. */
@@ -630,8 +679,9 @@ final class RecipeScreen extends Screen {
     private void tip(GuiGraphicsExtractor g, Slot slot, Draw.@Nullable Icon item, int mx, int my) {
         List<Component> extra = new ArrayList<>();
         if (item == null) {
-            extra.add(slot.fluid().getHoverName());
-            extra.add(Component.translatable("vexi.amount", String.format(java.util.Locale.ROOT, "%,d", slot.fluid().getAmount())).withStyle(ChatFormatting.GRAY));
+            String amount = String.format(java.util.Locale.ROOT, "%,d", slot.count());
+            if (slot.stuff() == null) extra.add(Component.translatable("vexi.amount", amount).withStyle(ChatFormatting.GRAY));
+            else if (slot.amount() > 0) extra.add(Component.literal((amount + " " + slot.stuff().unit()).strip()).withStyle(ChatFormatting.GRAY));
         } else if (slot.role() == Slot.Role.IN || slot.role() == Slot.Role.KEPT) {
             int have = have(slot);
             extra.add(have > 0 ? Component.translatable("vexi.have", have).withStyle(ChatFormatting.GREEN) : Component.translatable("vexi.have_none").withStyle(ChatFormatting.GRAY));
@@ -639,7 +689,7 @@ final class RecipeScreen extends Screen {
         if (slot.items().size() > 1) extra.add(Component.translatable("vexi.any_of", slot.items().size()).withStyle(ChatFormatting.GRAY));
         if (slot.role() == Slot.Role.KEPT && slot.note() == null) extra.add(Component.translatable("vexi.kept").withStyle(ChatFormatting.GRAY));
         if (slot.note() != null) extra.add(slot.note().copy().withStyle(ChatFormatting.GRAY));
-        if (item == null) g.setComponentTooltipForNextFrame(font, extra, mx, my);
+        if (item == null) g.setComponentTooltipForNextFrame(font, Draw.tooltip(Ask.of(slot, ItemStack.EMPTY), slot.stuff() != null ? slot.stuff().name() : slot.fluid().getHoverName(), extra), mx, my);
         else Draw.show(g, font, item.stack, Draw.tooltip(item.stack, extra.toArray(Component[]::new)), mx, my);
     }
 
@@ -824,6 +874,7 @@ final class RecipeScreen extends Screen {
             held = live;
             return true;
         }
+        for (Shown s : shown) if (s.on(mx, my) && under(mx, my) == null && painted(s, mx, my, e.button())) return true;
         Ask under = under(mx, my);
         if (under != null && !under.isEmpty() && (e.button() == 0 || e.button() == 1)) {
             open(under, e.button() == 1);

@@ -1,7 +1,9 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.api.AddKindsEvent;
-import com.ak.vexi.client.ViewerClient;
+import com.ak.vexi.api.AddRecipes;
+import com.ak.vexi.api.client.AddScreens;
+import com.ak.vexi.api.client.Vexi;
+import com.ak.vexi.api.client.VexiPlugin;
 import com.mojang.logging.LogUtils;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -19,7 +21,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 import java.util.Collection;
@@ -35,8 +36,20 @@ public final class Bridge {
     private static final JeiSource SOURCE = new JeiSource(() -> Minecraft.getInstance().player);
 
     public Bridge() {
-        ViewerClient.addSource(SOURCE);
-        NeoForge.EVENT_BUS.addListener((AddKindsEvent e) -> SOURCE.claim(e));
+    }
+
+    /** How VEXI finds us. */
+    @VexiPlugin
+    public static final class Ours implements com.ak.vexi.api.client.Plugin {
+        @Override
+        public void screens(AddScreens screens) {
+            screens.source(SOURCE);
+        }
+
+        @Override
+        public void recipes(AddRecipes recipes) {
+            SOURCE.claim(recipes);
+        }
     }
 
     /** How JEI tells us that it is ready. */
@@ -56,7 +69,7 @@ public final class Bridge {
         @Override
         @SuppressWarnings({"removal", "deprecation"})
         public void onConfigManagerAvailable(IJeiConfigManager settings) {
-            SOURCE.list(new JeiList(settings, ViewerClient::list));
+            SOURCE.list(new JeiList(settings, Vexi::showList));
         }
 
         @Override
@@ -77,21 +90,21 @@ public final class Bridge {
             runtime.getIngredientManager().registerIngredientListener(new IIngredientManager.IIngredientListener() {
                 @Override
                 public <V> void onIngredientsAdded(IIngredientHelper<V> helper, Collection<ITypedIngredient<V>> ingredients) {
-                    ViewerClient.refresh();
+                    Vexi.refresh();
                 }
 
                 @Override
                 public <V> void onIngredientsRemoved(IIngredientHelper<V> helper, Collection<ITypedIngredient<V>> ingredients) {
-                    ViewerClient.refresh();
+                    Vexi.refresh();
                 }
             });
             helpers.getIngredientVisibility().registerListener(new IIngredientVisibility.IListener() {
                 @Override
                 public <V> void onIngredientVisibilityChanged(ITypedIngredient<V> ingredient, boolean visible) {
-                    ViewerClient.refresh();
+                    Vexi.refresh();
                 }
             });
-            ViewerClient.refresh();
+            Vexi.refresh();
         }
 
         @Override

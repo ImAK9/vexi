@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * How one machine does one recipe, for the factory planner: how long, and what it runs on. See {@link AddKindsEvent#addWork}.
+ * How one machine does one recipe, for the factory planner: how long, and what it runs on. See {@link AddRecipes#addWork}.
  *
  * @param name   what it is called, if not as the item is
  * @param tier   how good it is: the same number for what a player has at the same time, higher for better, 0 for what needs nothing. The planner takes one
