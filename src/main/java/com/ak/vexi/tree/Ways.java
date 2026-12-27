@@ -1,0 +1,181 @@
+package com.ak.vexi.tree;
+
+import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
+import com.ak.vexi.book.Ask;
+import com.ak.vexi.book.Book;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluids;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * Every way to make a thing, and which one a tree takes if nobody chose. Kept as long as the book is the same. Asked on the game's thread,
+ * as other mods may add to it.
+ */
+public final class Ways {
+    /** Ways the book does not have. */
+    public interface More {
+        void add(Thing thing, Taker to);
+    }
+
+    /** Takes a page, if it makes the thing. */
+    public interface Taker {
+        void take(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page);
+    }
+
+    /** More of one kind for one thing nobody chooses from. */
+    private static final int MOST = 300;
+    /** What comes from the world or stands for it: a tree ends there, unless the player goes on. Few pack makers would want more, and a click changes it. */
+    private static final List<TagKey<Item>> GATHERED = Stream.of("c:ingots", "c:gems", "c:raw_materials", "c:ores", "c:cobblestones", "c:stones", "c:sands", "c:gravels", "c:netherracks", "c:end_stones", "c:obsidians",
+            "c:leathers", "c:strings", "c:feathers", "c:bones", "c:slime_balls", "c:gunpowders", "c:ender_pearls", "c:nether_stars", "c:rods/blaze", "c:rods/breeze", "c:dusts/redstone", "c:dusts/glowstone", "c:crops", "c:seeds", "c:eggs",
+            "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, Identifier.parse(id))).toList();
+
+    private final Book book;
+    private final More more;
+    private final Map<Thing, List<Way>> found = new HashMap<>();
+    private final Map<Thing, String> usual = new HashMap<>();
+
+    public Ways(Book book, More more) {
+        this.book = book;
+        this.more = more;
+    }
+
+    /** All of them, those of the book first. */
+    public List<Way> of(Thing thing) {
+        List<Way> all = found.get(thing);
+        if (all == null) found.put(thing, all = List.copyOf(find(thing)));   // not computeIfAbsent: another mod's code may ask again
+        return all;
+    }
+
+    private List<Way> find(Thing thing) {
+        List<Way> all = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        Taker to = (kind, title, station, key, page) -> {
+            Way w = Way.read(kind, title, station, key, page);
+            if (w == null || w.makes(thing) <= 0) return;
+            String id = w.id();
+            for (int n = 2; !ids.add(id); n++) id = w.id() + "|" + n;   // one recipe may show itself in several ways
+            all.add(id.equals(w.id()) ? w : w.named(id));
+        };
+        for (Book.Tab t : book.recipes(thing.ask())) {
+            Kind<?> k = t.kind();
+            ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
+            int n = 0;
+            for (int r : t.recipes()) {
+                if (n++ >= MOST) break;
+                Page p = book.page(r);
+                ResourceKey<?> key = book.key(r);
+                if (p != null) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p);
+            }
+        }
+        try {
+            more.add(thing, to);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("Other mods' ways to make {} could not be looked up", thing, e);
+        }
+        return all;
+    }
+
+    public @Nullable Way byId(Thing thing, String id) {
+        for (Way w : of(thing)) if (w.id().equals(id)) return w;
+        return null;
+    }
+
+    public static boolean isGathered(Thing thing) {
+        if (thing.isFluid()) return thing.fluid.isSame(Fluids.WATER) || thing.fluid.isSame(Fluids.LAVA);
+        for (TagKey<Item> t : GATHERED) if (thing.stack.is(t)) return true;
+        return false;
+    }
+
+    /** The way taken if nobody chose, or null to stop there. */
+    public @Nullable Way usual(Thing thing) {
+        String id = usual.get(thing);
+        if (id == null) {
+            Way w = isGathered(thing) ? null : best(thing);
+            usual.put(thing, id = w == null ? "" : w.id());
+        }
+        return id.isEmpty() ? null : byId(thing, id);
+    }
+
+    /** New before dyed over, from what is gathered before what is made first, without a tool before with one, from few things before many; else the first. */
+    private @Nullable Way best(Thing thing) {
+        Way best = null;
+        int least = Integer.MAX_VALUE;
+        for (Way w : of(thing)) {
+            if (!w.isSure(thing) || circles(thing, w)) continue;
+            int parts = 0, made = 0, kept = 0;
+            for (Way.Part p : w.in()) {
+                if (p.kept()) kept = 1;
+                else {
+                    parts++;
+                    if (!isGathered(first(p, thing))) made = 1;
+                }
+            }
+            int cost = (turns(thing, w) ? 2000 : 0) + (thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000) + made * 500 + kept * 100 + Math.min(parts, 99);
+            if (cost < least) {
+                least = cost;
+                best = w;
+            }
+        }
+        return best;
+    }
+
+    /** Whether the thing must be there already: made from itself, from a block of it, from a bucket of it. */
+    private boolean circles(Thing thing, Way w) {
+        int used = 0;
+        for (Way.Part p : w.in()) {
+            if (p.kept()) continue;
+            used++;
+            for (Thing t : p.any()) if (thing.takes(t) || t.takes(thing) || thing.isFluid() && holds(t, thing)) return true;
+        }
+        for (Way.Part p : w.in()) {
+            Thing from = first(p, thing);
+            if (p.kept() || isGathered(from)) continue;
+            List<Way> back = of(from);
+            // unpacked: it is made from nothing but this. Or it can not be had without this, as a honey block without honey
+            if (used == 1 && back.stream().anyMatch(b -> b.in().stream().allMatch(q -> q.kept() || goesIn(thing, q))) || !back.isEmpty() && back.stream().allMatch(b -> b.in().stream().anyMatch(q -> !q.kept() && goesIn(thing, q)))) return true;
+        }
+        return false;
+    }
+
+    /** Whether it is made from something that can be made from it, as one colour from another. */
+    private boolean turns(Thing thing, Way w) {
+        for (Way.Part p : w.in()) {
+            Thing from = first(p, thing);
+            if (!p.kept() && !isGathered(from) && of(from).stream().anyMatch(b -> b.in().stream().anyMatch(q -> !q.kept() && goesIn(thing, q)))) return true;
+        }
+        return false;
+    }
+
+    private static boolean goesIn(Thing thing, Way.Part part) {
+        for (Thing t : part.any()) if (thing.takes(t)) return true;
+        return false;
+    }
+
+    private static boolean holds(Thing item, Thing fluid) {
+        return !item.isFluid() && Ask.of(item.stack).fluid().isSame(fluid.fluid);
+    }
+
+    /** Which of a part's things is taken if nobody chose: the game's own, then one of the same mod as what is made, then the first. */
+    static Thing first(Way.Part part, Thing made) {
+        List<Thing> any = part.any();
+        if (any.size() == 1) return any.getFirst();
+        for (String mod : List.of(Identifier.DEFAULT_NAMESPACE, made.id().getNamespace())) for (Thing t : any) if (t.id().getNamespace().equals(mod)) return t;
+        return any.getFirst();
+    }
+}

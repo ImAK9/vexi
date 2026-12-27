@@ -1,0 +1,121 @@
+package com.ak.vexi.tree;
+
+import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * One recipe as the tree counts it.
+ *
+ * @param id      the same after the game starts again, to be saved by
+ * @param station the machine, or empty
+ * @param out     the recipe's own first, then what a bucket leaves behind
+ */
+public record Way(String id, Identifier kind, Component title, ItemStack station, List<Part> in, List<Gives> out) {
+    /** any: what does for it, at least one. kept: needed once, however often it is made. */
+    public record Part(List<Thing> any, long count, boolean kept) {}
+
+    /** chance: below 1 if it does not always come. */
+    public record Gives(Thing thing, long count, float chance) {}
+
+    private static final Identifier CRAFTING = Identifier.withDefaultNamespace("crafting");
+
+    /** null for a page that is no making: where a thing is found, what burns, or a machine that takes nothing. key: the recipe's own name, or null. */
+    static @Nullable Way read(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page) {
+        if (page.extra().from() != null) return null;
+        List<Part> in = new ArrayList<>();
+        List<Gives> out = new ArrayList<>(), left = new ArrayList<>();
+        for (Slot s : page.slots()) {
+            if (s.isEmpty() || s.role() == Slot.Role.SHOWN) continue;
+            List<Thing> any = things(s);
+            long count = s.fluid().isEmpty() ? Math.max(1, s.items().getFirst().getCount()) : s.fluid().getAmount();
+            if (s.role() == Slot.Role.OUT) {
+                out.add(new Gives(any.getFirst(), count, chance(s)));
+                continue;
+            }
+            boolean kept = s.role() == Slot.Role.KEPT;
+            if (!kept && any.size() == 1 && kind.equals(CRAFTING) && !any.getFirst().isFluid()) {
+                var remainder = any.getFirst().stack.getCraftingRemainder();
+                if (remainder != null) {
+                    Thing stays = Thing.of(remainder.create());
+                    if (stays.stack.is(any.getFirst().stack.getItem())) kept = true;   // a hammer that only wears
+                    else left.add(new Gives(stays, count * remainder.count(), 1));
+                }
+            }
+            add(in, any, count, kept);
+        }
+        if (out.isEmpty() || in.stream().allMatch(Part::kept)) return null;
+        out.addAll(left);
+        return new Way(kind + "|" + (key != null ? key : sign(in, out)), kind, title, station, List.copyOf(in), List.copyOf(out));
+    }
+
+    private static List<Thing> things(Slot s) {
+        if (!s.fluid().isEmpty()) return List.of(Thing.of(s.fluid().getFluid()));
+        Set<Thing> all = new LinkedHashSet<>();
+        for (ItemStack i : s.items()) all.add(Thing.of(i));
+        return List.copyOf(all);
+    }
+
+    /** The same thing in several slots is one part. */
+    private static void add(List<Part> in, List<Thing> any, long count, boolean kept) {
+        for (int i = 0; i < in.size(); i++) {
+            Part p = in.get(i);
+            if (p.kept != kept || !p.any.equals(any)) continue;
+            in.set(i, new Part(any, kept ? Math.max(count, p.count) : p.count + count, kept));
+            return;
+        }
+        in.add(new Part(any, count, kept));
+    }
+
+    /** "25%" in the slot's corner. "+25%" is one more now and then: not counted on. */
+    private static float chance(Slot s) {
+        String mark = s.mark() == null ? "" : s.mark().getString().strip();
+        if (!mark.endsWith("%") || mark.startsWith("+")) return 1;
+        try {
+            return Math.clamp(Float.parseFloat(mark.substring(0, mark.length() - 1).replace(',', '.').replaceAll("[^0-9.]", "")) / 100, 0.0001F, 1);
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /** For a recipe without a name: what goes in and comes out. */
+    private static String sign(List<Part> in, List<Gives> out) {
+        StringBuilder s = new StringBuilder();
+        for (Part p : in) s.append(name(p.any.getFirst())).append('*').append(p.count).append(' ');
+        s.append('>');
+        for (Gives g : out) s.append(' ').append(name(g.thing)).append('*').append(g.count);
+        return s.toString();
+    }
+
+    private static String name(Thing t) {
+        return t.isFluid() || t.stack.getComponentsPatch().isEmpty() ? t.toString() : t + "#" + Integer.toHexString(t.stack.getComponentsPatch().toString().hashCode());
+    }
+
+    Way named(String id) {
+        return new Way(id, kind, title, station, in, out);
+    }
+
+    /** How many of it one run makes; an average if it does not always come. 0 if it makes none. */
+    public double makes(Thing thing) {
+        long sure = 0;
+        double maybe = 0;
+        for (Gives g : out) if (thing.madeAs(g.thing)) {
+            if (g.chance >= 1) sure += g.count;
+            else maybe += g.count * g.chance;
+        }
+        return sure > 0 ? sure : maybe;
+    }
+
+    boolean isSure(Thing thing) {
+        for (Gives g : out) if (g.chance >= 1 && thing.madeAs(g.thing)) return true;
+        return false;
+    }
+}

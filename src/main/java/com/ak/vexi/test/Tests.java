@@ -54,6 +54,16 @@ public final class Tests {
         add("fill_as_many_as_fit", FillTests::fillsAll);
         add("fill_refuses", FillTests::refuses);
         add("fill_never_loses_items", FillTests::losesNothing);
+        add("tree_costs", TreeTests::costs);
+        add("tree_with_what_is_there", TreeTests::have);
+        add("trees_share", TreeTests::shared);
+        add("tree_usual_recipes", TreeTests::usual);
+        add("tree_of_everything", TreeTests::every);
+        add("tree_choices", TreeTests::chosen);
+        add("tree_of_machines", TreeTests::machines);
+        add("trees_are_saved", TreeTests::saved);
+        add("tree_amounts", TreeTests::sums);
+        add("tree_places", TreeTests::spread);
     }
 
     private Tests() {}

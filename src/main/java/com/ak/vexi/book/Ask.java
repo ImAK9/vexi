@@ -34,12 +34,12 @@ public record Ask(ItemStack stack, Fluid fluid) {
     }
 
     /** Whether the stacks of this item differ in more than looks: a potion is what is in it, a drill with half its charge is still a drill. */
-    boolean strict() {
+    public boolean strict() {
         return stack.has(DataComponents.POTION_CONTENTS) || stack.has(DataComponents.STORED_ENCHANTMENTS);
     }
 
     /** Whether a recipe's stack is the one asked for. A plain one on either side stands for all of its item. */
-    boolean is(ItemStack other) {
+    public boolean is(ItemStack other) {
         if (!stack.is(other.getItem())) return false;
         return ItemStack.isSameItemSameComponents(stack, other) || !strict() && stack.getComponentsPatch().isEmpty() || other.getComponentsPatch().isEmpty();
     }
