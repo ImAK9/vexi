@@ -5,6 +5,9 @@ import com.ak.vexi.client.ViewerClient;
 import com.mojang.logging.LogUtils;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.registration.IRuntimeRegistration;
+import mezz.jei.api.runtime.IJeiFeatures;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -12,6 +15,7 @@ import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.api.runtime.IJeiRuntime;
 import mezz.jei.api.runtime.config.IJeiConfigManager;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
@@ -43,10 +47,26 @@ public final class Bridge {
             return Identifier.fromNamespaceAndPath(ID, "bridge");
         }
 
+        /** JEI's own screens stay off, with all their work at the start: VEXI has better ones. */
+        @Override
+        public void configureJei(IJeiFeatures features) {
+            features.disableJeiGui();
+        }
+
         @Override
         @SuppressWarnings({"removal", "deprecation"})
         public void onConfigManagerAvailable(IJeiConfigManager settings) {
-            SOURCE.list(new JeiList(settings));
+            SOURCE.list(new JeiList(settings, ViewerClient::list));
+        }
+
+        @Override
+        public void registerGuiHandlers(IGuiHandlerRegistration to) {
+            to.addGenericGuiScreenHandler(AbstractContainerScreen.class, new JeiGui.Window());
+        }
+
+        @Override
+        public void registerRuntime(IRuntimeRegistration to) {
+            SOURCE.gui(JeiGui.into(to, SOURCE));
         }
 
         @Override

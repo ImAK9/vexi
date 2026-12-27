@@ -45,6 +45,20 @@ public interface Source {
      */
     record Found(Identifier id, Component title, @Nullable Picture icon, List<ItemStack> stations, int count, IntFunction<@Nullable Made> recipe, Set<ResourceKey<Recipe<?>>> hidden) {}
 
+    /**
+     * Something to look up that the viewer itself does not know: a gas, or a choice of tabs. Opened with {@link ViewerClient#open(Topic, boolean)}.
+     *
+     * @param key   the same for the same thing
+     * @param title null for the name of the tab that is open, as its picture then
+     * @param kinds the viewer's own kinds that are shown whole with it
+     * @param both  whether it has recipes and uses; else the two words at the foot are left out
+     */
+    record Topic(Object key, @Nullable Component title, @Nullable Picture picture, List<Identifier> kinds, boolean both, Lookup find) {
+        public interface Lookup {
+            List<Found> find(boolean uses);
+        }
+    }
+
     /** 16 by 16 pixels. */
     interface Picture {
         void draw(GuiGraphicsExtractor g, int x, int y);
@@ -73,6 +87,21 @@ public interface Source {
     /** What the + of one of the viewer's own recipes does in this menu, if no {@link Filler} knows it. */
     default Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
         return null;
+    }
+
+    /** R or U on something in this screen that is no slot, as the liquid in a tank: whether its recipes are open now. */
+    default boolean look(Screen screen, double mx, double my, boolean uses) {
+        return false;
+    }
+
+    /** A click on something in this screen that shows recipes, as a machine's arrow: whether they are open now. */
+    default boolean click(AbstractContainerScreen<?> screen, double mx, double my) {
+        return false;
+    }
+
+    /** What such a place says while the mouse is on it, or nothing. */
+    default List<Component> hint(AbstractContainerScreen<?> screen, double mx, double my) {
+        return List.of();
     }
 
     /** Whether the viewer's item list is switched on. Called every tick while a screen is open, so that another viewer's list can make room. */
@@ -123,6 +152,11 @@ public interface Source {
 
         /** The thing under the mouse that can be looked up, or null. */
         @Nullable Ask under(double mx, double my);
+
+        /** R, U or a click on something that is neither item nor liquid: whether its recipes are open now. */
+        default boolean look(double mx, double my, boolean uses) {
+            return false;
+        }
 
         void tick();
 

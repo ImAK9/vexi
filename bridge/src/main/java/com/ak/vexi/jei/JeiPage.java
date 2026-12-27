@@ -15,15 +15,20 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.InputWithModifiers;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /** One recipe that is drawn by the mod it is from, with JEI's help. Their code runs here: what fails is said once and then left alone. */
 final class JeiPage implements Source.Live {
     final IRecipeLayoutDrawable<?> layout;
+    private final JeiSource source;
     private boolean failed;
 
-    JeiPage(IRecipeLayoutDrawable<?> layout) {
+    JeiPage(IRecipeLayoutDrawable<?> layout, JeiSource source) {
         this.layout = layout;
+        this.source = source;
     }
 
     @Override
@@ -43,15 +48,24 @@ final class JeiPage implements Source.Live {
 
     @Override
     public @Nullable Ask under(double mx, double my) {
-        Ask[] found = {null};
-        guard(() -> {
-            found[0] = layout.getSlotUnderMouse(mx, my).map(RecipeSlotUnderMouse::slot).flatMap(s -> s.getDisplayedIngredient()).map(JeiPage::ask).orElse(null);
-            return true;
-        });
-        return found[0];
+        return thing(mx, my).map(JeiPage::ask).orElse(null);
     }
 
-    /** An item or a liquid; other things some mods have can not be looked up here. */
+    @Override
+    public boolean look(double mx, double my, boolean uses) {
+        return thing(mx, my).map(t -> source.open(t, uses)).orElse(false);
+    }
+
+    private Optional<ITypedIngredient<?>> thing(double mx, double my) {
+        List<ITypedIngredient<?>> found = new ArrayList<>();
+        guard(() -> {
+            layout.getSlotUnderMouse(mx, my).map(RecipeSlotUnderMouse::slot).flatMap(s -> s.getDisplayedIngredient()).ifPresent(found::add);
+            return true;
+        });
+        return found.stream().findFirst();
+    }
+
+    /** An item or a liquid; null for the other things some mods have. */
     static @Nullable Ask ask(ITypedIngredient<?> thing) {
         var item = thing.getIngredient(VanillaTypes.ITEM_STACK);
         if (item.isPresent()) return Ask.of(item.get());

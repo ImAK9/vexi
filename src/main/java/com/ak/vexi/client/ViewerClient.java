@@ -3,11 +3,14 @@ package com.ak.vexi.client;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.book.Ask;
+import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -27,9 +30,11 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** The client side, and what other mods may ask of it. */
@@ -105,12 +110,7 @@ public final class ViewerClient {
     }
 
     static boolean send(Screen screen, Ask thing) {
-        for (Source s : SOURCES) try {
-            if (s.send(screen, thing)) return true;
-        } catch (RuntimeException | LinkageError problem) {
-            Viewer.LOG.error("{} could not take a thing", s.getClass().getName(), problem);
-        }
-        return false;
+        return any("was given a thing", s -> s.send(screen, thing));
     }
 
     /** A machine's arrow: a click on it shows what the machine makes. null while there is none. JEI's own is left alone while the viewer is hidden or knows no such recipes. */
@@ -121,6 +121,38 @@ public final class ViewerClient {
 
     /** A click here: whether it was on an arrow with recipes, which are open now. */
     static boolean arrow(Screen screen, double mx, double my) {
+        if (ours(screen, mx, my)) return true;
+        return screen instanceof AbstractContainerScreen<?> c && any("took a click", s -> s.click(c, mx, my));
+    }
+
+    /** R or U on something that is no slot. */
+    static boolean look(Screen screen, double mx, double my, boolean uses) {
+        return any("was asked what is under the mouse", s -> s.look(screen, mx, my, uses));
+    }
+
+    static List<Component> hint(AbstractContainerScreen<?> screen, double mx, double my) {
+        for (Source s : SOURCES) try {
+            List<Component> hint = s.hint(screen, mx, my);
+            if (!hint.isEmpty()) return hint;
+        } catch (RuntimeException | LinkageError problem) {
+            if (SILENT.add(s)) Viewer.LOG.error("{} could not be asked what a place says", s.getClass().getName(), problem);
+        }
+        return List.of();
+    }
+
+    /** Asked on every frame, so what fails is said once. */
+    private static final Set<Source> SILENT = ConcurrentHashMap.newKeySet();
+
+    private static boolean any(String what, Predicate<Source> ask) {
+        for (Source s : SOURCES) try {
+            if (ask.test(s)) return true;
+        } catch (RuntimeException | LinkageError problem) {
+            Viewer.LOG.error("{} failed when it {}", s.getClass().getName(), what, problem);
+        }
+        return false;
+    }
+
+    private static boolean ours(Screen screen, double mx, double my) {
         for (var e : ARROWS.entrySet()) if (e.getKey().isInstance(screen)) try {
             Arrow a = e.getValue().apply(screen);
             if (a != null && mx >= a.x && my >= a.y && mx < a.x + a.w && my < a.y + a.h && show(a.kinds)) return true;
@@ -200,6 +232,65 @@ public final class ViewerClient {
             Viewer.LOG.error("{} could not be asked for recipes", s.getClass().getName(), problem);
         }
         return all;
+    }
+
+    // ---- what other mods may ask of the viewer ----
+
+    /** All the viewer holds now. */
+    public static Book book() {
+        return ClientBook.book();
+    }
+
+    /** Opens what makes this, or what it goes into, whether or not there is anything. */
+    public static void open(Ask ask, boolean uses) {
+        RecipeScreen.open(ask, uses);
+    }
+
+    public static void open(Source.Topic topic, boolean uses) {
+        RecipeScreen.open(topic, uses);
+    }
+
+    /** The screen the recipe window was opened from, or null if it is not open. */
+    public static @Nullable Screen behind() {
+        return Minecraft.getInstance().screen instanceof RecipeScreen r ? r.parent() : null;
+    }
+
+    /** What the mouse is on in the recipe window or the item list, or null. */
+    public static @Nullable Ask under(boolean window) {
+        return OVERLAY.under(window);
+    }
+
+    /** Whether the item list stands beside the screen that is open now. */
+    public static boolean isListed() {
+        return OVERLAY.isListed();
+    }
+
+    /** The items on the page of the list that shows. */
+    public static List<ItemStack> visible() {
+        return OVERLAY.visible();
+    }
+
+    /** All items that fit what is typed. */
+    public static List<ItemStack> filtered() {
+        return OVERLAY.filtered();
+    }
+
+    /** Whether the search box has the cursor. */
+    public static boolean isTyping() {
+        return OVERLAY.isTyping();
+    }
+
+    public static String search() {
+        return OVERLAY.text();
+    }
+
+    public static void search(String text) {
+        OVERLAY.text(text);
+    }
+
+    /** Switches the item list on or off, as its key does. */
+    public static void list(boolean on) {
+        OVERLAY.turn(on);
     }
 
     /** Opens the recipes of these kinds, as a click on a machine's arrow does. False if there are none, or the viewer is off. */

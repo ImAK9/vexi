@@ -9,6 +9,7 @@ import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.client.Filler;
 import com.ak.vexi.client.Source;
+import com.ak.vexi.client.ViewerClient;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
@@ -16,6 +17,9 @@ import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.ingredients.IIngredientHelper;
+import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocus;
@@ -29,10 +33,12 @@ import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
+import mezz.jei.api.runtime.IRecipesGui;
 import mezz.jei.api.runtime.IScreenHelper;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
@@ -66,6 +72,7 @@ final class JeiSource implements Source {
 
     /** VEXI has one page for all fuel. */
     private static final Set<IRecipeType<?>> FUEL = Set.of(RecipeTypes.SMELTING_FUEL, RecipeTypes.SMOKING_FUEL, RecipeTypes.BLASTING_FUEL);
+    private static final Identifier VEXI_FUEL = Identifier.withDefaultNamespace("fuel");
     /** So many of VEXI's recipes are remembered as JEI has them. */
     private static final int KEEP = 64;
     private final Supplier<@Nullable Player> player;
@@ -135,11 +142,18 @@ final class JeiSource implements Source {
     public List<Found> find(Ask ask, boolean uses, Book book) {
         if (jei == null) return List.of();
         List<IFocus<?>> focuses = new ArrayList<>();
-        for (RecipeIngredientRole role : uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CRAFTING_STATION) : List.of(RecipeIngredientRole.OUTPUT)) {
+        for (RecipeIngredientRole role : roles(uses)) {
             if (!ask.stack().isEmpty()) focuses.add(jei.focuses.createFocus(role, VanillaTypes.ITEM_STACK, ask.stack()));
             if (!ask.fluid().isSame(Fluids.EMPTY)) focuses.add(jei.focuses.createFocus(role, NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidType.BUCKET_VOLUME)));
         }
-        if (focuses.isEmpty()) return List.of();
+        return focuses.isEmpty() ? List.of() : find(focuses, book);
+    }
+
+    private static List<RecipeIngredientRole> roles(boolean uses) {
+        return uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CRAFTING_STATION) : List.of(RecipeIngredientRole.OUTPUT);
+    }
+
+    private List<Found> find(List<IFocus<?>> focuses, Book book) {
         forget();   // JEI may have been given more since
         Set<Identifier> ours = new HashSet<>();
         book.kinds().forEach(k -> ours.add(k.id()));
@@ -164,14 +178,20 @@ final class JeiSource implements Source {
     /** A tab of its own, drawn by the mod it is from. */
     private <R> Found own(IRecipeCategory<R> category, List<IFocus<?>> focuses, IFocusGroup group) {
         List<R> recipes = jei.recipes.createRecipeLookup(category.getRecipeType()).limitFocus(focuses).get().toList();
+        return new Found(category.getRecipeType().getUid(), category.getTitle(), picture(category), stations(category), recipes.size(), i -> live(category, recipes.get(i), group), Set.of());
+    }
+
+    private static @Nullable Picture picture(IRecipeCategory<?> category) {
         IDrawable icon = category.getIcon();
-        List<ItemStack> stations = jei.recipes.createCraftingStationLookup(category.getRecipeType()).getItemStack().filter(s -> !s.isEmpty()).toList();
-        return new Found(category.getRecipeType().getUid(), category.getTitle(), icon == null ? null : (g, x, y) -> icon.draw(g, x + (16 - icon.getWidth()) / 2, y + (16 - icon.getHeight()) / 2),
-                stations, recipes.size(), i -> live(category, recipes.get(i), group), Set.of());
+        return icon == null ? null : (g, x, y) -> icon.draw(g, x + (16 - icon.getWidth()) / 2, y + (16 - icon.getHeight()) / 2);
+    }
+
+    private List<ItemStack> stations(IRecipeCategory<?> category) {
+        return jei.recipes.createCraftingStationLookup(category.getRecipeType()).getItemStack().filter(s -> !s.isEmpty()).toList();
     }
 
     private <R> @Nullable Made live(IRecipeCategory<R> category, R recipe, IFocusGroup group) {
-        return jei.recipes.createRecipeLayoutDrawable(category, recipe, group, (g, x, y, w, h) -> {}, 0).map(l -> Made.of(new JeiPage(l), l.getRect().getWidth(), l.getRect().getHeight()).with(s -> plus(l, l.getRecipeSlotsView(), s))).orElse(null);
+        return jei.recipes.createRecipeLayoutDrawable(category, recipe, group, (g, x, y, w, h) -> {}, 0).map(l -> Made.of(new JeiPage(l, this), l.getRect().getWidth(), l.getRect().getHeight()).with(s -> plus(l, l.getRecipeSlotsView(), s))).orElse(null);
     }
 
     /** One of the game's own ways: only what VEXI does not have, and which of VEXI's are hidden in JEI. */
@@ -192,14 +212,108 @@ final class JeiSource implements Source {
             if (r instanceof IJeiBrewingRecipe b && known(b, brews)) continue;
             more.add(r);
         }
-        return new Found(type.getUid(), category.getTitle(), null, List.of(), more.size(), i -> {
-            R recipe = more.get(i);
-            IRecipeLayoutDrawable<R> layout = plain(category, recipe);
-            Page page = layout == null ? null : page(type, layout.getRecipeSlotsView());
-            if (page == null) return live(category, recipe, group);
-            IRecipeSlotsView slots = JeiPlus.on(layout.getRecipeSlotsView(), page);
-            return Made.of(page).with(s -> plus(layout, slots, s));
-        }, Set.copyOf(hidden));
+        return new Found(type.getUid(), category.getTitle(), null, List.of(), more.size(), i -> made(category, more.get(i), group), Set.copyOf(hidden));
+    }
+
+    /** In VEXI's look if it can be told, else as the mod draws it. */
+    private <R> @Nullable Made made(IRecipeCategory<R> category, R recipe, IFocusGroup group) {
+        IRecipeLayoutDrawable<R> layout = plain(category, recipe);
+        Page page = layout == null ? null : page(category.getRecipeType(), layout.getRecipeSlotsView());
+        if (page == null) return live(category, recipe, group);
+        IRecipeSlotsView slots = JeiPlus.on(layout.getRecipeSlotsView(), page);
+        return Made.of(page).with(s -> plus(layout, slots, s));
+    }
+
+    // ---- opening VEXI's window for JEI ----
+
+    /** What JEI is asked to show. */
+    <T> void open(IFocus<T> focus) {
+        open(focus.getTypedValue(), focus.getRole() != RecipeIngredientRole.OUTPUT);
+    }
+
+    <T> boolean open(ITypedIngredient<T> thing, boolean uses) {
+        Ask ask = JeiPage.ask(thing);
+        if (ask != null && ask.isEmpty()) return false;
+        if (ask != null) ViewerClient.open(ask, uses);
+        else {
+            Topic topic = topic(thing);
+            if (topic == null || topic.find().find(uses).isEmpty()) return false;
+            ViewerClient.open(topic, uses);
+        }
+        return true;
+    }
+
+    /** A thing of a kind that only its mod knows: a gas, an aspect, a mob. */
+    <T> @Nullable Topic topic(ITypedIngredient<T> thing) {
+        if (jei == null) return null;
+        IIngredientHelper<T> helper = jei.ingredients.getIngredientHelper(thing.getType());
+        IIngredientRenderer<T> renderer = jei.ingredients.getIngredientRenderer(thing.getType());
+        T is = thing.getIngredient();
+        return new Topic(List.of(thing.getType().getUid(), helper.getUid(is, UidContext.Recipe)), Component.literal(helper.getDisplayName(is)),
+                (g, x, y) -> renderer.render(g, is, x, y, IIngredientRenderContext.INGREDIENT), List.of(), true, uses -> jei == null ? List.of()
+                : find(roles(uses).stream().<IFocus<?>>map(r -> jei.focuses.createFocus(r, thing)).toList(), ViewerClient.book()));
+    }
+
+    /** All recipes of these tabs, as a click on a machine's arrow asks for. */
+    void open(List<IRecipeType<?>> types) {
+        Topic topic = topic(types, ViewerClient.book());
+        if (topic != null) ViewerClient.open(topic, true);
+    }
+
+    @Nullable Topic topic(List<IRecipeType<?>> asked, Book now) {
+        if (jei == null) return null;
+        List<IRecipeType<?>> types = asked.stream().filter(t -> jei.recipes.getRecipeType(t.getUid()).isPresent()).toList();   // JEI throws for a tab that nobody made
+        if (types.isEmpty()) return null;
+        List<Identifier> ids = types.stream().map(t -> FUEL.contains(t) ? VEXI_FUEL : t.getUid()).distinct().toList();
+        Topic topic = new Topic(ids, null, null, ids, false, uses -> jei == null ? List.of() : all(types, ViewerClient.book()));
+        boolean any = now.kinds().stream().anyMatch(k -> ids.contains(k.id()) && now.all(k).stream().anyMatch(t -> t.recipes().length > 0));
+        return any || all(types, now).stream().anyMatch(f -> f.count() > 0) ? topic : null;
+    }
+
+    private List<Found> all(List<IRecipeType<?>> types, Book book) {
+        Set<Identifier> ours = new HashSet<>();
+        book.kinds().forEach(k -> ours.add(k.id()));
+        Set<IRecipeCategory<?>> visible = jei.recipes.createRecipeCategoryLookup().limitTypes(types).get().collect(Collectors.toSet());
+        IFocusGroup none = jei.focuses.getEmptyFocusGroup();
+        List<Found> all = new ArrayList<>();
+        for (IRecipeType<?> type : types) {
+            if (FUEL.contains(type)) continue;
+            jei.recipes.createRecipeCategoryLookup().limitTypes(List.of(type)).includeHidden().get().forEach(c -> {
+                boolean known = ours.contains(type.getUid());
+                if (known) all.add(joined(c, visible.contains(c), book, List.of(), none));
+                else if (visible.contains(c)) all.add(own(c, List.of(), none));
+            });
+        }
+        return all;
+    }
+
+    /** Just these recipes. */
+    <R> void open(IRecipeCategory<R> category, List<R> recipes, List<IFocus<?>> focuses) {
+        if (jei == null || recipes.isEmpty()) return;
+        IFocusGroup group = jei.focuses.createFocusGroup(focuses);
+        Found found = new Found(category.getRecipeType().getUid(), category.getTitle(), picture(category), stations(category), recipes.size(), i -> made(category, recipes.get(i), group), Set.of());
+        ViewerClient.open(new Topic(List.copyOf(recipes), null, null, List.of(), false, uses -> List.of(found)), true);
+    }
+
+    @Override
+    public boolean look(Screen screen, double mx, double my, boolean uses) {
+        return screens != null && screens.under(screen, mx, my).map(t -> open(t, uses)).orElse(false);
+    }
+
+    @Override
+    public boolean click(AbstractContainerScreen<?> screen, double mx, double my) {
+        return screens != null && jei != null && gui != null && screens.click(screen, mx, my, jei.focuses, gui);
+    }
+
+    @Override
+    public List<Component> hint(AbstractContainerScreen<?> screen, double mx, double my) {
+        return screens == null ? List.of() : screens.hint(screen, mx, my);
+    }
+
+    private @Nullable IRecipesGui gui;
+
+    void gui(IRecipesGui gui) {
+        this.gui = gui;
     }
 
     private @Nullable Book brewed;
@@ -311,7 +425,7 @@ final class JeiSource implements Source {
         }).orElse(null);
     }
 
-    // ---- JEI's own list ----
+    // ---- JEI's switch for the item list ----
 
     private @Nullable JeiList list;
 
@@ -321,7 +435,7 @@ final class JeiSource implements Source {
 
     @Override
     public void shown(boolean on) {
-        if (list != null) list.show(!on);
+        if (list != null) list.follow(on);
     }
 
     // ---- beside other mods' screens ----

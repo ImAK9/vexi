@@ -160,6 +160,68 @@ final class ScreenTests {
 
     /** JEI's list makes room for VEXI's, through a setting JEI really has. */
     @SuppressWarnings({"removal", "deprecation"})
+    /** Another mod's arrow: what it says, and that a click asks VEXI for its tabs. */
+    static void arrows(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        jei.screens.addGenericGuiScreenHandler(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, new JeiGui.Window());
+        jei.screens.addRecipeClickArea(Fakes.BenchScreen.class, 80, 30, 24, 16, Core.PRESS);
+        jei.ready();
+        var screen = Fakes.bench(null);
+        List<Object> asked = new ArrayList<>();
+        jei.source.gui(proxy(mezz.jei.api.runtime.IRecipesGui.class, (m, args) -> {
+            asked.add(m.getName());
+            asked.add(args[0]);
+            return null;
+        }));
+        check(h, jei.source.hint(screen, 185, 85).size() == 1 && jei.source.hint(screen, 85, 35).isEmpty(), "told from the window's corner, not the screen's");
+        check(h, jei.source.click(screen, 185, 85) && asked.equals(List.of("showTypes", List.of(Core.PRESS))), "a click asks for its recipes: " + asked);
+        check(h, !jei.source.click(screen, 205, 85) && asked.size() == 2, "beside it nothing happens");
+        screen.width = 0;
+        check(h, jei.source.hint(screen, 185, 85).isEmpty(), "a screen that is not laid out yet has no places");
+    }
+
+    /** What another mod may ask to be shown. */
+    static void topics(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        jei.ready();
+        var book = com.ak.vexi.client.ViewerClient.book();
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE)),
+                new Core.Press(new ItemStack(Items.COPPER_INGOT), new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 250), new ItemStack(Items.CLOCK))));
+        var press = jei.source.topic(List.of(Core.PRESS), book);
+        check(h, press != null && !press.both(), "a mod's tab, which is only a list");
+        var found = press.find().find(true);
+        int all = (int) jei.recipes.createRecipeLookup(Core.PRESS).get().count();
+        check(h, found.size() == 1 && found.getFirst().count() == all && all > 0, "with all its recipes: " + all);
+        check(h, jei.source.topic(List.of(), book) == null && jei.source.topic(List.of(mezz.jei.api.recipe.types.IRecipeType.create("testmod", "nothing", String.class)), book) == null, "none for a tab that is not there");
+        check(h, press.equals(press) && press.key().equals(jei.source.topic(List.of(Core.PRESS), book).key()), "asked twice it is the same one");
+
+        Core.Press one = jei.recipes.createRecipeLookup(Core.PRESS).get().findFirst().orElseThrow();
+        var thing = jei.ingredients.createTypedIngredient(VanillaTypes.ITEM_STACK, one.out(), false).orElseThrow();
+        var topic = jei.source.topic(thing);
+        check(h, topic != null && topic.both() && topic.title() != null && topic.title().getString().equals(one.out().getHoverName().getString()), "a thing by its own name");
+        check(h, topic.find().find(false).stream().anyMatch(f -> f.id().equals(Core.PRESS.getUid()) && f.count() > 0), "with what makes it");
+    }
+
+    /** JEI starts without its screens, and what mods ask of them is VEXI's to answer. */
+    static void instead(GameTestHelper h) {
+        List<String> told = new ArrayList<>();
+        new Bridge.Plugin().configureJei(proxy(mezz.jei.api.runtime.IJeiFeatures.class, (m, args) -> {
+            told.add(m.getName());
+            return null;
+        }));
+        check(h, told.equals(List.of("disableJeiGui")), "JEI's screens are off: " + told);
+        told.clear();
+        Core jei = new Core(h, all(h));
+        JeiGui.into(proxy(mezz.jei.api.registration.IRuntimeRegistration.class, (m, args) -> {
+            if (m.getName().equals("getIngredientManager")) return jei.ingredients;
+            told.add(m.getName());
+            return null;
+        }), jei.source);
+        check(h, told.containsAll(List.of("setRecipesGui", "setIngredientListOverlay", "setIngredientFilter", "setBookmarkOverlay")) && told.size() == 4, "all of them are VEXI's: " + told);
+        check(h, JeiGui.as(ask(Items.CLOCK), VanillaTypes.ITEM_STACK).is(Items.CLOCK) && JeiGui.as(ask(Items.CLOCK), NeoForgeTypes.FLUID_STACK) == null && JeiGui.as(null, VanillaTypes.ITEM_STACK) == null, "an item is an item");
+        check(h, JeiGui.as(ask(Items.LAVA_BUCKET), NeoForgeTypes.FLUID_STACK).getAmount() == 1000, "a bucket is a liquid too");
+    }
+
     static void list(GameTestHelper h) {
         List<String> names = new java.util.ArrayList<>();
         try {
@@ -181,20 +243,25 @@ final class ScreenTests {
         });
         var part = proxy(mezz.jei.api.runtime.config.IJeiConfigCategory.class, (m, args) -> List.of(value));
         var file = proxy(mezz.jei.api.runtime.config.IJeiConfigFile.class, (m, args) -> List.of(part));
-        JeiList list = new JeiList(proxy(mezz.jei.api.runtime.config.IJeiConfigManager.class, (m, args) -> List.of(file)));
+        List<Boolean> told = new java.util.ArrayList<>();
+        JeiList list = new JeiList(proxy(mezz.jei.api.runtime.config.IJeiConfigManager.class, (m, args) -> List.of(file)), told::add);
         JeiSource source = new JeiSource(() -> null);
         source.shown(true);   // JEI has not started yet
         source.list(list);
         for (int i = 0; i < 3; i++) source.shown(true);
-        check(h, on[0].equals(false) && writes[0] == 1, "VEXI's list shows, JEI's makes room, and is told once");
-        on[0] = true;
-        source.shown(true);
-        check(h, on[0].equals(false), "also when somebody switched it back");
+        check(h, on[0].equals(true) && writes[0] == 0 && told.isEmpty(), "both on: nothing to do");
         source.shown(false);
-        check(h, on[0].equals(true), "VEXI's is hidden, JEI's is back");
-        JeiList none = new JeiList(proxy(mezz.jei.api.runtime.config.IJeiConfigManager.class, (m, args) -> List.of()));
-        none.show(false);
-        none.show(true);   // a JEI without the setting: said once, nothing breaks
+        check(h, on[0].equals(false) && writes[0] == 1 && told.isEmpty(), "VEXI's key switches both, once");
+        on[0] = true;
+        source.shown(false);
+        check(h, told.equals(List.of(true)) && writes[0] == 1, "another mod's button switches VEXI's list");
+        source.shown(true);
+        on[0] = false;
+        source.shown(true);
+        check(h, told.equals(List.of(true, false)) && on[0].equals(false), "and back: " + told);
+        JeiList none = new JeiList(proxy(mezz.jei.api.runtime.config.IJeiConfigManager.class, (m, args) -> List.of()), told::add);
+        none.follow(false);
+        none.follow(true);   // a JEI without the setting: said once, nothing breaks
     }
 
     private interface Answer {

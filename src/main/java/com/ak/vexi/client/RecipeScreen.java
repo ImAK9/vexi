@@ -46,17 +46,30 @@ final class RecipeScreen extends Screen {
     static final int WIDTH = 190;
     private static final int TABS = 7, TAB = 26, MOST = 246, FOOT = 21, GAP = 10, STATIONS = 9, PLUS = 21;   // the + with the room before it
 
-    /** What is looked at. ask is empty for all of one kind. */
+    private static final Ask NOTHING = new Ask(ItemStack.EMPTY, net.minecraft.world.level.material.Fluids.EMPTY);
+
+    /** What is looked at. ask is empty for all of one kind, and for what only a source knows. */
     private static final class Look {
         final Ask ask;
         final @Nullable Kind<?> kind;
+        final Source.@Nullable Topic topic;
         boolean uses;
         int tab, first;
 
-        Look(Ask ask, @Nullable Kind<?> kind, boolean uses) {
+        Look(Ask ask, @Nullable Kind<?> kind, Source.@Nullable Topic topic, boolean uses) {
             this.ask = ask;
             this.kind = kind;
+            this.topic = topic;
             this.uses = uses;
+        }
+
+        /** Whether it can be made and used, not only listed. */
+        boolean both() {
+            return topic == null ? kind == null : topic.both();
+        }
+
+        boolean same(Look other) {
+            return kind == null && other.kind == null && uses == other.uses && (topic == null ? other.topic == null && ask.same(other.ask) : other.topic != null && topic.key().equals(other.topic.key()));
         }
     }
 
@@ -201,17 +214,31 @@ final class RecipeScreen extends Screen {
     }
 
     static void open(Ask ask, boolean uses) {
-        if (!ask.isEmpty()) open(new Look(ask, null, uses));
+        if (!ask.isEmpty()) open(new Look(ask, null, null, uses));
     }
 
     static void open(Kind<?> kind) {
-        open(new Look(new Ask(ItemStack.EMPTY, net.minecraft.world.level.material.Fluids.EMPTY), kind, true));
+        open(new Look(NOTHING, kind, null, true));
+    }
+
+    static void open(Source.Topic topic, boolean uses) {
+        open(new Look(NOTHING, null, topic, uses));
+    }
+
+    @Nullable Screen parent() {
+        return parent;
+    }
+
+    /** R or U on something of a page that is neither item nor liquid. */
+    boolean look(double mx, double my, boolean uses) {
+        Source.Live live = liveAt(mx, my);
+        return live != null && live.look(mx, my, uses);
     }
 
     private static void open(Look look) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof RecipeScreen r) {
-            if (r.look.kind == null && look.kind == null && r.look.uses == look.uses && r.look.ask.same(look.ask)) return;
+            if (r.look.same(look)) return;
             r.back.push(r.look);
             r.look = look;
             r.answer();
@@ -239,6 +266,11 @@ final class RecipeScreen extends Screen {
         if (look.kind != null) {
             tabs = book.kinds().stream().filter(k -> k.id().equals(look.kind.id())).findFirst().map(k -> tabs(book.all(k), List.of())).orElse(List.of());   // by id: a new book has new kinds
             icon = new Draw.Icon(look.kind.icon());
+        } else if (look.topic != null) {
+            hasRecipes = look.topic.both() && !topic(book, look.topic, false).isEmpty();
+            hasUses = look.topic.both() && !topic(book, look.topic, true).isEmpty();
+            tabs = topic(book, look.topic, look.uses);
+            icon = new Draw.Icon(ItemStack.EMPTY);
         } else {
             List<Tab> recipes = tabs(book.recipes(look.ask), ViewerClient.find(look.ask, false)), uses = tabs(book.uses(look.ask), ViewerClient.find(look.ask, true));
             hasRecipes = !recipes.isEmpty();
@@ -263,6 +295,19 @@ final class RecipeScreen extends Screen {
         }
         look.tab = Math.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
         lay();
+    }
+
+    private static List<Tab> topic(Book book, Source.Topic topic, boolean uses) {
+        List<Source.Found> found;
+        try {
+            found = topic.find().find(uses);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("{} could not be looked up", topic.key(), e);
+            found = List.of();
+        }
+        List<Book.Tab> own = new ArrayList<>();
+        for (Identifier id : topic.kinds()) book.kinds().stream().filter(k -> k.id().equals(id)).findFirst().ifPresent(k -> own.addAll(book.all(k)));
+        return tabs(own, own.isEmpty() ? found : found.stream().filter(f -> !ClientBook.isDirect(f.id().getNamespace())).toList());   // a mod's own kinds are not taken from its JEI pages again
     }
 
     /** Lays out the recipes from the first one shown. */
@@ -322,7 +367,7 @@ final class RecipeScreen extends Screen {
             for (int s = 0; s < icons.length; s++) {
                 Slot slot = p.slots().get(s);
                 icons[s] = slot.items().stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
-                fixed[s] = look.kind != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
+                fixed[s] = look.kind != null || look.topic != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
             }
             Source.Live live = tab.recipe(look.first + n).live();
             if (live != null) live.place(x, y);
@@ -381,7 +426,7 @@ final class RecipeScreen extends Screen {
             if (shown.get(i).page.isListed() && (look.first + i) % 2 == 0) g.fill(shown.get(i).x, shown.get(i).y, shown.get(i).x + Page.LIST_W, shown.get(i).y + Page.LIST_ROW, Draw.STRIPE);
             recipe(g, shown.get(i), mx, my, now);
         }
-        if (tabs.isEmpty() && look.kind == null) {
+        if (tabs.isEmpty() && look.both()) {
             Component none = Component.translatable(look.uses ? "vexi.no_uses" : "vexi.no_recipes");
             g.text(font, none, left + (wide - font.width(none)) / 2, top + 50, 0xFF6A6A6A, false);
         }
@@ -402,14 +447,19 @@ final class RecipeScreen extends Screen {
     }
 
     private void head(GuiGraphicsExtractor g, int mx, int my, long now) {
-        if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
+        Tab on = tabs.isEmpty() ? null : tabs.get(look.tab);
+        if (look.topic != null) {
+            if (look.topic.picture() != null) look.topic.picture().draw(g, left + 8, top + 7);
+            else if (on != null) on.draw(g, left + 8, top + 7, now);
+        } else if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
         else icon.draw(g, left + 8, top + 7, now);
-        Component name = look.kind != null ? look.kind.title() : icon.stack.isEmpty() ? look.ask.fluid().getFluidType().getDescription() : icon.stack.getHoverName();
+        Component name = look.topic != null ? look.topic.title() != null ? look.topic.title() : on != null ? on.title : Component.empty() : look.kind != null ? look.kind.title() : icon.stack.isEmpty() ? look.ask.fluid().getFluidType().getDescription() : icon.stack.getHoverName();
         line(g, name, left + 28, top + 7, Draw.TEXT);
         Component under = null;
         if (look.kind != null) under = tabs.isEmpty() ? null : Component.translatable("vexi.count", tabs.getFirst().count());
-        else if (!tabs.isEmpty()) {
-            Tab k = tabs.get(look.tab);
+        else if (look.topic != null && look.topic.title() == null) under = on == null ? null : Component.translatable("vexi.count", on.count());
+        else if (on != null) {
+            Tab k = on;
             under = tabFrom[look.tab] != null ? tabFrom[look.tab] : k.stations.isEmpty() ? k.title : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.kind == null ? k.stations.getFirst().getHoverName() : k.title);
         }
         if (under != null) line(g, under, left + 28, top + 18, 0xFF6A6A6A);
@@ -623,7 +673,7 @@ final class RecipeScreen extends Screen {
     private void foot(GuiGraphicsExtractor g, int mx, int my) {
         g.fill(left + 7, top + high - FOOT, left + wide - 7, top + high - FOOT + 1, Draw.LINE);
         int y = top + high - 15;
-        if (look.kind == null) for (int i = 0; i < 2; i++) {
+        if (look.both()) for (int i = 0; i < 2; i++) {
             boolean on = look.uses == (i == 1), any = i == 0 ? hasRecipes : hasUses;
             Component word = word(i);
             int x = wordX(i), w = font.width(word);
@@ -671,7 +721,7 @@ final class RecipeScreen extends Screen {
     }
 
     private int wordAt(double mx, double my) {
-        if (look.kind != null || my < top + high - 18 || my >= top + high - 3) return -1;
+        if (!look.both() || my < top + high - 18 || my >= top + high - 3) return -1;
         for (int i = 0; i < 2; i++) if (mx >= wordX(i) - 3 && mx < wordX(i) + font.width(word(i)) + 3) return i;
         return -1;
     }
@@ -695,7 +745,7 @@ final class RecipeScreen extends Screen {
         for (int i = 0; i < Math.min(stations.length, STATIONS); i++) if (stations.length > 1 && over(mx, my, left + 9 + i * 19, top + 30, 16)) return Ask.of(stations[i].stack);
         int t = tabAt(mx, my);
         if (t >= 0 && !tabs.get(t).stations.isEmpty()) return Ask.of(tabs.get(t).stations.getFirst());
-        return over(mx, my, left + 8, top + 7, 16) && look.kind == null ? look.ask : null;
+        return over(mx, my, left + 8, top + 7, 16) && look.kind == null && look.topic == null ? look.ask : null;
     }
 
     @Override
@@ -748,6 +798,7 @@ final class RecipeScreen extends Screen {
             open(under, e.button() == 1);
             return true;
         }
+        if (live != null && (e.button() == 0 || e.button() == 1) && live.look(mx, my, e.button() == 1)) return true;
         return super.mouseClicked(e, twice);
     }
 

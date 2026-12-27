@@ -72,6 +72,9 @@ public final class BridgeTests {
         add("plus_of_a_terminal_that_takes_any_recipe", PlusTests::any);
         add("anvil_and_composter", BridgeTests::anvilAndComposter);
         add("one_list_of_the_two", ScreenTests::list);
+        add("other_mods_arrows", ScreenTests::arrows);
+        add("what_mods_ask_to_show", ScreenTests::topics);
+        add("vexi_instead_of_jeis_screens", ScreenTests::instead);
         add("plus_that_fails", PlusTests::broken);
         add("plus_quick_in_a_big_pack", PlusTests::quick);
         add("dropping_on_a_mods_screen", ScreenTests::drops);

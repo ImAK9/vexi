@@ -61,6 +61,26 @@ final class Fakes {
         public Bench getMenu() {
             return menu;
         }
+
+        @Override
+        public int getLeftPos() {
+            return 100;
+        }
+
+        @Override
+        public int getTopPos() {
+            return 50;
+        }
+
+        @Override
+        public int getImageWidth() {
+            return 176;
+        }
+
+        @Override
+        public int getImageHeight() {
+            return 166;
+        }
     }
 
     /** A filter's window without slots. */
@@ -101,6 +121,8 @@ final class Fakes {
     static BenchScreen bench(Bench menu) {
         BenchScreen s = make(BenchScreen.class);
         s.menu = menu;
+        s.width = 427;
+        s.height = 240;
         return s;
     }
 

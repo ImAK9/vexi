@@ -3,20 +3,32 @@ package com.ak.vexi.jei;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.client.Source;
+import com.mojang.datafixers.util.Either;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
+import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
+import mezz.jei.api.recipe.IFocusFactory;
+import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
+import mezz.jei.api.runtime.IJeiKeyMapping;
+import mezz.jei.api.runtime.IRecipesGui;
 import mezz.jei.api.runtime.IScreenHelper;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +61,70 @@ final class JeiScreens {
 
     Source.@Nullable Drops drops(Screen screen, Ask thing) {
         return guard("where to drop on", screen, null, () -> typed(thing).map(t -> drops(screen, t)).filter(d -> !d.places().isEmpty()).findFirst().orElse(null));
+    }
+
+    // ---- places that show recipes ----
+
+    /** The place under the mouse, as a machine's arrow. JEI tells them from the window's corner. */
+    private Optional<IGuiClickableArea> area(AbstractContainerScreen<?> screen, double mx, double my) {
+        return screens.getGuiProperties(screen).flatMap(p -> screens.getGuiClickableArea(screen, mx - p.guiLeft(), my - p.guiTop()).findFirst());
+    }
+
+    boolean click(AbstractContainerScreen<?> screen, double mx, double my, IFocusFactory focuses, IRecipesGui gui) {
+        return guard("where to click on", screen, false, () -> area(screen, mx, my).map(a -> {
+            a.onClick(focuses, gui);
+            return true;
+        }).orElse(false));
+    }
+
+    List<Component> hint(AbstractContainerScreen<?> screen, double mx, double my) {
+        return guard("what a place says on", screen, List.of(), () -> area(screen, mx, my).filter(IGuiClickableArea::isTooltipEnabled).map(a -> {
+            Tip tip = new Tip();
+            a.getTooltip(tip);
+            List<Component> text = tip.lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : Component.literal(t.getString())).toList();
+            return text.isEmpty() ? List.<Component>of(Component.translatable("vexi.recipes")) : text;
+        }).orElse(List.of()));
+    }
+
+    /** What is under the mouse and no slot: a liquid in a tank, say. */
+    Optional<ITypedIngredient<?>> under(Screen screen, double mx, double my) {
+        return guard("what is under the mouse on", screen, Optional.empty(), () -> screens.getClickableIngredientUnderMouse(screen, mx, my).findFirst().map(IClickableIngredient::getTypedIngredient));
+    }
+
+    /** Only its text is used. */
+    private static final class Tip implements ITooltipBuilder {
+        final List<Either<FormattedText, TooltipComponent>> lines = new ArrayList<>();
+
+        @Override
+        public void add(FormattedText text) {
+            lines.add(Either.left(text));
+        }
+
+        @Override
+        public void addAll(Collection<? extends FormattedText> texts) {
+            texts.forEach(this::add);
+        }
+
+        @Override
+        public void add(TooltipComponent component) {
+            lines.add(Either.right(component));
+        }
+
+        @Override
+        public void addKeyUsageComponent(String text, IJeiKeyMapping key) {
+            add(Component.translatable(text, key.getTranslatedKeyMessage()));
+        }
+
+        @Override
+        public void setIngredient(ITypedIngredient<?> thing) {}
+
+        @Override
+        public void clearIngredient() {}
+
+        @Override
+        public List<Either<FormattedText, TooltipComponent>> getLines() {
+            return lines;
+        }
     }
 
     boolean send(Screen screen, Ask thing) {

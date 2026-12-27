@@ -121,8 +121,8 @@ final class Overlay {
             if (ready(e.getScreen()) && scroll(e.getMouseX(), e.getMouseY(), e.getScrollDeltaY())) e.setCanceled(true);
         });
         // before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first
-        // JEI has the same keys and takes them before the screen, so with it there we must be earlier
-        boolean jei = ModList.get().isLoaded("jei");
+        // JEI has the same keys and takes them before the screen, so with it there we must be earlier; our bridge switches JEI's screens and keys off
+        boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");
         bus.addListener(EventPriority.HIGH, (ScreenEvent.KeyPressed.Pre e) -> {
             if (ready(e.getScreen()) && type(e.getKeyEvent())) e.setCanceled(true);
             else if (jei && e.getScreen() == screen) {
@@ -328,6 +328,10 @@ final class Overlay {
             drag(g, mx, my, now);
             return;
         }
+        if (tip.isEmpty() && free && carried().isEmpty() && screen instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() == null) {
+            List<Component> hint = ViewerClient.hint(c, mx, my);
+            if (!hint.isEmpty()) g.setComponentTooltipForNextFrame(font, hint, mx, my);
+        }
         if (!tip.isEmpty() && carried().isEmpty())
             Draw.show(g, font, tip, more == 0 ? Draw.tooltip(tip) : Draw.tooltip(tip, Component.translatable("vexi.more", more).withStyle(ChatFormatting.GRAY)), mx, my);
     }
@@ -516,9 +520,52 @@ final class Overlay {
     }
 
     private void toggle(Screen s) {
-        saved().shown = !saved.shown;
-        saved.save();
+        turn(!isOn());
         place(s);
+    }
+
+    void turn(boolean on) {
+        if (isOn() == on) return;
+        saved.shown = on;
+        saved.save();
+    }
+
+    // ---- for other mods ----
+
+    boolean isListed() {
+        return screen != null && screen == Minecraft.getInstance().screen && ready(screen) && list.size() > 0;
+    }
+
+    boolean isTyping() {
+        return isListed() && typing(screen);
+    }
+
+    List<ItemStack> visible() {
+        return isListed() ? java.util.Arrays.stream(shown).map(s -> s.icon.stack).toList() : List.of();
+    }
+
+    List<ItemStack> filtered() {
+        Shelf shelf = ClientBook.book().shelf;
+        return java.util.Arrays.stream(foundIn == shelf ? found : shelf.find(typed)).mapToObj(shelf::item).toList();
+    }
+
+    String text() {
+        return typed;
+    }
+
+    void text(String text) {
+        if (text.equals(typed)) return;
+        if (search != null) search.setValue(text);
+        else typed = text;
+    }
+
+    /** window: in the recipe window, else in the list and the favourites. */
+    @Nullable Ask under(boolean window) {
+        Screen now = Minecraft.getInstance().screen;
+        if (window ? !(now instanceof RecipeScreen) : !isListed()) return null;
+        Minecraft mc = Minecraft.getInstance();
+        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        return window ? ((RecipeScreen) now).under(mx, my) : mine(mx, my);
     }
 
     private boolean key(Screen s, KeyEvent e) {
@@ -535,7 +582,11 @@ final class Overlay {
         boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), favourite = ViewerClient.FAVOURITE.isActiveAndMatches(key);
         if (!recipes && !uses && !favourite) return false;
         Ask under = under(s);
-        if (under == null || under.isEmpty()) return false;
+        if (under == null || under.isEmpty()) {
+            Minecraft mc = Minecraft.getInstance();
+            double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+            return !favourite && (s instanceof RecipeScreen r ? r.look(mx, my, uses) : ViewerClient.look(s, mx, my, uses));
+        }
         if (!favourite) RecipeScreen.open(under, uses);
         else if (!under.stack().isEmpty()) {
             saved().toggle(under.stack(), Minecraft.getInstance().level.registryAccess());
@@ -544,15 +595,20 @@ final class Overlay {
         return true;
     }
 
-    /** What the mouse is on: ours first, then the screen's own slot. */
-    private @Nullable Ask under(Screen s) {
-        Minecraft mc = Minecraft.getInstance();
-        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+    private @Nullable Ask mine(double mx, double my) {
         if (popup != null) return Ask.of(popup.at(mx, my));
         int at = list.at(mx, my);
         if (at >= 0 && at < shown.length) return Ask.of(shown[at].icon.stack);
         at = left.at(mx, my);
-        if (at >= 0 && at < favourites.length) return Ask.of(favourites[at].stack);
+        return at >= 0 && at < favourites.length ? Ask.of(favourites[at].stack) : null;
+    }
+
+    /** What the mouse is on: ours first, then the screen's own slot. */
+    private @Nullable Ask under(Screen s) {
+        Minecraft mc = Minecraft.getInstance();
+        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        Ask mine = mine(mx, my);
+        if (mine != null) return mine;
         if (s instanceof RecipeScreen r) return r.under(mx, my);
         if (s instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() != null) return Ask.of(c.getHoveredSlot().getItem());
         return null;
