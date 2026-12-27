@@ -206,7 +206,7 @@ final class TreeTests {
     static void machines(GameTestHelper h) {
         Slot hammer = Slot.item(Slot.Role.KEPT, new ItemStack(Items.MACE)), lava = Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 250));
         Kind<Integer> press = kind("other:press", Items.PISTON,
-                Page.flow(List.of(in(Items.IRON_INGOT, 2), hammer, lava), List.of(out(Items.ANVIL, 1), out(Items.FLINT, 3)), 1, List.of()),
+                Page.flow(List.of(in(Items.IRON_INGOT, 2), hammer, lava, Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 100)).orThis()), List.of(out(Items.ANVIL, 1), out(Items.FLINT, 3)), 1, List.of()),
                 Page.flow(List.of(in(Items.FLINT, 2), in(Items.ANVIL, 1)), List.of(out(Items.BELL, 1)), 1, List.of()),
                 Page.flow(List.of(in(Items.STICK, 1)), List.of(out(Items.COBWEB, 1).marked(Component.literal("25%"), null)), 1, List.of()),
                 Page.flow(List.of(in(Items.HEAVY_CORE, 1), in(Items.WATER_BUCKET, 1)), List.of(out(Items.SPONGE, 1)), 1, List.of()));

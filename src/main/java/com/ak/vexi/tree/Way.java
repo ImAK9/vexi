@@ -34,7 +34,7 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
         List<Part> in = new ArrayList<>();
         List<Gives> out = new ArrayList<>(), left = new ArrayList<>();
         for (Slot s : page.slots()) {
-            if (s.isEmpty() || s.role() == Slot.Role.SHOWN) continue;
+            if (s.isEmpty() || s.role() == Slot.Role.SHOWN || s.instead()) continue;
             List<Thing> any = things(s);
             long count = s.fluid().isEmpty() ? Math.max(1, s.items().getFirst().getCount()) : s.fluid().getAmount();
             if (s.role() == Slot.Role.OUT) {
