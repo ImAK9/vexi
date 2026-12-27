@@ -68,8 +68,8 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         int m = out.size(), outRows = Math.min(m, 3), outColumns = m == 0 ? 0 : (m + outRows - 1) / outRows;
         int height = Math.max(rows * 18, m == 1 ? BIG : Math.max(BIG, outRows * 18));
         List<Slot> slots = new ArrayList<>(n + m);
-        for (int i = 0; i < n; i++) slots.add(in.get(i).at(54 - 18 * columns + i % columns * 18, (height - rows * 18) / 2 + i / columns * 18, false));
-        if (m == 0) return new Page(54, height, List.copyOf(slots), -1, 0, 0, null, List.copyOf(lines));   // nothing made: no arrow
+        for (int i = 0; i < n; i++) slots.add(in.get(i).at((m == 0 ? 0 : 54 - 18 * columns) + i % columns * 18, (height - rows * 18) / 2 + i / columns * 18, false));
+        if (m == 0) return new Page(18 * columns, height, List.copyOf(slots), -1, 0, 0, null, List.copyOf(lines));   // nothing made: no arrow
         if (m == 1) slots.add(out.getFirst().at(RESULT, (height - BIG) / 2, true));
         else for (int i = 0; i < m; i++) slots.add(out.get(i).at(RESULT + i / outRows * 18, (height - outRows * 18) / 2 + i % outRows * 18, false));
         return new Page(RESULT + Math.max(BIG, outColumns * 18), height, List.copyOf(slots), ARROW, (height - ARROW_H) / 2, ticks, null, List.copyOf(lines));
