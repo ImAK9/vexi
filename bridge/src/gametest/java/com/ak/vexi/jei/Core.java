@@ -346,6 +346,10 @@ final class Core {
         recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.potionBrewing(), context, new BrewingExtensionHelper()));
     }
 
+    String anvilWhenAsked(Player player) {
+        return AnvilCheck.compare(new VanillaRecipeFactory(ingredients.getIngredientHelper(VanillaTypes.ITEM_STACK), context), ingredients, context, new AnvilMenu(0, player.getInventory()), Integer.MAX_VALUE);
+    }
+
     /** JEI's own pages for the game that VEXI has no tab for. */
     void anvilAndCompost(Player player) {
         recipes.addRecipes(RecipeTypes.ANVIL, AnvilRecipeMaker.getAnvilRecipes(new VanillaRecipeFactory(ingredients.getIngredientHelper(VanillaTypes.ITEM_STACK), context), ingredients, context, new AnvilMenu(0, player.getInventory())));

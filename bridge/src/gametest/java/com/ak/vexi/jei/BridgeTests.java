@@ -71,6 +71,7 @@ public final class BridgeTests {
         add("plus_on_a_mods_own_page", PlusTests::live);
         add("plus_of_a_terminal_that_takes_any_recipe", PlusTests::any);
         add("anvil_and_composter", BridgeTests::anvilAndComposter);
+        add("anvil_when_asked", BridgeTests::anvilWhenAsked);
         add("one_list_of_the_two", ScreenTests::list);
         add("other_mods_arrows", ScreenTests::arrows);
         add("what_mods_ask_to_show", ScreenTests::topics);
@@ -216,6 +217,12 @@ public final class BridgeTests {
         Source.Found compost = jei.source.find(Ask.of(items.get(2)), true, book).stream().filter(f -> f.id().getPath().equals("compostable") || f.id().getPath().equals("composting")).findFirst().orElse(null);
         check(h, compost != null && compost.count() == 1 && compost.stations().getFirst().is(Items.COMPOSTER), "bread goes into a composter: " + compost);
         check(h, compost.recipe().apply(0) != null, "its page can be laid out");
+    }
+
+    /** The stand-in does not work out the anvil's recipes before someone looks one up; every item of the game must still give what it gave. */
+    private static void anvilWhenAsked(GameTestHelper h) {
+        String wrong = new Core(h, all(h)).anvilWhenAsked(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL));
+        check(h, wrong.isEmpty(), wrong);
     }
 
     /** A mod's machine whose recipes come from files: JEI has its page, so VEXI makes no plain one, not even when the pack hides it. */

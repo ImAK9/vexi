@@ -11,6 +11,7 @@ import mezz.jei.common.gui.textures.Textures;
 import mezz.jei.common.input.IInternalKeyMappings;
 import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.library.config.JeiConfigRegistration;
+import mezz.jei.library.plugins.vanilla.anvil.AnvilHelper;
 import mezz.jei.library.startup.JeiStarter;
 import mezz.jei.library.startup.StartData;
 import mezz.jei.neoforge.startup.ForgePluginFinder;
@@ -27,6 +28,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
 import sun.misc.Unsafe;
@@ -97,11 +99,18 @@ final class PackRun {
             }
         });
         JeiStarter starter = new JeiStarter(new StartData(plugins, server, JeiConfigRegistration.register()));
-        for (int i = 0; i < Integer.getInteger("vexi.pack.times", 2); i++) {   // the first time with everything still cold
+        for (int i = 0; i < 3; i++) {   // the first time with everything still cold
             long from = System.nanoTime();
+            Where where = Boolean.getBoolean("vexi.pack.where") ? new Where(Thread.currentThread()) : null;   // looking makes it slower
             starter.start();
+            if (where != null) where.tell();
             LOG.info("PACK start {} took {} ms", i + 1, (System.nanoTime() - from) / 1_000_000);
             if (i == 0) count(got[0]);
+            if (i == 1) {
+                var jei = got[0].getJeiHelpers();
+                String wrong = AnvilCheck.compare(jei.getVanillaRecipeFactory(), jei.getIngredientManager(), SlotDisplayContext.fromLevel(Minecraft.getInstance().level), AnvilHelper.getFakeAnvilMenu(), 1200);
+                if (!wrong.isEmpty()) LOG.error("PACK failed: the anvil's {}", wrong);
+            }
             starter.stop();
         }
     }
@@ -127,6 +136,40 @@ final class PackRun {
         }
         if (!problem.isEmpty()) all[2]++;
         LOG.info("PACK tab {}: {} recipes, {} machines{}", category.getRecipeType().getUid(), recipes.size(), runtime.getRecipeManager().createCraftingStationLookup(category.getRecipeType()).get().count(), problem);
+    }
+
+    /** Where the time goes: looks every 2 ms at what the plugins are doing. */
+    private static final class Where extends Thread {
+        private final java.util.Map<String, Integer> seen = new java.util.TreeMap<>();
+        private final Thread of;
+        private volatile boolean on = true;
+
+        Where(Thread of) {
+            this.of = of;
+            setDaemon(true);
+            start();
+        }
+
+        @Override
+        public void run() {
+            try {
+                for (; on; sleep(2)) {
+                    String at = null, in = "";
+                    for (StackTraceElement e : of.getStackTrace()) {   // from the inside to the outside
+                        if (e.getClassName().endsWith("RecipeManagerInternal") && e.getMethodName().equals("addRecipes")) in = " sorting in";
+                        else if (e.getMethodName().startsWith("register") && e.getClassName().contains("lugin")) at = e.getClassName().substring(e.getClassName().lastIndexOf('.') + 1) + "." + e.getMethodName() + ":" + e.getLineNumber();
+                    }
+                    seen.merge((at == null ? "else" : at) + in, 1, Integer::sum);
+                }
+            } catch (InterruptedException ignored) {
+            }
+        }
+
+        void tell() {
+            on = false;
+            int all = seen.values().stream().mapToInt(i -> i).sum();
+            seen.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(24).forEach(e -> LOG.info("PACK time {} % {}", e.getValue() * 1000 / Math.max(1, all) / 10F, e.getKey()));
+        }
     }
 
     // ---- the puppet ----
