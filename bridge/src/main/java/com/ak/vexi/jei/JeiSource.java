@@ -311,6 +311,19 @@ final class JeiSource implements Source {
         }).orElse(null);
     }
 
+    // ---- JEI's own list ----
+
+    private @Nullable JeiList list;
+
+    void list(JeiList list) {
+        this.list = list;
+    }
+
+    @Override
+    public void shown(boolean on) {
+        if (list != null) list.show(!on);
+    }
+
     // ---- beside other mods' screens ----
 
     @Override

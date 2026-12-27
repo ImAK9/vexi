@@ -75,6 +75,9 @@ public interface Source {
         return null;
     }
 
+    /** Whether the viewer's item list is switched on. Called every tick while a screen is open, so that another viewer's list can make room. */
+    default void shown(boolean on) {}
+
     // ---- beside other mods' screens ----
 
     /** Where the window of a screen without slots is, if the item list should stand beside it. Asked every tick, as the next. */

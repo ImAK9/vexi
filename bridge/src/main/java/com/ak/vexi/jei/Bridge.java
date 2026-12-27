@@ -10,6 +10,7 @@ import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.api.runtime.IJeiRuntime;
+import mezz.jei.api.runtime.config.IJeiConfigManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
@@ -40,6 +41,12 @@ public final class Bridge {
         @Override
         public Identifier getPluginUid() {
             return Identifier.fromNamespaceAndPath(ID, "bridge");
+        }
+
+        @Override
+        @SuppressWarnings({"removal", "deprecation"})
+        public void onConfigManagerAvailable(IJeiConfigManager settings) {
+            SOURCE.list(new JeiList(settings));
         }
 
         @Override

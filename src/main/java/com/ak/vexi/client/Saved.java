@@ -28,8 +28,8 @@ final class Saved {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + ".json");
 
-    /** Beside JEI the viewer stays out of the way until its key is pressed. */
-    boolean shown = !ModList.get().isLoaded("jei");
+    /** With its bridge to JEI the viewer takes JEI's place. Without it JEI's list can not make room, so the viewer waits for its key. */
+    boolean shown = !ModList.get().isLoaded("jei") || ModList.get().isLoaded("vexi_jei");
     final List<ItemStack> favourites = new ArrayList<>();
     private JsonArray written = new JsonArray();
     /** What could not be read. */

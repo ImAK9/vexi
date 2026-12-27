@@ -71,6 +71,7 @@ public final class BridgeTests {
         add("plus_on_a_mods_own_page", PlusTests::live);
         add("plus_of_a_terminal_that_takes_any_recipe", PlusTests::any);
         add("anvil_and_composter", BridgeTests::anvilAndComposter);
+        add("one_list_of_the_two", ScreenTests::list);
         add("plus_that_fails", PlusTests::broken);
         add("plus_quick_in_a_big_pack", PlusTests::quick);
         add("dropping_on_a_mods_screen", ScreenTests::drops);

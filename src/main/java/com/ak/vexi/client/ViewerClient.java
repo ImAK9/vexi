@@ -96,6 +96,14 @@ public final class ViewerClient {
         return null;
     }
 
+    static void shown(boolean on) {
+        for (Source s : SOURCES) try {
+            s.shown(on);
+        } catch (RuntimeException | LinkageError problem) {
+            Viewer.LOG.error("{} could not be told whether the list shows", s.getClass().getName(), problem);
+        }
+    }
+
     static boolean send(Screen screen, Ask thing) {
         for (Source s : SOURCES) try {
             if (s.send(screen, thing)) return true;

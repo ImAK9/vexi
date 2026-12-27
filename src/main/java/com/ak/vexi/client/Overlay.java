@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -65,7 +66,9 @@ final class Overlay {
         bus.addListener((ScreenEvent.Init.Post e) -> place(e.getScreen()));
         bus.addListener((ClientTickEvent.Post e) -> {
             Screen now = Minecraft.getInstance().screen;
-            if (now != null) place(now);
+            if (now == null) return;
+            ViewerClient.shown(isOn());
+            place(now);
         });
         bus.addListener((ScreenEvent.Closing e) -> {
             popup = null;
@@ -118,11 +121,17 @@ final class Overlay {
             if (ready(e.getScreen()) && scroll(e.getMouseX(), e.getMouseY(), e.getScrollDeltaY())) e.setCanceled(true);
         });
         // before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first
-        bus.addListener((ScreenEvent.KeyPressed.Pre e) -> {
+        // JEI has the same keys and takes them before the screen, so with it there we must be earlier
+        boolean jei = ModList.get().isLoaded("jei");
+        bus.addListener(EventPriority.HIGH, (ScreenEvent.KeyPressed.Pre e) -> {
             if (ready(e.getScreen()) && type(e.getKeyEvent())) e.setCanceled(true);
+            else if (jei && e.getScreen() == screen) {
+                if (ViewerClient.TOGGLE.isActiveAndMatches(InputConstants.getKey(e.getKeyEvent()))) toggle(screen);   // and JEI switches its own
+                else if (key(screen, e.getKeyEvent())) e.setCanceled(true);
+            }
         });
         bus.addListener((ScreenEvent.KeyPressed.Post e) -> {
-            if (e.getScreen() == screen && key(e.getScreen(), e.getKeyEvent())) e.setCanceled(true);
+            if (!jei && e.getScreen() == screen && key(e.getScreen(), e.getKeyEvent())) e.setCanceled(true);
         });
         bus.addListener((ScreenEvent.CharacterTyped.Pre e) -> {
             if (!typing(e.getScreen())) return;
@@ -506,12 +515,16 @@ final class Overlay {
         return s.getFocused() instanceof EditBox b && b.canConsumeInput();
     }
 
+    private void toggle(Screen s) {
+        saved().shown = !saved.shown;
+        saved.save();
+        place(s);
+    }
+
     private boolean key(Screen s, KeyEvent e) {
         InputConstants.Key key = InputConstants.getKey(e);
         if (ViewerClient.TOGGLE.isActiveAndMatches(key)) {
-            saved().shown = !saved.shown;
-            saved.save();
-            place(s);
+            toggle(s);
             return true;
         }
         if (!ready(s) || writing(s)) return false;

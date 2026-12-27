@@ -157,4 +157,60 @@ final class ScreenTests {
             super(null);
         }
     }
+
+    /** JEI's list makes room for VEXI's, through a setting JEI really has. */
+    @SuppressWarnings({"removal", "deprecation"})
+    static void list(GameTestHelper h) {
+        List<String> names = new java.util.ArrayList<>();
+        try {
+            new mezz.jei.common.config.ClientConfigs(recorder(net.mezzdev.config.api.schema.builder.IConfigSchemaBuilder.class, names), false, null);
+        } catch (NullPointerException e) {}   // the recorder has no values to give; by then the names are known
+        check(h, names.contains("addBoolean " + JeiList.NAME), "JEI has the setting: " + names);
+
+        Object[] on = {true};
+        int[] writes = {0};
+        var value = (mezz.jei.api.runtime.config.IJeiConfigValue<?>) proxy(mezz.jei.api.runtime.config.IJeiConfigValue.class, (m, args) -> switch (m.getName()) {
+            case "getName" -> JeiList.NAME;
+            case "getValue" -> on[0];
+            case "set" -> {
+                on[0] = args[0];
+                writes[0]++;
+                yield true;
+            }
+            default -> null;
+        });
+        var part = proxy(mezz.jei.api.runtime.config.IJeiConfigCategory.class, (m, args) -> List.of(value));
+        var file = proxy(mezz.jei.api.runtime.config.IJeiConfigFile.class, (m, args) -> List.of(part));
+        JeiList list = new JeiList(proxy(mezz.jei.api.runtime.config.IJeiConfigManager.class, (m, args) -> List.of(file)));
+        JeiSource source = new JeiSource(() -> null);
+        source.shown(true);   // JEI has not started yet
+        source.list(list);
+        for (int i = 0; i < 3; i++) source.shown(true);
+        check(h, on[0].equals(false) && writes[0] == 1, "VEXI's list shows, JEI's makes room, and is told once");
+        on[0] = true;
+        source.shown(true);
+        check(h, on[0].equals(false), "also when somebody switched it back");
+        source.shown(false);
+        check(h, on[0].equals(true), "VEXI's is hidden, JEI's is back");
+        JeiList none = new JeiList(proxy(mezz.jei.api.runtime.config.IJeiConfigManager.class, (m, args) -> List.of()));
+        none.show(false);
+        none.show(true);   // a JEI without the setting: said once, nothing breaks
+    }
+
+    private interface Answer {
+        Object to(java.lang.reflect.Method m, Object[] args);
+    }
+
+    private static <T> T proxy(Class<T> type, Answer answer) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(ScreenTests.class.getClassLoader(), new Class<?>[]{type}, (self, m, args) -> answer.to(m, args)));
+    }
+
+    /** A builder that only writes down what is added to it. */
+    private static <T> T recorder(Class<T> type, List<String> names) {
+        return proxy(type, (m, args) -> {
+            if (m.getName().startsWith("add") && args != null && args[0] instanceof String name) names.add(m.getName() + " " + name);
+            Class<?> r = m.getReturnType();
+            return r.isInterface() ? recorder(r, names) : r == boolean.class ? (Object) false : r == int.class ? (Object) 0 : null;
+        });
+    }
 }
