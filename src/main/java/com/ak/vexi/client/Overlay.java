@@ -50,6 +50,9 @@ final class Overlay {
     private @Nullable Popup popup;
     /** The mouse button that went down on something of ours: its release is ours too. */
     private int pressed = -1;
+    /** Something was picked up from the list, or may be. */
+    private @Nullable Drag drag;
+    private Draw.Icon dragged = new Draw.Icon(ItemStack.EMPTY);
     private boolean failed;
     /** What was found last, for what and in which book: opening a screen must not search again. */
     private int[] found = {};
@@ -62,11 +65,12 @@ final class Overlay {
         bus.addListener((ScreenEvent.Init.Post e) -> place(e.getScreen()));
         bus.addListener((ClientTickEvent.Post e) -> {
             Screen now = Minecraft.getInstance().screen;
-            if (now != null && applies(now)) place(now);
+            if (now != null) place(now);
         });
         bus.addListener((ScreenEvent.Closing e) -> {
             popup = null;
             pressed = -1;
+            putBack();
             if (search != null) search.setFocused(false);
         });
         bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
@@ -87,7 +91,8 @@ final class Overlay {
         });
         bus.addListener(EventPriority.HIGH, (ScreenEvent.MouseButtonPressed.Pre e) -> {   // before JEI, which has the machines' arrows too
             if (!ready(e.getScreen())) return;
-            if (press(e.getMouseButtonEvent(), e.isDoubleClick())) {
+            if (drag != null) e.setCanceled(true);   // another button meanwhile
+            else if (press(e.getMouseButtonEvent(), e.isDoubleClick())) {
                 pressed = e.getButton();
                 e.setCanceled(true);
             }
@@ -96,6 +101,13 @@ final class Overlay {
             if (pressed != e.getButton()) return;
             pressed = -1;
             e.setCanceled(true);
+            Drag done = drag;
+            drag = null;
+            if (done != null) try {
+                done.release(e.getMouseX(), e.getMouseY());
+            } catch (RuntimeException | LinkageError problem) {
+                Viewer.LOG.error("A thing could not be dropped on {}", e.getScreen().getClass().getName(), problem);
+            }
         });
         bus.addListener((ScreenEvent.MouseDragged.Pre e) -> {
             if (pressed < 0) return;
@@ -110,7 +122,7 @@ final class Overlay {
             if (ready(e.getScreen()) && type(e.getKeyEvent())) e.setCanceled(true);
         });
         bus.addListener((ScreenEvent.KeyPressed.Post e) -> {
-            if (applies(e.getScreen()) && key(e.getScreen(), e.getKeyEvent())) e.setCanceled(true);
+            if (e.getScreen() == screen && key(e.getScreen(), e.getKeyEvent())) e.setCanceled(true);
         });
         bus.addListener((ScreenEvent.CharacterTyped.Pre e) -> {
             if (!typing(e.getScreen())) return;
@@ -131,10 +143,6 @@ final class Overlay {
         return saved().shown;
     }
 
-    private static boolean applies(Screen s) {
-        return s instanceof AbstractContainerScreen<?> || s instanceof RecipeScreen;
-    }
-
     private boolean ready(Screen s) {
         return s == screen && isOn() && !failed;
     }
@@ -149,9 +157,19 @@ final class Overlay {
 
     /** Works out the places again if the window, the screen or what is beside it changed. */
     private void place(Screen s) {
-        if (!applies(s)) {
-            screen = null;
-            return;
+        Places.Taken window = null;
+        if (!(s instanceof AbstractContainerScreen<?>) && !(s instanceof RecipeScreen)) {
+            try {
+                window = ViewerClient.window(s);
+            } catch (RuntimeException | LinkageError e) {
+                Viewer.LOG.error("Where {} is could not be asked", s.getClass().getName(), e);
+            }
+            if (window == null) {
+                screen = null;
+                placedFor = null;
+                putBack();
+                return;
+            }
         }
         int x, w, to;
         List<Places.Taken> taken;
@@ -171,6 +189,10 @@ final class Overlay {
                 int n = player.getActiveEffects().size();
                 taken.add(new Places.Taken(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
             }
+        } else if (window != null) {
+            x = window.x();
+            w = window.w();
+            to = x;
         } else {
             w = ((RecipeScreen) s).wide() + 24;   // with room for the arrows beside the tabs
             x = (s.width - w) / 2;
@@ -181,6 +203,7 @@ final class Overlay {
         if (screen != s) {
             popup = null;
             pressed = -1;
+            putBack();
         }
         screen = s;
         placedFor = around;
@@ -292,8 +315,41 @@ final class Overlay {
             g.nextStratum();
             tip = popup.draw(g, mx, my, now);
         }
+        if (drag != null) {
+            drag(g, mx, my, now);
+            return;
+        }
         if (!tip.isEmpty() && carried().isEmpty())
             Draw.show(g, font, tip, more == 0 ? Draw.tooltip(tip) : Draw.tooltip(tip, Component.translatable("vexi.more", more).withStyle(ChatFormatting.GRAY)), mx, my);
+    }
+
+    /** Where it may go lights up, and it hangs on the mouse. */
+    private void drag(GuiGraphicsExtractor g, int mx, int my, long now) {
+        drag.move(mx, my);
+        if (!drag.lit(now)) return;
+        g.nextStratum();
+        for (Source.Drop d : drag.places()) {
+            if (!d.marked()) continue;
+            Places.Taken a = d.area();
+            boolean over = a.has(mx, my);
+            g.fill(a.x(), a.y(), a.x() + a.w(), a.y() + a.h(), over ? 0x9050C850 : 0x5050C850);
+            if (over) g.outline(a.x() - 1, a.y() - 1, a.w() + 2, a.h() + 2, Draw.WHITE);
+        }
+        if (!drag.isMoving()) return;
+        popup = null;
+        g.nextStratum();
+        dragged.draw(g, mx - 8, my - 8, now);
+    }
+
+    /** The screen is gone before it was dropped. */
+    private void putBack() {
+        Drag old = drag;
+        drag = null;
+        if (old != null) try {
+            old.end();
+        } catch (RuntimeException | LinkageError problem) {
+            Viewer.LOG.error("A thing could not be put back", problem);
+        }
     }
 
     private ItemStack carried() {
@@ -365,7 +421,7 @@ final class Overlay {
         if (popup != null) {
             ItemStack in = popup.at(mx, my);
             if (!popup.on(mx, my)) popup = null;
-            else if (!in.isEmpty() && !carrying) look(in, e.button());
+            else if (!in.isEmpty() && !carrying) take(in, e, () -> look(in, e.button()));
             return true;
         }
         if (list.size() > 0) {
@@ -385,16 +441,34 @@ final class Overlay {
             if (at >= 0) {
                 if (at < shown.length && !carrying) {
                     Shown s = shown[at];
-                    if (s.cell.many() && e.button() == 0) popup = new Popup(at, s.cell.members());
-                    else look(s.icon.stack, e.button());
+                    take(s.icon.stack, e, () -> {
+                        if (s.cell.many() && e.button() == 0) popup = new Popup(at, s.cell.members());
+                        else look(s.icon.stack, e.button());
+                    });
                 }
                 return true;   // an empty cell too: a click that misses an icon must not throw away what is carried
             }
         }
         int at = left.at(mx, my);
         if (at < 0 || at >= favourites.length) return e.button() == 0 && !carrying && ViewerClient.arrow(screen, mx, my);
-        if (!carrying) look(favourites[at].stack, e.button());
+        ItemStack favourite = favourites[at].stack;
+        if (!carrying) take(favourite, e, () -> look(favourite, e.button()));
         return true;
+    }
+
+    /** A press on a thing of the list: on a screen with somewhere to drop it, it is only a click when the button comes up again. */
+    private void take(ItemStack stack, MouseButtonEvent e, Runnable click) {
+        if (e.button() == 0 && !(screen instanceof RecipeScreen)) {
+            Ask thing = Ask.of(stack);
+            if (e.hasShiftDown() && ViewerClient.send(screen, thing)) return;
+            Source.Drops drops = ViewerClient.drops(screen, thing);
+            if (drops != null) {
+                drag = new Drag(e.x(), e.y(), net.minecraft.util.Util.getMillis(), drops, click);
+                dragged = new Draw.Icon(stack);
+                return;
+            }
+        }
+        click.run();
     }
 
     private static void look(ItemStack stack, int button) {
@@ -403,6 +477,7 @@ final class Overlay {
 
     private boolean scroll(double mx, double my, double by) {
         if (by == 0) return false;
+        if (drag != null) return true;
         int way = by > 0 ? -1 : 1;
         if (popup != null) {
             popup.scroll(way);

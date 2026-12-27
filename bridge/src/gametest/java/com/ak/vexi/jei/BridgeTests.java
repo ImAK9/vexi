@@ -67,6 +67,15 @@ public final class BridgeTests {
         add("more_stations", BridgeTests::stations);
         add("nothing_without_jei", BridgeTests::without);
         add("quick_in_a_big_pack", BridgeTests::quick);
+        add("plus_in_a_mods_crafting_grid", PlusTests::grid);
+        add("plus_on_a_mods_own_page", PlusTests::live);
+        add("plus_of_a_terminal_that_takes_any_recipe", PlusTests::any);
+        add("anvil_and_composter", BridgeTests::anvilAndComposter);
+        add("plus_that_fails", PlusTests::broken);
+        add("plus_quick_in_a_big_pack", PlusTests::quick);
+        add("dropping_on_a_mods_screen", ScreenTests::drops);
+        add("a_drag_or_a_click", ScreenTests::drag);
+        add("beside_a_mods_screen", ScreenTests::beside);
     }
 
     private static void add(String name, Consumer<GameTestHelper> test) {
@@ -86,37 +95,37 @@ public final class BridgeTests {
         });
     }
 
-    private static void check(GameTestHelper h, boolean ok, String what) {
+    static void check(GameTestHelper h, boolean ok, String what) {
         h.assertTrue(ok, Component.literal(what));
     }
 
-    private static List<ItemStack> all(GameTestHelper h) {
+    static List<ItemStack> all(GameTestHelper h) {
         CreativeModeTabs.tryRebuildTabContents(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess());
         return CreativeModeTabs.searchTab().getDisplayItems().stream().map(ItemStack::copy).toList();
     }
 
-    private static Book book(GameTestHelper h) {
+    static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
         return Book.make(items, GameKinds.addTo(new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
     }
 
     @SuppressWarnings("unchecked")
-    private static List<RecipeHolder<CraftingRecipe>> crafting(GameTestHelper h) {
+    static List<RecipeHolder<CraftingRecipe>> crafting(GameTestHelper h) {
         List<RecipeHolder<CraftingRecipe>> all = new ArrayList<>();
         for (RecipeHolder<?> r : h.getLevel().recipeAccess().recipeMap().values()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
         return all;
     }
 
-    private static ResourceKey<Recipe<?>> key(String id) {
+    static ResourceKey<Recipe<?>> key(String id) {
         return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
     }
 
-    private static RecipeHolder<CraftingRecipe> recipe(GameTestHelper h, String id) {
+    static RecipeHolder<CraftingRecipe> recipe(GameTestHelper h, String id) {
         return crafting(h).stream().filter(r -> r.id().equals(key(id))).findFirst().orElseThrow();
     }
 
-    private static Ask ask(net.minecraft.world.level.ItemLike item) {
+    static Ask ask(net.minecraft.world.level.ItemLike item) {
         return Ask.of(new ItemStack(item));
     }
 
@@ -124,7 +133,7 @@ public final class BridgeTests {
         return found.stream().filter(f -> f.count() > 0).map(f -> f.id().toString()).toList();
     }
 
-    private static Source.Found tab(GameTestHelper h, List<Source.Found> found, String id) {
+    static Source.Found tab(GameTestHelper h, List<Source.Found> found, String id) {
         return found.stream().filter(f -> f.id().toString().equals(id)).findFirst().orElseThrow(() -> h.assertionException(Component.literal("no tab " + id + " in " + tabs(found))));
     }
 
@@ -189,6 +198,19 @@ public final class BridgeTests {
             check(h, more.keySet().stream().noneMatch(k -> k.startsWith("brewing")), "all brewing is VEXI's");
             if (!uses) check(h, more.keySet().equals(java.util.Set.of("crafting minecraft:firework_rocket", "crafting minecraft:firework_star", "crafting minecraft:shield")), "only what the game itself does not say how to make: " + more.keySet());
         }
+    }
+
+    /** The pages JEI has for the game and VEXI has not, as on the bridge's CurseForge page. */
+    private static void anvilAndComposter(GameTestHelper h) {
+        List<ItemStack> items = List.of(new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BREAD));
+        Core jei = new Core(h, items);
+        jei.anvilAndCompost(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL));
+        Book book = book(h);
+        Source.Found anvil = jei.source.find(Ask.of(items.get(0)), false, book).stream().filter(f -> f.id().getPath().equals("anvil")).findFirst().orElse(null);
+        check(h, anvil != null && anvil.count() > 0 && anvil.stations().getFirst().is(Items.ANVIL), "an iron pickaxe is mended in an anvil: " + anvil);
+        Source.Found compost = jei.source.find(Ask.of(items.get(2)), true, book).stream().filter(f -> f.id().getPath().equals("compostable") || f.id().getPath().equals("composting")).findFirst().orElse(null);
+        check(h, compost != null && compost.count() == 1 && compost.stations().getFirst().is(Items.COMPOSTER), "bread goes into a composter: " + compost);
+        check(h, compost.recipe().apply(0) != null, "its page can be laid out");
     }
 
     /** A mod's machine whose recipes come from files: JEI has its page, so VEXI makes no plain one, not even when the pack hides it. */
@@ -262,7 +284,7 @@ public final class BridgeTests {
     }
 
     private static void without(GameTestHelper h) {
-        JeiSource source = new JeiSource();
+        JeiSource source = new JeiSource(() -> null);
         List<ItemStack> items = all(h);
         check(h, source.find(ask(Items.PISTON), false, book(h)).isEmpty() && source.items(items) == items, "nothing before JEI is ready");
     }

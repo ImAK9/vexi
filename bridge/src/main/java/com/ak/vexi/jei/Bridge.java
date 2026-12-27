@@ -10,6 +10,7 @@ import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
@@ -19,14 +20,14 @@ import org.slf4j.Logger;
 import java.util.Collection;
 
 /**
- * VEXI JEI Bridge: the recipe pages other mods made for JEI, in VEXI. JEI does its own work as always, reading the mods' plugins;
+ * VEXI JEI Bridge: what other mods made for JEI, in VEXI: their recipe pages, their +, their slots that take a thing from the list. JEI does its own work as always, reading the mods' plugins;
  * this only asks it. Uses nothing of JEI but its public part.
  */
 @Mod(value = Bridge.ID, dist = Dist.CLIENT)
 public final class Bridge {
     public static final String ID = "vexi_jei";
     static final Logger LOG = LogUtils.getLogger();
-    private static final JeiSource SOURCE = new JeiSource();
+    private static final JeiSource SOURCE = new JeiSource(() -> Minecraft.getInstance().player);
 
     public Bridge() {
         ViewerClient.addSource(SOURCE);
@@ -44,7 +45,7 @@ public final class Bridge {
         @Override
         public void onRuntimeAvailable(IJeiRuntime runtime) {
             var helpers = runtime.getJeiHelpers();
-            SOURCE.ready(new JeiSource.Jei(runtime.getRecipeManager(), runtime.getIngredientManager(), helpers.getIngredientVisibility(), helpers.getFocusFactory()));
+            SOURCE.ready(new JeiSource.Jei(runtime.getRecipeManager(), runtime.getIngredientManager(), helpers.getIngredientVisibility(), helpers.getFocusFactory(), runtime.getRecipeTransferManager(), runtime.getScreenHelper()));
             // other plugins add and hide things right after this, and some while the game runs
             runtime.getIngredientManager().registerIngredientListener(new IIngredientManager.IIngredientListener() {
                 @Override

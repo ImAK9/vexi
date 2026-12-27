@@ -22,6 +22,7 @@ import mezz.jei.common.config.IClientConfigs;
 import mezz.jei.common.config.IClientToggleState;
 import mezz.jei.common.gui.textures.Textures;
 import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.common.platform.Services;
 import mezz.jei.common.recipes.BrewingExtensionHelper;
 import mezz.jei.common.util.RegistryUtil;
@@ -35,7 +36,13 @@ import mezz.jei.library.ingredients.IngredientManager;
 import mezz.jei.library.ingredients.IngredientVisibility;
 import mezz.jei.library.ingredients.subtypes.SubtypeInterpreters;
 import mezz.jei.library.ingredients.subtypes.SubtypeManager;
+import mezz.jei.library.load.registration.GuiHandlerRegistration;
 import mezz.jei.library.load.registration.IngredientManagerBuilder;
+import mezz.jei.library.load.registration.RecipeTransferRegistration;
+import mezz.jei.library.plugins.vanilla.anvil.AnvilRecipeCategory;
+import mezz.jei.library.plugins.vanilla.anvil.AnvilRecipeMaker;
+import mezz.jei.library.plugins.vanilla.compostable.CompostableRecipeCategory;
+import mezz.jei.library.plugins.vanilla.compostable.CompostingRecipeMaker;
 import mezz.jei.library.plugins.vanilla.crafting.CraftingCategoryExtension;
 import mezz.jei.library.plugins.vanilla.crafting.CraftingRecipeCategory;
 import mezz.jei.library.plugins.vanilla.ingredients.ItemStackHelper;
@@ -49,6 +56,7 @@ import mezz.jei.library.plugins.vanilla.crafting.replacers.ShieldDecorationRecip
 import mezz.jei.library.plugins.vanilla.crafting.replacers.TippedArrowRecipeMaker;
 import mezz.jei.library.recipes.RecipeManager;
 import mezz.jei.library.recipes.RecipeManagerInternal;
+import mezz.jei.library.transfer.RecipeTransferHandlerHelper;
 import mezz.jei.neoforge.platform.FluidHelper;
 import net.mezzdev.config.api.sorting.ISortingConfig;
 import net.mezzdev.config.api.sorting.ISortingSnapshot;
@@ -58,6 +66,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
@@ -158,7 +168,13 @@ final class Core {
     final FocusFactory focuses;
     final CraftingRecipeCategory crafting;
     final ContextMap context;
-    final JeiSource source = new JeiSource();
+    final JeiSource source;
+    /** What a mod's plugin fills in while JEI starts; {@link #ready} ends that. */
+    final RecipeTransferRegistration transfers;
+    final GuiHandlerRegistration screens;
+    /** What JEI would have sent to the server. */
+    final List<Object> sent = new ArrayList<>();
+    boolean onServer = true;
 
     /** A page with slots and nothing else. */
     private record Plain<T>(IRecipeType<T> type, int width, int height, Fill<T> fill) implements IRecipeCategory<T> {
@@ -215,6 +231,11 @@ final class Core {
     }
 
     Core(GameTestHelper h, List<ItemStack> items) {
+        this(h, items, null);
+    }
+
+    Core(GameTestHelper h, List<ItemStack> items, @Nullable Player player) {
+        source = new JeiSource(() -> player);
         var level = h.getLevel();
         context = SlotDisplayContext.fromLevel(level);
         RegistryUtil.setRegistryAccess(level.registryAccess());
@@ -269,7 +290,7 @@ final class Core {
         crafting.addExtension(FireworkStarRecipe.class, stars);
         crafting.addExtension(FireworkStarFadeRecipe.class, stars);
         crafting.addExtension(CraftingRecipe.class, new CraftingCategoryExtension());
-        List<IRecipeCategory<?>> categories = List.of(crafting,
+        List<IRecipeCategory<?>> categories = List.of(crafting, new AnvilRecipeCategory(gui), new CompostableRecipeCategory(gui),
                 new Plain<>(RecipeTypes.BREWING, 100, 60, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 0, 0).addItemStacks(r.getPotionInputs());
                     b.addSlot(RecipeIngredientRole.INPUT, 20, 0).addItemStacks(r.getIngredients());
@@ -289,11 +310,24 @@ final class Core {
                     b.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).add(new ItemStack(Items.IRON_INGOT));
                 }));
         ImmutableListMultimap.Builder<IRecipeType<?>, Consumer<IIngredientAcceptor<?>>> stations = ImmutableListMultimap.builder();
+        stations.put(RecipeTypes.ANVIL, a -> a.add(new ItemStack(Items.ANVIL)));
+        stations.put(RecipeTypes.COMPOSTING, a -> a.add(new ItemStack(Items.COMPOSTER)));
         stations.put(PRESS, a -> a.add(new ItemStack(Items.PISTON)));
         stations.put(RecipeTypes.CRAFTING, a -> a.add(new ItemStack(Items.CRAFTING_TABLE)));
         stations.put(RecipeTypes.CRAFTING, a -> a.add(new ItemStack(Items.CARTOGRAPHY_TABLE)));
         recipes = new RecipeManager(new RecipeManagerInternal(categories, stations.build(), ingredients, context, new RecipeCategorySortingConfig(new Unsorted()), visible), ingredients, ImmutableListMultimap.of(), List.of(), context);
-        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses));
+        IConnectionToServer server = (IConnectionToServer) Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{IConnectionToServer.class}, (self, m, args) -> {
+            if (m.getName().equals("sendPacketToServer")) sent.add(args[0]);
+            return m.getReturnType() == boolean.class ? (Object) onServer : null;
+        });
+        StackHelper stacks = new StackHelper(subtypes);
+        transfers = new RecipeTransferRegistration(stacks, new RecipeTransferHandlerHelper(stacks, ingredients, crafting, server), helpers, server);
+        screens = new GuiHandlerRegistration(helpers, ingredients);
+        ready();
+    }
+
+    void ready() {
+        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper()));
     }
 
     /** All that JEI itself puts in for the game: crafting with what it takes apart, and brewing. */
@@ -310,6 +344,12 @@ final class Core {
             });
         recipes.addRecipes(RecipeTypes.CRAFTING, parts);
         recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.potionBrewing(), context, new BrewingExtensionHelper()));
+    }
+
+    /** JEI's own pages for the game that VEXI has no tab for. */
+    void anvilAndCompost(Player player) {
+        recipes.addRecipes(RecipeTypes.ANVIL, AnvilRecipeMaker.getAnvilRecipes(new VanillaRecipeFactory(ingredients.getIngredientHelper(VanillaTypes.ITEM_STACK), context), ingredients, context, new AnvilMenu(0, player.getInventory())));
+        recipes.addRecipes(RecipeTypes.COMPOSTING, CompostingRecipeMaker.getRecipes(ingredients));
     }
 
     static IJeiBrewingRecipe brew(ItemStack from, ItemStack with, ItemStack to) {

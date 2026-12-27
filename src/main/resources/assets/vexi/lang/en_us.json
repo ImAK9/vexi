@@ -27,6 +27,7 @@
   "vexi.any_of": "Any of %s items",
   "vexi.kept": "Not used up",
   "vexi.fill": "Fill the grid (Shift: as many as fit)",
+  "vexi.put_in": "Put it in (Shift: as much as fits)",
   "vexi.fill.missing": "You lack what is marked red",
   "vexi.found_anywhere": "Found in the world",
   "vexi.found_in": "Found in %s",

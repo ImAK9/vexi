@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier;
 
 /** One recipe that is drawn by the mod it is from, with JEI's help. Their code runs here: what fails is said once and then left alone. */
 final class JeiPage implements Source.Live {
-    private final IRecipeLayoutDrawable<?> layout;
+    final IRecipeLayoutDrawable<?> layout;
     private boolean failed;
 
     JeiPage(IRecipeLayoutDrawable<?> layout) {

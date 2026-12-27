@@ -16,6 +16,10 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
         boolean hits(int cx, int cy) {
             return cx < x + w && cx + CELL > x && cy < y + h && cy + CELL > y;
         }
+
+        public boolean has(double px, double py) {
+            return px >= x && py >= y && px < x + w && py < y + h;
+        }
     }
 
     /** The item list: against the right edge, right of from. */

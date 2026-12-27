@@ -1,0 +1,160 @@
+package com.ak.vexi.jei;
+
+import com.ak.vexi.book.Ask;
+import com.ak.vexi.book.Places;
+import com.ak.vexi.client.Drag;
+import com.ak.vexi.client.Source;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
+import mezz.jei.api.gui.handlers.IGuiContainerHandler;
+import mezz.jei.api.gui.handlers.IGuiProperties;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.neoforge.NeoForgeTypes;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+import static com.ak.vexi.jei.BridgeTests.all;
+import static com.ak.vexi.jei.BridgeTests.ask;
+import static com.ak.vexi.jei.BridgeTests.check;
+
+/** What mods told JEI about their screens, through JEI's own helper. */
+final class ScreenTests {
+    private ScreenTests() {}
+
+    /** A slot for an item at 10, 10 and one for a liquid at 40, 10. Does not take dirt; a click with shift only takes stone. */
+    private static final class Filter<S extends Screen> implements IGhostIngredientHandler<S> {
+        final List<String> heard = new ArrayList<>();
+
+        @Override
+        public <I> List<Target<I>> getTargetsTyped(S screen, ITypedIngredient<I> thing, boolean start) {
+            heard.add("asked " + start);
+            boolean item = thing.getType() == VanillaTypes.ITEM_STACK;
+            if (item && thing.getItemStack().orElseThrow().is(Items.DIRT)) return List.of();
+            if (item && thing.getItemStack().orElseThrow().is(Items.LAVA_BUCKET)) return List.of();
+            if (!item && thing.getType() != NeoForgeTypes.FLUID_STACK) return List.of();
+            return List.of(new Target<>() {
+                @Override
+                public Rect2i getArea() {
+                    return new Rect2i(item ? 10 : 40, 10, 16, 16);
+                }
+
+                @Override
+                public void accept(I got) {
+                    heard.add("got " + (got instanceof ItemStack s ? s.getItem() : ((net.neoforged.neoforge.fluids.FluidStack) got).getFluid().getFluidType()));
+                }
+            });
+        }
+
+        @Override
+        public void onComplete() {
+            heard.add("done");
+        }
+
+        @Override
+        public <I> boolean quickMove(S screen, ITypedIngredient<I> thing) {
+            boolean takes = thing.getItemStack().filter(s -> s.is(Items.STONE)).isPresent();
+            if (takes) heard.add("sent");
+            return takes;
+        }
+    }
+
+    static void drops(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Filter<Fakes.BenchScreen> filter = new Filter<>();
+        jei.screens.addGhostIngredientHandler(Fakes.BenchScreen.class, filter);
+        jei.ready();
+        var screen = Fakes.bench(null);
+        Source.Drops d = jei.source.drops(screen, ask(Items.CLOCK));
+        check(h, d != null && d.places().size() == 1 && d.places().getFirst().area().equals(new Places.Taken(10, 10, 16, 16)) && d.places().getFirst().marked(), "one place, not twice");
+        d.places().getFirst().take();
+        d.done().run();
+        check(h, filter.heard.equals(List.of("asked true", "got minecraft:clock", "done")), "taken, then done: " + filter.heard);
+        check(h, jei.source.drops(screen, ask(Items.DIRT)) == null, "nowhere for dirt");
+        filter.heard.clear();
+        d = jei.source.drops(screen, ask(Items.LAVA_BUCKET));
+        check(h, d != null && d.places().getFirst().area().x() == 40, "what is in a bucket goes into a liquid's slot");
+        d.places().getFirst().take();
+        check(h, filter.heard.getLast().equals("got minecraft:lava"), "lava, not the bucket: " + filter.heard);
+        check(h, jei.source.send(screen, ask(Items.STONE)) && filter.heard.getLast().equals("sent") && !jei.source.send(screen, ask(Items.CLOCK)), "a click with shift, if the mod takes it");
+        check(h, jei.source.drops(Fakes.make(Fakes.FilterScreen.class), ask(Items.CLOCK)) == null, "another screen has none");
+    }
+
+    /** The mouse, from the press to the release. */
+    static void drag(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Filter<Fakes.BenchScreen> filter = new Filter<>();
+        jei.screens.addGhostIngredientHandler(Fakes.BenchScreen.class, filter);
+        jei.ready();
+        var screen = Fakes.bench(null);
+        List<String> heard = filter.heard;
+        Supplier<Source.Drops> pick = () -> jei.source.drops(screen, ask(Items.CLOCK));
+        int[] clicks = {0};
+        Drag d = new Drag(300, 100, 1000, pick.get(), () -> clicks[0]++);
+        check(h, !d.lit(1100) && d.lit(1300), "a short click lights nothing up");
+        d.release(303, 102);
+        check(h, clicks[0] == 1 && heard.equals(List.of("asked true", "done")), "it was a click: " + heard);
+
+        heard.clear();
+        d = new Drag(300, 100, 1000, pick.get(), () -> clicks[0]++);
+        d.move(200, 60);
+        check(h, d.isMoving() && d.lit(1001), "on its way");
+        d.release(12, 12);
+        d.end();
+        check(h, clicks[0] == 1 && heard.equals(List.of("asked true", "got minecraft:clock", "done")), "dropped, and done only once: " + heard);
+
+        heard.clear();
+        d = new Drag(300, 100, 1000, pick.get(), () -> clicks[0]++);
+        d.release(200, 200);
+        check(h, clicks[0] == 1 && heard.equals(List.of("asked true", "done")), "beside it: nothing happens");
+
+        heard.clear();
+        d = new Drag(300, 100, 1000, pick.get(), () -> clicks[0]++);
+        d.end();
+        d.release(12, 12);
+        check(h, clicks[0] == 1 && heard.equals(List.of("asked true", "done")), "the screen closed before: nothing is taken any more");
+    }
+
+    static void beside(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        int[] asked = {0};
+        jei.screens.addGuiContainerHandler(Fakes.BenchScreen.class, new IGuiContainerHandler<Fakes.BenchScreen>() {
+            @Override
+            public List<Rect2i> getGuiExtraAreas(Fakes.BenchScreen s) {
+                if (++asked[0] > 2) throw new IllegalStateException("broken");
+                return List.of(new Rect2i(200, 20, 30, 40), new Rect2i(0, 0, 0, 0));
+            }
+        });
+        jei.screens.addGuiScreenHandler(Fakes.FilterScreen.class, s -> (IGuiProperties) Proxy.newProxyInstance(ScreenTests.class.getClassLoader(), new Class<?>[]{IGuiProperties.class}, (self, m, args) -> switch (m.getName()) {
+            case "guiLeft" -> 100;
+            case "guiTop" -> 50;
+            case "guiXSize" -> 180;
+            case "guiYSize" -> 120;
+            default -> 0;
+        }));
+        jei.ready();
+        var screen = Fakes.bench(null);
+        var taken = jei.source.taken(screen);
+        check(h, taken.equals(List.of(new Places.Taken(200, 20, 30, 40))), "the panel, and not the empty one: " + taken);
+        check(h, taken.equals(jei.source.taken(screen)), "the same again, so nothing is laid out anew every tick");
+        Places list = Places.list(196, 427, 240, taken);
+        for (int i = 0; i < list.size(); i++) check(h, list.xs()[i] >= 230 || list.xs()[i] + 18 <= 200 || list.ys()[i] >= 60 || list.ys()[i] + 18 <= 20, "no cell on the panel");
+        check(h, jei.source.taken(screen).isEmpty() && jei.source.taken(screen).isEmpty() && asked[0] == 3, "one that breaks is not asked again");
+        check(h, jei.source.window(Fakes.make(Fakes.FilterScreen.class)).equals(new Places.Taken(100, 50, 180, 120)), "a window without slots has the list beside it");
+        check(h, jei.source.window(Fakes.make(Other.class)) == null, "any other has not");
+        check(h, jei.source.drops(Fakes.make(Fakes.FilterScreen.class), Ask.of(new ItemStack(Items.CLOCK))) == null, "nor does it take anything");
+    }
+
+    private static final class Other extends Screen {
+        private Other() {
+            super(null);
+        }
+    }
+}

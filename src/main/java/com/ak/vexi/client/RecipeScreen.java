@@ -44,7 +44,7 @@ import java.util.Set;
  */
 final class RecipeScreen extends Screen {
     static final int WIDTH = 190;
-    private static final int TABS = 7, TAB = 26, MOST = 246, FOOT = 21, GAP = 10, STATIONS = 9;
+    private static final int TABS = 7, TAB = 26, MOST = 246, FOOT = 21, GAP = 10, STATIONS = 9, PLUS = 21;   // the + with the room before it
 
     /** What is looked at. ask is empty for all of one kind. */
     private static final class Look {
@@ -188,6 +188,7 @@ final class RecipeScreen extends Screen {
     private Source.@Nullable Live held;
     /** Those that failed to draw themselves: not tried again. */
     private final Set<Source.Live> broken = new HashSet<>();
+    private boolean marksFailed;
     /** What each tab says under the thing's name, if it is not its kind; and whether its pages are from different places, so each must say from which. */
     private Component[] tabFrom = {};
     private boolean[] mixed = {};
@@ -286,6 +287,7 @@ final class RecipeScreen extends Screen {
         look.first = Math.clamp(look.first, 0, Math.max(0, tab.count() - 1));
         int room = most - head - FOOT - 8;
         List<Page> pages = new ArrayList<>();
+        List<Filler.Offer> offers = new ArrayList<>();
         List<List<FormattedCharSequence>> lines = new ArrayList<>();
         int used = 0, i = look.first;
         for (; i < tab.count(); i++) {
@@ -298,7 +300,12 @@ final class RecipeScreen extends Screen {
             lines.add(l);
         }
         last = i;
-        wide = Math.max(WIDTH, pages.stream().mapToInt(Page::width).max().orElse(0) + 16);
+        wide = WIDTH;
+        for (int n = 0; n < pages.size(); n++) {
+            Filler.Offer offer = parent instanceof AbstractContainerScreen<?> c ? ViewerClient.offer(c, tab.kind, tab.key(look.first + n), tab.recipe(look.first + n)) : null;
+            offers.add(offer);
+            wide = Math.max(wide, pages.get(n).width() + (offer == null ? 16 : 16 + PLUS));
+        }
         left = (width - wide) / 2;
         boolean whole = look.first == 0 && last == tab.count();
         high = whole ? Math.clamp(used + head + FOOT + 12, 100, most) : most;   // the same height on every page of a long list
@@ -306,11 +313,10 @@ final class RecipeScreen extends Screen {
         top = (height - high) / 2 + 11;
         int y = top + head + (pages.getFirst().isListed() ? 4 : Math.max(2, (high - head - FOOT - used) / 2));
         List<Shown> all = new ArrayList<>();
-        var menu = parent instanceof AbstractContainerScreen<?> c ? c.getMenu() : null;
         for (int n = 0; n < pages.size(); n++) {
             Page p = pages.get(n);
-            Filler.Offer offer = menu == null || tab.kind == null ? null : ViewerClient.offer(menu, tab.kind, tab.key(look.first + n), p);
-            int x = left + (wide - p.width() - (offer == null ? 0 : 21)) / 2;
+            Filler.Offer offer = offers.get(n);
+            int x = left + (wide - p.width() - (offer == null ? 0 : PLUS)) / 2;
             Draw.Icon[][] icons = new Draw.Icon[p.slots().size()][];
             int[] fixed = new int[icons.length];
             for (int s = 0; s < icons.length; s++) {
@@ -444,7 +450,7 @@ final class RecipeScreen extends Screen {
             if (p.arrowNote() != null && mx >= x && my >= y && mx < x + Page.ARROW_W && my < y + Page.ARROW_H) g.setTooltipForNextFrame(font, p.arrowNote(), mx, my);
         }
         boolean onPlus = s.offer != null && over(mx, my, s.plusX(), s.plusY(), 13);
-        boolean[] missing = onPlus && !s.offer.can() ? wrong(p, s.offer) : null;
+        boolean[] missing = onPlus && !s.offer.can() && s.offer.own() == null ? wrong(p, s.offer) : null;
         for (int i = 0; i < p.slots().size(); i++) {
             Slot slot = p.slots().get(i);
             int x = s.x + slot.x(), y = s.y + slot.y(), in = slot.big() ? 5 : 1;
@@ -465,7 +471,15 @@ final class RecipeScreen extends Screen {
         }
         if (s.offer != null) {
             Draw.plus(g, s.plusX(), s.plusY(), s.offer.can(), onPlus);
-            if (onPlus) g.setTooltipForNextFrame(font, s.offer.tip(), mx, my);
+            Filler.Own own = s.offer.own();
+            if (own != null && own.tint() != 0) g.fill(s.plusX(), s.plusY(), s.plusX() + 13, s.plusY() + 13, own.tint());
+            if (!onPlus) return;
+            List<Component> tip = new ArrayList<>(List.of(s.offer.tip()));
+            if (own != null) {
+                tip.addAll(own.more());
+                marks(g, s, own, mx, my);
+            }
+            g.setComponentTooltipForNextFrame(font, tip, mx, my);
         }
     }
 
@@ -480,6 +494,20 @@ final class RecipeScreen extends Screen {
             g.pose().set(before);
             broken.add(s.live);
             Viewer.LOG.error("A recipe of {} can not be drawn", tabs.get(look.tab).title.getString(), e);
+        }
+    }
+
+    /** Another mod marks what is missing. */
+    private void marks(GuiGraphicsExtractor g, Shown s, Filler.Own own, int mx, int my) {
+        if (marksFailed) return;
+        Matrix3x2f before = new Matrix3x2f(g.pose());
+        try {
+            g.nextStratum();
+            own.marks().draw(g, mx, my, s.x, s.y);
+        } catch (RuntimeException | LinkageError e) {
+            g.pose().set(before);
+            marksFailed = true;
+            Viewer.LOG.error("What is missing for a recipe of {} can not be marked", tabs.get(look.tab).title.getString(), e);
         }
     }
 
@@ -701,7 +729,11 @@ final class RecipeScreen extends Screen {
         for (Shown s : shown) if (s.offer != null && over(mx, my, s.plusX(), s.plusY(), 13)) {
             if (s.offer.can()) {
                 click();
-                s.offer.run().accept(e.hasShiftDown());
+                try {
+                    s.offer.run().accept(e.hasShiftDown());
+                } catch (RuntimeException | LinkageError problem) {
+                    Viewer.LOG.error("The + of a recipe of {} failed", tabs.get(look.tab).title.getString(), problem);
+                }
                 onClose();
             }
             return true;
