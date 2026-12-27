@@ -1,0 +1,34 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="The MIT License (MIT)"
+
+[[mods]]
+modId="jei"
+version="${jei_version}"
+displayName="VEXI's stand-in for JEI"
+displayTest="IGNORE_SERVER_VERSION"
+authors="mezz (JEI), AK (stand-in)"
+description='''
+Not JEI. What other mods need of JEI ${jei_version} to show their recipes in VEXI, without JEI's own screens and search. A part of VEXI JEI Bridge: please do not report its problems to the makers of JEI.
+'''
+
+[[dependencies.jei]]
+    modId="mezz_config"
+    type="required"
+    versionRange="[${config_version},1.0.0)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.jei]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.jei]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"

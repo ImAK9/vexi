@@ -7,7 +7,7 @@ version="${mod_version}"
 displayName="${bridge_name}"
 authors="AK"
 description='''
-Shows the recipe pages other mods made for JEI in VEXI. Needs both VEXI and JEI. Not made by the makers of JEI.
+Shows the recipe pages other mods made for JEI in VEXI, without JEI in the pack. Needs VEXI. Holds parts of JEI by mezz (MIT License). Not made by the makers of JEI.
 '''
 
 [[dependencies.${bridge_id}]]
@@ -18,11 +18,12 @@ Shows the recipe pages other mods made for JEI in VEXI. Needs both VEXI and JEI.
     side="CLIENT"
 
 [[dependencies.${bridge_id}]]
+    # its stand-in in this jar, or the real one if it is there
     modId="jei"
     type="required"
     versionRange="[${jei_version},)"
     ordering="AFTER"
-    side="CLIENT"
+    side="BOTH"
 
 [[dependencies.${bridge_id}]]
     modId="neoforge"

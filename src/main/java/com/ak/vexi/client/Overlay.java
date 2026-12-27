@@ -80,10 +80,13 @@ final class Overlay {
             saved().open(e.getPlayer().registryAccess());
             favourites();
         });
+        boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");   // JEI with its own screens and keys, which our bridge switches off
         bus.addListener((ScreenEvent.Render.Foreground e) -> {
-            if (!ready(e.getScreen()) || failed) return;
+            if (failed || e.getScreen() != screen) return;
             try {
-                draw(e.getGuiGraphics(), e.getMouseX(), e.getMouseY());
+                if (!isOn()) {
+                    if (!jei) hint(e.getGuiGraphics(), e.getMouseX(), e.getMouseY());
+                } else draw(e.getGuiGraphics(), e.getMouseX(), e.getMouseY());
             } catch (RuntimeException | LinkageError problem) {   // a list that can not be drawn must not take the game down with it
                 failed = true;
                 Viewer.LOG.error("The item list could not be drawn, so it is off until the game starts again", problem);
@@ -93,7 +96,12 @@ final class Overlay {
             if (isOn() && list.size() > 0) e.setCompact(true);
         });
         bus.addListener(EventPriority.HIGH, (ScreenEvent.MouseButtonPressed.Pre e) -> {   // before JEI, which has the machines' arrows too
-            if (!ready(e.getScreen())) return;
+            if (!ready(e.getScreen())) {   // the machines' arrows work without the list too
+                if (jei || e.getScreen() != screen || e.getButton() != 0 || !carried().isEmpty() || !ViewerClient.arrow(screen, e.getMouseX(), e.getMouseY())) return;
+                pressed = 0;
+                e.setCanceled(true);
+                return;
+            }
             if (drag != null) e.setCanceled(true);   // another button meanwhile
             else if (press(e.getMouseButtonEvent(), e.isDoubleClick())) {
                 pressed = e.getButton();
@@ -121,8 +129,7 @@ final class Overlay {
             if (ready(e.getScreen()) && scroll(e.getMouseX(), e.getMouseY(), e.getScrollDeltaY())) e.setCanceled(true);
         });
         // before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first
-        // JEI has the same keys and takes them before the screen, so with it there we must be earlier; our bridge switches JEI's screens and keys off
-        boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");
+        // JEI has the same keys and takes them before the screen, so with it there we must be earlier
         bus.addListener(EventPriority.HIGH, (ScreenEvent.KeyPressed.Pre e) -> {
             if (ready(e.getScreen()) && type(e.getKeyEvent())) e.setCanceled(true);
             else if (jei && e.getScreen() == screen) {
@@ -283,6 +290,13 @@ final class Overlay {
 
     // ---- drawing ----
 
+    /** What another mod's arrow says. */
+    private void hint(GuiGraphicsExtractor g, int mx, int my) {
+        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || c.getHoveredSlot() != null) return;
+        List<Component> hint = ViewerClient.hint(c, mx, my);
+        if (!hint.isEmpty()) g.setComponentTooltipForNextFrame(Minecraft.getInstance().font, hint, mx, my);
+    }
+
     private void draw(GuiGraphicsExtractor g, int mx, int my) {
         Font font = Minecraft.getInstance().font;
         long now = net.minecraft.util.Util.getMillis();
@@ -328,10 +342,7 @@ final class Overlay {
             drag(g, mx, my, now);
             return;
         }
-        if (tip.isEmpty() && free && carried().isEmpty() && screen instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() == null) {
-            List<Component> hint = ViewerClient.hint(c, mx, my);
-            if (!hint.isEmpty()) g.setComponentTooltipForNextFrame(font, hint, mx, my);
-        }
+        if (tip.isEmpty() && free) hint(g, mx, my);
         if (!tip.isEmpty() && carried().isEmpty())
             Draw.show(g, font, tip, more == 0 ? Draw.tooltip(tip) : Draw.tooltip(tip, Component.translatable("vexi.more", more).withStyle(ChatFormatting.GRAY)), mx, my);
     }

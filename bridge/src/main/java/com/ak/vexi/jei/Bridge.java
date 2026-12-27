@@ -25,8 +25,8 @@ import org.slf4j.Logger;
 import java.util.Collection;
 
 /**
- * VEXI JEI Bridge: what other mods made for JEI, in VEXI: their recipe pages, their +, their slots that take a thing from the list. JEI does its own work as always, reading the mods' plugins;
- * this only asks it. Uses nothing of JEI but its public part.
+ * VEXI JEI Bridge: what other mods made for JEI, in VEXI: their recipe pages, their +, their slots that take a thing from the list. JEI's core reads the mods' plugins as always, the
+ * stand-in's in this mod's jar or the real JEI's if that is there, but without JEI's screens; this only asks it. Uses nothing of JEI but its public part.
  */
 @Mod(value = Bridge.ID, dist = Dist.CLIENT)
 public final class Bridge {

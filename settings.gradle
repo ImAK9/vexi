@@ -12,3 +12,5 @@ rootProject.name = 'vexi'
 
 // VEXI JEI Bridge: a mod of its own, with a jar of its own, that shows other mods' JEI pages in VEXI
 include 'bridge'
+// what stands in for JEI, inside the bridge's jar
+include 'standin'

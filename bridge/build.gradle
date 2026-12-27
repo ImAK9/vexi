@@ -40,6 +40,14 @@ neoForge {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', bridge_id
         }
+        // gradlew.bat :bridge:runPack starts the plugins of the mods in bridge/run/pack/mods and times them, see PackRun
+        pack {
+            type = "gameTestServer"
+            gameDirectory = project.file('run/pack')
+            systemProperty 'neoforge.enabledGameTestNamespaces', bridge_id
+            systemProperty 'vexi.pack', 'true'
+            jvmArgument '-Xmx6G'
+        }
     }
 
     mods {
@@ -57,10 +65,18 @@ dependencies {
     compileOnly project(':')
     localRuntime project(':')
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
-    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    // the tests run with the stand-in, or with the real JEI: gradlew :bridge:runGameTestServer -PrealJei
+    if (providers.gradleProperty('realJei').present) localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    else {
+        localRuntime project(':standin')
+        localRuntime "net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:${config_version}"
+    }
+    // in the jar: the stand-in, and the library JEI keeps its settings with
+    jarJar project(':standin')
+    jarJar("net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:${config_version}") { transitive = false }
     gametestCompileOnly project(':')
     gametestCompileOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    gametestCompileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-config-api:0.7.1"
+    gametestCompileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-config-api:${config_version}"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
