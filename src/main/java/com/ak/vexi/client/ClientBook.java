@@ -9,6 +9,7 @@ import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.CreativeModeTab;
@@ -27,7 +28,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 /**
  * Keeps the book of recipes up to date: a new one is made when the server's recipes, the tags or the language change. The game's
@@ -38,8 +41,11 @@ public final class ClientBook {
     private static @Nullable RecipeMap recipes;
     /** What the server says about where things are found; nothing if it has no viewer. */
     private static Finds finds = Finds.NONE;
-    private static boolean stale;
-    /** Which making is the newest: one that is overtaken is thrown away. */
+    /** stale: a new one is needed. busy: one is being made, so the next waits for it. */
+    private static boolean stale, busy;
+    /** Mods that add their recipes to the viewer themselves: what a source has of theirs is not needed. */
+    private static Set<String> direct = Set.of();
+    /** Which making is the newest: one from before the player left is thrown away. */
     private static int making;
 
     private ClientBook() {}
@@ -59,10 +65,11 @@ public final class ClientBook {
             finds = Finds.NONE;
             book = Book.EMPTY;
             stale = false;
+            busy = false;
             making++;
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
-            if (stale && recipes != null && Minecraft.getInstance().player != null) {
+            if (stale && !busy && recipes != null && Minecraft.getInstance().player != null) {
                 stale = false;
                 start(recipes);
             }
@@ -71,6 +78,11 @@ public final class ClientBook {
 
     public static Book book() {
         return book;
+    }
+
+    /** Whether the mod of this id shows its recipes here itself. */
+    static boolean isDirect(String mod) {
+        return direct.contains(mod);
     }
 
     /** The recipes as the server sent them. */
@@ -86,17 +98,19 @@ public final class ClientBook {
     private static void start(RecipeMap map) {
         Minecraft mc = Minecraft.getInstance();
         int mine = ++making;
-        List<ItemStack> items = items(mc);
+        List<ItemStack> items = ViewerClient.listed(items(mc));
         AddKindsEvent event = new AddKindsEvent(mc.level.registryAccess(), map);
         try {
             NeoForge.EVENT_BUS.post(event);
         } catch (RuntimeException | LinkageError e) {
             Viewer.LOG.error("A mod could not add its recipes", e);
         }
+        Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(Identifier.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
         ContextMap context = SlotDisplayContext.fromLevel(mc.level);
         var brewing = mc.level.potionBrewing();
         var fuel = mc.level.fuelValues();
         Finds found = finds;
+        busy = true;
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
             List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, brewing, fuel, items));
@@ -106,9 +120,11 @@ public final class ClientBook {
             return made;
         }, Util.backgroundExecutor()).whenCompleteAsync((made, problem) -> {
             if (mine != making) return;
+            busy = false;
             if (problem != null) Viewer.LOG.error("The recipes could not be read", problem);
             else {
                 book = made;
+                direct = mods;
                 ViewerClient.OVERLAY.bookChanged();
             }
         }, mc);

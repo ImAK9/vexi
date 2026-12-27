@@ -1,0 +1,302 @@
+package com.ak.vexi.jei;
+
+import com.ak.vexi.Viewer;
+import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
+import com.ak.vexi.book.Ask;
+import com.ak.vexi.book.Book;
+import com.ak.vexi.book.GameKinds;
+import com.ak.vexi.client.Source;
+import mezz.jei.api.constants.RecipeTypes;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.ingredients.subtypes.UidContext;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.FunctionGameTestInstance;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/** What VEXI gets from JEI, asked of JEI's own core. Run by gradlew.bat runGameTestServer; not in the jar. */
+@Mod(Bridge.ID)
+public final class BridgeTests {
+    private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(Registries.TEST_FUNCTION, Bridge.ID);
+
+    private static final DeferredRegister<RecipeType<?>> TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, "testmod");
+    static final Supplier<RecipeType<Core.Squash>> SQUASHING = TYPES.register("squash", RecipeType::simple);
+
+    static {
+        add("other_mods_pages", BridgeTests::pages);
+        add("the_games_own_tabs", BridgeTests::joined);
+        add("all_of_jeis_own_recipes", BridgeTests::everything);
+        add("machines_hidden_in_jei", BridgeTests::machines);
+        add("brewing_is_not_shown_twice", BridgeTests::brewing);
+        add("texts_come_last", BridgeTests::texts);
+        add("hidden_items", BridgeTests::items);
+        add("more_stations", BridgeTests::stations);
+        add("nothing_without_jei", BridgeTests::without);
+        add("quick_in_a_big_pack", BridgeTests::quick);
+    }
+
+    private static void add(String name, Consumer<GameTestHelper> test) {
+        FUNCTIONS.register(name, () -> h -> {
+            test.accept(h);
+            h.succeed();
+        });
+    }
+
+    public BridgeTests(IEventBus bus) {
+        FUNCTIONS.register(bus);
+        TYPES.register(bus);
+        bus.addListener((RegisterGameTestsEvent event) -> {
+            Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Identifier.fromNamespaceAndPath(Bridge.ID, "plain"), new TestEnvironmentDefinition.AllOf(List.of()));
+            for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),
+                    new TestData<>(plain, Viewer.id("test/floor"), 400, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
+        });
+    }
+
+    private static void check(GameTestHelper h, boolean ok, String what) {
+        h.assertTrue(ok, Component.literal(what));
+    }
+
+    private static List<ItemStack> all(GameTestHelper h) {
+        CreativeModeTabs.tryRebuildTabContents(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess());
+        return CreativeModeTabs.searchTab().getDisplayItems().stream().map(ItemStack::copy).toList();
+    }
+
+    private static Book book(GameTestHelper h) {
+        var level = h.getLevel();
+        List<ItemStack> items = all(h);
+        return Book.make(items, GameKinds.addTo(new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<RecipeHolder<CraftingRecipe>> crafting(GameTestHelper h) {
+        List<RecipeHolder<CraftingRecipe>> all = new ArrayList<>();
+        for (RecipeHolder<?> r : h.getLevel().recipeAccess().recipeMap().values()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
+        return all;
+    }
+
+    private static ResourceKey<Recipe<?>> key(String id) {
+        return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
+    }
+
+    private static RecipeHolder<CraftingRecipe> recipe(GameTestHelper h, String id) {
+        return crafting(h).stream().filter(r -> r.id().equals(key(id))).findFirst().orElseThrow();
+    }
+
+    private static Ask ask(net.minecraft.world.level.ItemLike item) {
+        return Ask.of(new ItemStack(item));
+    }
+
+    private static List<String> tabs(List<Source.Found> found) {
+        return found.stream().filter(f -> f.count() > 0).map(f -> f.id().toString()).toList();
+    }
+
+    private static Source.Found tab(GameTestHelper h, List<Source.Found> found, String id) {
+        return found.stream().filter(f -> f.id().toString().equals(id)).findFirst().orElseThrow(() -> h.assertionException(Component.literal("no tab " + id + " in " + tabs(found))));
+    }
+
+    /** Found by what they make, what they take, a liquid too, and the machine; as large as their mod says. */
+    private static void pages(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Book book = book(h);
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE)),
+                new Core.Press(new ItemStack(Items.GOLD_INGOT), new FluidStack(Fluids.WATER, 250), new ItemStack(Items.CLOCK))));
+        var made = tab(h, jei.source.find(ask(Items.HEAVY_CORE), false, book), "testmod:press");
+        check(h, made.count() == 1 && made.stations().size() == 1 && made.stations().getFirst().is(Items.PISTON), "one way to make it, in the piston");
+        var page = made.recipe().apply(0);
+        check(h, page.live() != null && page.page().width() == 150 && page.page().height() == 40 && page.page().slots().isEmpty(), "it draws itself, 150 by 40");
+        page.live().place(100, 50);
+        check(h, page.live().under(100 + 21 + 4, 50 + 5).fluid().isSame(Fluids.LAVA) && page.live().under(100 + 105, 50 + 5).stack().is(Items.HEAVY_CORE) && page.live().under(100 + 60, 50 + 5) == null, "what the mouse is on can be looked up");
+        page.live().tick();
+        check(h, tab(h, jei.source.find(ask(Items.GOLD_INGOT), true, book), "testmod:press").count() == 1, "gold goes into one");
+        check(h, tab(h, jei.source.find(Ask.of(new FluidStack(Fluids.LAVA, 1)), true, book), "testmod:press").count() == 1, "lava goes into one");
+        check(h, tab(h, jei.source.find(ask(Items.LAVA_BUCKET), true, book), "testmod:press").count() == 1, "a bucket stands for what is in it");
+        check(h, tab(h, jei.source.find(ask(Items.PISTON), true, book), "testmod:press").count() == 2, "the machine shows both");
+        check(h, tabs(jei.source.find(ask(Items.HEAVY_CORE), true, book)).isEmpty(), "nothing takes it");
+    }
+
+    /** What VEXI has is not shown again; what a mod adds is, in VEXI's look; what is hidden in JEI is named. */
+    private static void joined(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Book book = book(h);
+        List<RecipeHolder<CraftingRecipe>> game = crafting(h);
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, game);
+        check(h, book.has(key("minecraft:piston")) && !book.has(key("testmod:piston")), "the book knows its recipes");
+        var f = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
+        check(h, f.count() == 0 && f.hidden().isEmpty(), "nothing new about pistons");
+
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, List.of(new RecipeHolder<>(key("testmod:piston"), recipe(h, "minecraft:piston").value())));
+        f = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
+        check(h, f.count() == 1, "one more way to make a piston");
+        var made = f.recipe().apply(0);
+        Page p = made.page();
+        check(h, made.live() == null && p.slots().size() == 10 && p.slots().get(4).items().getFirst().is(Items.IRON_INGOT) && p.slots().get(9).role() == Slot.Role.OUT && p.slots().get(9).items().getFirst().is(Items.PISTON), "drawn like VEXI's own");
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, List.of(new RecipeHolder<>(key("testmod:eye"), recipe(h, "minecraft:ender_eye").value())));
+        made = tab(h, jei.source.find(ask(Items.ENDER_EYE), false, book), "minecraft:crafting").recipe().apply(0);
+        check(h, made.live() == null && made.page().slots().stream().filter(s -> !s.isEmpty()).count() == 3, "one without a shape too");
+
+        jei.recipes.hideRecipes(RecipeTypes.CRAFTING, List.of(recipe(h, "minecraft:piston")));
+        f = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
+        check(h, f.hidden().equals(java.util.Set.of(key("minecraft:piston"))) && f.count() == 1, "the game's is hidden, the other stays");
+        jei.recipes.hideRecipeCategory(RecipeTypes.CRAFTING);
+        f = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
+        check(h, f.hidden().contains(key("minecraft:piston")) && f.count() == 0, "with its tab hidden nothing is left");
+    }
+
+    /** Every item looked up with all that JEI has for the game: what still comes beside VEXI's own is only what VEXI lacks. */
+    private static void everything(GameTestHelper h) {
+        List<ItemStack> items = all(h);
+        Core jei = new Core(h, items);
+        jei.fill(h);
+        Book book = book(h);
+        for (boolean uses : new boolean[]{false, true}) {
+            Map<String, Integer> more = new TreeMap<>();
+            for (ItemStack s : items) for (Source.Found f : jei.source.find(Ask.of(s), uses, book)) if (f.count() > 0) more.merge(f.id().getPath() + " " + s.getItem(), f.count(), Math::max);
+            Viewer.LOG.info("JEI adds, {}: {}", uses ? "uses" : "recipes", more);
+            check(h, more.keySet().stream().noneMatch(k -> k.startsWith("brewing")), "all brewing is VEXI's");
+            if (!uses) check(h, more.keySet().equals(java.util.Set.of("crafting minecraft:firework_rocket", "crafting minecraft:firework_star", "crafting minecraft:shield")), "only what the game itself does not say how to make: " + more.keySet());
+        }
+    }
+
+    /** A mod's machine whose recipes come from files: JEI has its page, so VEXI makes no plain one, not even when the pack hides it. */
+    private static void machines(GameTestHelper h) {
+        var recipe = new RecipeHolder<>(key("testmod:squash"), new Core.Squash(new ItemStack(Items.COAL), new ItemStack(Items.DIAMOND)));
+        var level = h.getLevel();
+        List<ItemStack> items = all(h);
+        for (int round = 0; round < 3; round++) {
+            Core jei = new Core(h, items);
+            jei.recipes.addRecipes(Core.SQUASH, List.of(recipe));
+            if (round == 1) jei.recipes.hideRecipeCategory(Core.SQUASH);
+            if (round == 2) jei.recipes.hideRecipes(Core.SQUASH, List.of(recipe));
+            AddKindsEvent event = new AddKindsEvent(level.registryAccess(), RecipeMap.create(List.of(recipe)));
+            check(h, kinds(h, event, items).contains("testmod:squash"), "without JEI there is a plain page");
+            jei.source.claim(event);
+            check(h, event.isClaimed(SQUASHING.get()) && !kinds(h, event, items).contains("testmod:squash"), "with it there is none, round " + round);
+            check(h, tabs(jei.source.find(ask(Items.DIAMOND), false, Book.EMPTY)).contains("testmod:squash") == (round == 0), "JEI's is there unless it is hidden, round " + round);
+        }
+    }
+
+    private static List<String> kinds(GameTestHelper h, AddKindsEvent event, List<ItemStack> items) {
+        var level = h.getLevel();
+        return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().map(k -> k.id().toString()).toList();
+    }
+
+    private static void brewing(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Book book = book(h);
+        ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER), awkward = PotionContents.createItemStack(Items.POTION, Potions.AWKWARD);
+        jei.recipes.addRecipes(RecipeTypes.BREWING, List.of(Core.brew(water, new ItemStack(Items.NETHER_WART), awkward), Core.brew(water, new ItemStack(Items.DIRT), awkward)));
+        var f = tab(h, jei.source.find(Ask.of(awkward), false, book), "minecraft:brewing");
+        check(h, f.count() == 1, "only the one with dirt is new, not " + f.count());
+    }
+
+    private static void texts(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        jei.recipes.addRecipes(Core.TEXT, List.of("Iron is found below the ground."));
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
+        check(h, tabs(jei.source.find(ask(Items.IRON_INGOT), true, book(h))).equals(List.of("testmod:press", "jei:information")), "the text is behind the recipes");
+        check(h, tabs(jei.source.find(ask(Items.IRON_INGOT), false, book(h))).equals(List.of("jei:information")), "and with the recipes too");
+    }
+
+    /** Taken out while the game runs, hidden, and added. */
+    private static void items(GameTestHelper h) {
+        List<ItemStack> all = all(h);
+        ItemStack named = new ItemStack(Items.BEDROCK);
+        Core jei = new Core(h, all.stream().filter(s -> !s.is(Items.BEDROCK)).toList());
+        check(h, jei.source.items(all.stream().filter(s -> !s.is(Items.BEDROCK)).toList()).size() == all.size() - 1, "all of them at first");
+        jei.ingredients.removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, List.of(new ItemStack(Items.DIRT)));
+        jei.visible.hideIngredients(VanillaTypes.ITEM_STACK, List.of(new ItemStack(Items.STONE)), List.of(UidContext.Ingredient));
+        jei.ingredients.addIngredientsAtRuntime(VanillaTypes.ITEM_STACK, List.of(named));
+        List<ItemStack> list = jei.source.items(all.stream().filter(s -> !s.is(Items.BEDROCK)).toList());
+        check(h, list.stream().noneMatch(s -> s.is(Items.DIRT)), "dirt was taken out");
+        check(h, list.stream().noneMatch(s -> s.is(Items.STONE)), "stone was hidden");
+        check(h, list.getLast().is(Items.BEDROCK), "bedrock was added at the end");
+        check(h, list.size() == all.size() - 2, "nothing else changed");
+        long potions = all.stream().filter(s -> s.is(Items.POTION)).count();
+        check(h, list.stream().filter(s -> s.is(Items.POTION)).count() == potions, "every potion is there");
+    }
+
+    private static void stations(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
+        var level = h.getLevel();
+        AddKindsEvent event = new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap());
+        jei.source.claim(event);
+        check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
+        List<ItemStack> items = all(h);
+        Kind<?> crafting = GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
+        check(h, crafting.stations().stream().filter(s -> s.is(Items.CRAFTING_TABLE)).count() == 1 && crafting.stations().stream().anyMatch(s -> s.is(Items.CARTOGRAPHY_TABLE)), "a mod's table is a station too, and none is there twice");
+    }
+
+    private static void without(GameTestHelper h) {
+        JeiSource source = new JeiSource();
+        List<ItemStack> items = all(h);
+        check(h, source.find(ask(Items.PISTON), false, book(h)).isEmpty() && source.items(items) == items, "nothing before JEI is ready");
+    }
+
+    /** The item list of a very big pack, compared on the game's thread. */
+    private static void big(GameTestHelper h) {
+        List<ItemStack> many = new ArrayList<>(all(h));
+        for (int i = 0; many.size() < 60_000; i++) many.add(many.get(i % 1000).copyWithCount(1));
+        Core jei = new Core(h, all(h));
+        long a = System.nanoTime();
+        jei.source.items(many);
+        long b = System.nanoTime();
+        Viewer.LOG.info("20,000 recipes: a list of 60,000 items in {} ms", (b - a) / 1e6);
+        check(h, b - a < 500_000_000L, "the list must not stop the game");
+    }
+
+    /** How long a click takes with as many recipes as a large pack has. */
+    private static void quick(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Book book = book(h);
+        List<RecipeHolder<CraftingRecipe>> game = crafting(h).stream().filter(r -> r.value() instanceof ShapedRecipe).toList(), many = new ArrayList<>(game);
+        for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
+        for (int round = 0; round < 3; round++) {
+            long a = System.nanoTime();
+            var one = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
+            long b = System.nanoTime();
+            var all = tab(h, jei.source.find(ask(Items.CRAFTING_TABLE), true, book), "minecraft:crafting");
+            long c = System.nanoTime();
+            jei.source.items(all(h));
+            long d = System.nanoTime();
+            Viewer.LOG.info("20,000 recipes: a piston's {} in {} ms, all {} of the table's in {} ms, the item list in {} ms", one.count(), (b - a) / 1e6, all.count(), (c - b) / 1e6, (d - c) / 1e6);
+            if (round == 2) big(h);
+            if (round == 2) check(h, b - a < 100_000_000L && c - b < 1_500_000_000L, "a click must not be felt: see the log");
+        }
+    }
+}

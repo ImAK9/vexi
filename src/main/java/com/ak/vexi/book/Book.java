@@ -16,7 +16,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
@@ -39,9 +41,10 @@ public final class Book {
     private final Reference2ObjectOpenHashMap<Object, int[]> makes, uses;
     /** The kinds an item is a station of. */
     private final Reference2ObjectOpenHashMap<Item, int[]> works;
+    private final Set<ResourceKey<Recipe<?>>> keys;
 
     private Book(Shelf shelf, List<Kind<?>> kinds, Object[] recipes, int[] start, Reference2ObjectOpenHashMap<Object, int[]> makes,
-                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works) {
+                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works, Set<ResourceKey<Recipe<?>>> keys) {
         this.shelf = shelf;
         this.kinds = kinds;
         this.recipes = recipes;
@@ -49,6 +52,7 @@ public final class Book {
         this.makes = makes;
         this.uses = uses;
         this.works = works;
+        this.keys = keys;
     }
 
     /** What one recipe holds, until its number is known. */
@@ -69,6 +73,7 @@ public final class Book {
         start.add(0);
         Reference2ObjectOpenHashMap<Object, IntArrayList> makes = new Reference2ObjectOpenHashMap<>(), uses = new Reference2ObjectOpenHashMap<>();
         Reference2ObjectOpenHashMap<Item, IntArrayList> works = new Reference2ObjectOpenHashMap<>();
+        Set<ResourceKey<Recipe<?>>> keys = new HashSet<>();
         for (Kind<?> k : kinds) {
             List<Entry> entries = read(k, place);
             if (entries.isEmpty()) continue;
@@ -76,6 +81,8 @@ public final class Book {
             for (Entry e : entries) {
                 int number = all.size();
                 all.add(e.recipe);
+                ResourceKey<Recipe<?>> key = key(k, e.recipe);
+                if (key != null) keys.add(key);
                 for (Object o : e.in) put(uses, o, number);
                 for (Object o : e.out) put(makes, o, number);
             }
@@ -83,7 +90,7 @@ public final class Book {
             kept.add(k);
             start.add(all.size());
         }
-        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), pack(makes), pack(uses), pack(works));
+        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), pack(makes), pack(uses), pack(works), keys);
     }
 
     private static <R> List<Entry> read(Kind<R> kind, Reference2IntOpenHashMap<Item> place) {
@@ -133,6 +140,11 @@ public final class Book {
 
     public int size() {
         return recipes.length;
+    }
+
+    /** Whether a page here shows this recipe. */
+    public boolean has(ResourceKey<Recipe<?>> key) {
+        return keys.contains(key);
     }
 
     public List<Kind<?>> kinds() {

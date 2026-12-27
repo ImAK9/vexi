@@ -1,0 +1,122 @@
+package com.ak.vexi.jei;
+
+import com.ak.vexi.book.Ask;
+import com.ak.vexi.client.Source;
+import com.mojang.blaze3d.platform.InputConstants;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.IRecipeLayoutDrawable;
+import mezz.jei.api.gui.inputs.IJeiUserInput;
+import mezz.jei.api.gui.inputs.RecipeSlotUnderMouse;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.neoforge.NeoForgeTypes;
+import mezz.jei.api.runtime.IJeiKeyMapping;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.InputWithModifiers;
+import org.jspecify.annotations.Nullable;
+
+import java.util.function.BooleanSupplier;
+
+/** One recipe that is drawn by the mod it is from, with JEI's help. Their code runs here: what fails is said once and then left alone. */
+final class JeiPage implements Source.Live {
+    private final IRecipeLayoutDrawable<?> layout;
+    private boolean failed;
+
+    JeiPage(IRecipeLayoutDrawable<?> layout) {
+        this.layout = layout;
+    }
+
+    @Override
+    public void place(int x, int y) {
+        layout.setPosition(x, y);
+    }
+
+    @Override
+    public void draw(GuiGraphicsExtractor g, int mx, int my) {
+        layout.drawRecipe(g, mx, my);   // VEXI takes care of what goes wrong while drawing
+    }
+
+    @Override
+    public void tip(GuiGraphicsExtractor g, int mx, int my) {
+        layout.drawOverlays(g, mx, my);
+    }
+
+    @Override
+    public @Nullable Ask under(double mx, double my) {
+        Ask[] found = {null};
+        guard(() -> {
+            found[0] = layout.getSlotUnderMouse(mx, my).map(RecipeSlotUnderMouse::slot).flatMap(s -> s.getDisplayedIngredient()).map(JeiPage::ask).orElse(null);
+            return true;
+        });
+        return found[0];
+    }
+
+    /** An item or a liquid; other things some mods have can not be looked up here. */
+    static @Nullable Ask ask(ITypedIngredient<?> thing) {
+        var item = thing.getIngredient(VanillaTypes.ITEM_STACK);
+        if (item.isPresent()) return Ask.of(item.get());
+        return thing.getIngredient(NeoForgeTypes.FLUID_STACK).map(Ask::of).orElse(null);
+    }
+
+    @Override
+    public void tick() {
+        guard(() -> {
+            layout.tick();
+            return true;
+        });
+    }
+
+    @Override
+    public boolean press(double mx, double my, InputConstants.Key key, InputWithModifiers with, boolean down) {
+        // JEI calls it simulated when a button goes down, and real when it comes up; a key is real at once
+        return guard(() -> layout.getInputHandler().handleInput(mx, my, new Input(key, with, down && key.getType() == InputConstants.Type.MOUSE)));
+    }
+
+    @Override
+    public boolean drag(double mx, double my, InputConstants.Key button, double dx, double dy) {
+        return guard(() -> layout.getInputHandler().handleMouseDragged(mx, my, button, dx, dy));
+    }
+
+    @Override
+    public boolean scroll(double mx, double my, double dx, double dy) {
+        return guard(() -> layout.getInputHandler().handleMouseScrolled(mx, my, dx, dy));
+    }
+
+    private boolean guard(BooleanSupplier does) {
+        if (failed) return false;
+        try {
+            return does.getAsBoolean();
+        } catch (RuntimeException | LinkageError e) {
+            failed = true;
+            Bridge.LOG.error("A recipe of {} failed", layout.getRecipeCategory().getRecipeType().getUid(), e);
+            return false;
+        }
+    }
+
+    private record Input(InputConstants.Key key, InputWithModifiers with, boolean isSimulate) implements IJeiUserInput {
+        @Override
+        public InputConstants.Key getKey() {
+            return key;
+        }
+
+        @Override
+        public int getModifiers() {
+            return with.modifiers();
+        }
+
+        @Override
+        public InputWithModifiers getInputWithModifiers() {
+            return with;
+        }
+
+        @Override
+        public boolean is(KeyMapping mapping) {
+            return mapping.isActiveAndMatches(key);
+        }
+
+        @Override
+        public boolean is(IJeiKeyMapping mapping) {
+            return mapping.isActiveAndMatches(key);
+        }
+    }
+}

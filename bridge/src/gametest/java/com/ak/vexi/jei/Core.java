@@ -1,0 +1,428 @@
+package com.ak.vexi.jei;
+
+import com.google.common.collect.ImmutableListMultimap;
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.constants.RecipeTypes;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.IIngredientAcceptor;
+import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.helpers.IJeiHelpers;
+import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.neoforge.NeoForgeTypes;
+import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.recipe.types.IRecipeType;
+import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
+import mezz.jei.api.registration.IModIngredientRegistration;
+import mezz.jei.api.runtime.IJeiRuntime;
+import mezz.jei.common.Internal;
+import mezz.jei.common.config.IClientConfigs;
+import mezz.jei.common.config.IClientToggleState;
+import mezz.jei.common.gui.textures.Textures;
+import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.platform.Services;
+import mezz.jei.common.recipes.BrewingExtensionHelper;
+import mezz.jei.common.util.RegistryUtil;
+import mezz.jei.common.util.StackHelper;
+import mezz.jei.library.config.EditModeConfig;
+import mezz.jei.library.config.RecipeCategorySortingConfig;
+import mezz.jei.library.focus.FocusFactory;
+import mezz.jei.library.gui.helpers.GuiHelper;
+import mezz.jei.library.ingredients.IngredientBlacklistInternal;
+import mezz.jei.library.ingredients.IngredientManager;
+import mezz.jei.library.ingredients.IngredientVisibility;
+import mezz.jei.library.ingredients.subtypes.SubtypeInterpreters;
+import mezz.jei.library.ingredients.subtypes.SubtypeManager;
+import mezz.jei.library.load.registration.IngredientManagerBuilder;
+import mezz.jei.library.plugins.vanilla.crafting.CraftingCategoryExtension;
+import mezz.jei.library.plugins.vanilla.crafting.CraftingRecipeCategory;
+import mezz.jei.library.plugins.vanilla.ingredients.ItemStackHelper;
+import mezz.jei.library.plugins.vanilla.ingredients.fluid.FluidIngredientHelper;
+import mezz.jei.library.plugins.vanilla.VanillaRecipeFactory;
+import mezz.jei.library.plugins.vanilla.crafting.FireworkRocketRecipeCategoryExtension;
+import mezz.jei.library.plugins.vanilla.crafting.FireworkStarRecipeCategoryExtension;
+import mezz.jei.library.plugins.vanilla.crafting.VanillaRecipes;
+import mezz.jei.library.plugins.vanilla.crafting.replacers.IRecipeReplacer;
+import mezz.jei.library.plugins.vanilla.crafting.replacers.ShieldDecorationRecipeMaker;
+import mezz.jei.library.plugins.vanilla.crafting.replacers.TippedArrowRecipeMaker;
+import mezz.jei.library.recipes.RecipeManager;
+import mezz.jei.library.recipes.RecipeManagerInternal;
+import mezz.jei.neoforge.platform.FluidHelper;
+import net.mezzdev.config.api.sorting.ISortingConfig;
+import net.mezzdev.config.api.sorting.ISortingSnapshot;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.FireworkRocketRecipe;
+import net.minecraft.world.item.crafting.FireworkStarFadeRecipe;
+import net.minecraft.world.item.crafting.FireworkStarRecipe;
+import net.minecraft.world.item.crafting.PlacementInfo;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.minecraft.world.item.crafting.display.StonecutterRecipeDisplay;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
+import org.jspecify.annotations.Nullable;
+
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * JEI's own core with a small mod's pages in it, put together the way JEI does when a world is joined, only without a client: so the
+ * tests ask the real thing. Only drawing needs the game's window.
+ */
+final class Core {
+    /** One recipe of the mod: a machine that presses. */
+    record Press(ItemStack in, FluidStack with, ItemStack out) {}
+
+    static final IRecipeType<Press> PRESS = IRecipeType.create("testmod", "press", Press.class);
+    /** A mod's recipe that comes with the game's others, from a file. */
+    record Squash(ItemStack in, ItemStack out) implements Recipe<SingleRecipeInput> {
+        @Override
+        public boolean matches(SingleRecipeInput input, Level level) {
+            return false;
+        }
+
+        @Override
+        public ItemStack assemble(SingleRecipeInput input) {
+            return out.copy();
+        }
+
+        @Override
+        public boolean showNotification() {
+            return false;
+        }
+
+        @Override
+        public String group() {
+            return "";
+        }
+
+        @Override
+        public RecipeSerializer<Squash> getSerializer() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public RecipeType<Squash> getType() {
+            return BridgeTests.SQUASHING.get();
+        }
+
+        @Override
+        public PlacementInfo placementInfo() {
+            return PlacementInfo.NOT_PLACEABLE;
+        }
+
+        @Override
+        public RecipeBookCategory recipeBookCategory() {
+            return RecipeBookCategories.CRAFTING_MISC;
+        }
+
+        @Override
+        public List<RecipeDisplay> display() {
+            return List.of(new StonecutterRecipeDisplay(new SlotDisplay.ItemSlotDisplay(in.getItem()), new SlotDisplay.ItemSlotDisplay(out.getItem()), new SlotDisplay.ItemSlotDisplay(Items.PISTON)));
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static final IRecipeType<RecipeHolder<Squash>> SQUASH = (IRecipeType) IRecipeType.create("testmod", "squash", RecipeHolder.class);
+    static final IRecipeType<String> TEXT = IRecipeType.create("jei", "information", String.class);
+
+    final IngredientManager ingredients;
+    final IngredientVisibility visible;
+    final RecipeManager recipes;
+    final FocusFactory focuses;
+    final CraftingRecipeCategory crafting;
+    final ContextMap context;
+    final JeiSource source = new JeiSource();
+
+    /** A page with slots and nothing else. */
+    private record Plain<T>(IRecipeType<T> type, int width, int height, Fill<T> fill) implements IRecipeCategory<T> {
+        interface Fill<T> {
+            void set(IRecipeLayoutBuilder builder, T recipe);
+        }
+
+        @Override
+        public IRecipeType<T> getRecipeType() {
+            return type;
+        }
+
+        @Override
+        public Component getTitle() {
+            return Component.literal(type.getUid().getPath());
+        }
+
+        @Override
+        public int getWidth() {
+            return width;
+        }
+
+        @Override
+        public int getHeight() {
+            return height;
+        }
+
+        @Override
+        public @Nullable IDrawable getIcon() {
+            return null;
+        }
+
+        @Override
+        public void setRecipe(IRecipeLayoutBuilder builder, T recipe, IFocusGroup focuses) {
+            fill.set(builder, recipe);
+        }
+
+        @Override
+        public @Nullable Identifier getIdentifier(T recipe) {
+            return null;
+        }
+    }
+
+    private static final class NoPicture<T> implements IIngredientRenderer<T> {
+        @Override
+        @SuppressWarnings("removal")
+        public void render(GuiGraphicsExtractor g, T thing) {}
+
+        @Override
+        @SuppressWarnings("removal")
+        public List<Component> getTooltip(T thing, TooltipFlag flag) {
+            return List.of();
+        }
+    }
+
+    Core(GameTestHelper h, List<ItemStack> items) {
+        var level = h.getLevel();
+        context = SlotDisplayContext.fromLevel(level);
+        RegistryUtil.setRegistryAccess(level.registryAccess());
+        Internal.setClientConfigs(settings(IClientConfigs.class));
+        Internal.setKeyMappings((IInternalKeyMappings) Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{IInternalKeyMappings.class}, (self, m, args) -> m.getReturnType().isInterface() ? none(m.getReturnType()) : null));   // no key is down
+        try {
+            var textures = Internal.class.getDeclaredField("textures");
+            textures.setAccessible(true);
+            textures.set(null, new Textures(null));   // its pictures are only looked up when drawn
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        SubtypeInterpreters kinds = new SubtypeInterpreters();
+        for (var potion : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION, Items.TIPPED_ARROW)) kinds.addInterpreter(VanillaTypes.ITEM_STACK, potion, (stack, use) -> stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().orElse(null));
+        SubtypeManager subtypes = new SubtypeManager(kinds);
+        IngredientManagerBuilder builder = new IngredientManagerBuilder(subtypes, none(mezz.jei.api.helpers.IColorHelper.class), context);
+        builder.registerIngredients(new IModPlugin() {
+            @Override
+            public Identifier getPluginUid() {
+                return Identifier.fromNamespaceAndPath("testmod", "plugin");
+            }
+
+            @Override
+            @SuppressWarnings("removal")
+            public void registerIngredients(IModIngredientRegistration to) {
+                to.register(VanillaTypes.ITEM_STACK, items, new ItemStackHelper(new StackHelper(subtypes), to.getColorHelper()), new NoPicture<>(), ItemStack.CODEC);
+                to.register(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(Fluids.WATER, 1000), new FluidStack(Fluids.LAVA, 1000)), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), new FluidHelper()), new NoPicture<>(), FluidStack.CODEC);
+            }
+        });
+        ingredients = builder.build();
+        focuses = new FocusFactory(ingredients);
+        IngredientBlacklistInternal blacklist = new IngredientBlacklistInternal(ingredients);
+        ingredients.registerIngredientListener(blacklist);
+        visible = new IngredientVisibility(blacklist, none(IClientToggleState.class), new EditModeConfig(new EditModeConfig.ISerializer() {
+            @Override
+            public void initialize(EditModeConfig config) {}
+
+            @Override
+            public void save(EditModeConfig config) {}
+
+            @Override
+            public void load(EditModeConfig config) {}
+        }, ingredients), ingredients);
+        GuiHelper gui = new GuiHelper(ingredients, context);
+        IJeiHelpers helpers = answers(IJeiHelpers.class, Map.of("getIngredientVisibility", visible, "getGuiHelper", gui));
+        Internal.setRuntime(answers(IJeiRuntime.class, Map.of("getJeiHelpers", helpers)));   // JEI's pages ask for it
+
+        crafting = new CraftingRecipeCategory(gui);
+        var platform = Services.PLATFORM.getRecipeHelper();
+        crafting.addExtension(FireworkRocketRecipe.class, new FireworkRocketRecipeCategoryExtension(platform));
+        FireworkStarRecipeCategoryExtension stars = new FireworkStarRecipeCategoryExtension(platform);
+        crafting.addExtension(FireworkStarRecipe.class, stars);
+        crafting.addExtension(FireworkStarFadeRecipe.class, stars);
+        crafting.addExtension(CraftingRecipe.class, new CraftingCategoryExtension());
+        List<IRecipeCategory<?>> categories = List.of(crafting,
+                new Plain<>(RecipeTypes.BREWING, 100, 60, (b, r) -> {
+                    b.addSlot(RecipeIngredientRole.INPUT, 0, 0).addItemStacks(r.getPotionInputs());
+                    b.addSlot(RecipeIngredientRole.INPUT, 20, 0).addItemStacks(r.getIngredients());
+                    b.addSlot(RecipeIngredientRole.OUTPUT, 40, 0).add(r.getPotionOutput());
+                }),
+                new Plain<>(PRESS, 150, 40, (b, r) -> {
+                    b.addSlot(RecipeIngredientRole.INPUT, 1, 1).add(r.in);
+                    b.addSlot(RecipeIngredientRole.INPUT, 21, 1).add(NeoForgeTypes.FLUID_STACK, r.with);
+                    b.addSlot(RecipeIngredientRole.OUTPUT, 101, 1).add(r.out);
+                }),
+                new Plain<>(SQUASH, 80, 20, (b, r) -> {
+                    b.addSlot(RecipeIngredientRole.INPUT, 1, 1).add(r.value().in);
+                    b.addSlot(RecipeIngredientRole.OUTPUT, 41, 1).add(r.value().out);
+                }),
+                new Plain<>(TEXT, 170, 125, (b, r) -> {
+                    b.addSlot(RecipeIngredientRole.INPUT, 77, 1).add(new ItemStack(Items.IRON_INGOT));
+                    b.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).add(new ItemStack(Items.IRON_INGOT));
+                }));
+        ImmutableListMultimap.Builder<IRecipeType<?>, Consumer<IIngredientAcceptor<?>>> stations = ImmutableListMultimap.builder();
+        stations.put(PRESS, a -> a.add(new ItemStack(Items.PISTON)));
+        stations.put(RecipeTypes.CRAFTING, a -> a.add(new ItemStack(Items.CRAFTING_TABLE)));
+        stations.put(RecipeTypes.CRAFTING, a -> a.add(new ItemStack(Items.CARTOGRAPHY_TABLE)));
+        recipes = new RecipeManager(new RecipeManagerInternal(categories, stations.build(), ingredients, context, new RecipeCategorySortingConfig(new Unsorted()), visible), ingredients, ImmutableListMultimap.of(), List.of(), context);
+        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses));
+    }
+
+    /** All that JEI itself puts in for the game: crafting with what it takes apart, and brewing. */
+    void fill(GameTestHelper h) {
+        var level = h.getLevel();
+        var factory = new VanillaRecipeFactory(ingredients.getIngredientHelper(VanillaTypes.ITEM_STACK), context);
+        var found = new VanillaRecipes(level.recipeAccess().recipeMap()).getCraftingRecipes(crafting);
+        recipes.addRecipes(RecipeTypes.CRAFTING, found.getHandled());
+        List<RecipeHolder<CraftingRecipe>> parts = new ArrayList<>();
+        for (IRecipeReplacer r : List.of(new TippedArrowRecipeMaker(factory), new ShieldDecorationRecipeMaker(Services.PLATFORM.getRecipeHelper())))
+            for (RecipeHolder<CraftingRecipe> whole : found.getUnhandled()) r.replace(whole, part -> {
+                crafting.addReplacementSource(part, whole);
+                parts.add(part);
+            });
+        recipes.addRecipes(RecipeTypes.CRAFTING, parts);
+        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.potionBrewing(), context, new BrewingExtensionHelper()));
+    }
+
+    static IJeiBrewingRecipe brew(ItemStack from, ItemStack with, ItemStack to) {
+        return new IJeiBrewingRecipe() {
+            @Override
+            public List<ItemStack> getPotionInputs() {
+                return List.of(from);
+            }
+
+            @Override
+            public List<ItemStack> getIngredients() {
+                return List.of(with);
+            }
+
+            @Override
+            public ItemStack getPotionOutput() {
+                return to;
+            }
+
+            @Override
+            public int getBrewingSteps() {
+                return 1;
+            }
+
+            @Override
+            public Identifier getUid() {
+                return Identifier.fromNamespaceAndPath("testmod", "brew");
+            }
+        };
+    }
+
+    /** An interface whose methods say false, null or nothing. */
+    private static <T> T none(Class<T> type) {
+        return answers(type, Map.of());
+    }
+
+    private static <T> T answers(Class<T> type, Map<String, Object> answers) {
+        return type.cast(Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{type}, (self, m, args) -> answers.containsKey(m.getName()) ? answers.get(m.getName())
+                : m.getReturnType() == boolean.class ? (Object) false : m.getName().equals("hashCode") ? (Object) 0 : m.getReturnType() == int.class ? (Object) 0 : m.getReturnType() == Runnable.class ? (Runnable) () -> {} : null));
+    }
+
+    /** JEI's settings, every one of them off, 0 or the first choice. */
+    private static <T> T settings(Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{type}, (self, m, args) -> {
+            if (!(m.getGenericReturnType() instanceof ParameterizedType p) || !m.getReturnType().getSimpleName().equals("IConfigValue"))
+                return m.getReturnType().isInterface() ? settings(m.getReturnType()) : null;
+            Object value = p.getActualTypeArguments()[0] == Boolean.class ? (Object) false : p.getActualTypeArguments()[0] == Integer.class ? (Object) 0
+                    : p.getActualTypeArguments()[0] instanceof Class<?> c && c.isEnum() ? c.getEnumConstants()[0] : List.of();
+            return Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{m.getReturnType()}, (s, get, a) -> get.getReturnType() == Runnable.class ? (Runnable) () -> {} : value);
+        }));
+    }
+
+    /** JEI's order of tabs: as they come, all of them shown. */
+    private static final class Unsorted implements ISortingConfig<String> {
+        @Override
+        public List<String> getSortedValues(java.util.Collection<String> all) {
+            return List.copyOf(all);
+        }
+
+        @Override
+        public ISortingSnapshot<String> getSnapshot(java.util.Collection<String> all) {
+            List<String> order = List.copyOf(all);
+            return new ISortingSnapshot<>() {
+                @Override
+                public List<String> getSortedValues() {
+                    return order;
+                }
+
+                @Override
+                public boolean isVisible(String value) {
+                    return true;
+                }
+
+                @Override
+                public Comparator<String> getComparator() {
+                    return Comparator.comparingInt(order::indexOf);
+                }
+            };
+        }
+
+        @Override
+        public List<String> getDefaultSortedValues(java.util.Collection<String> all) {
+            return List.copyOf(all);
+        }
+
+        @Override
+        public boolean setSortedValues(java.util.Collection<String> all, List<String> sorted) {
+            return false;
+        }
+
+        @Override
+        public Comparator<String> getComparator(java.util.Collection<String> all) {
+            return getSnapshot(all).getComparator();
+        }
+
+        @Override
+        public boolean isVisible(java.util.Collection<String> all, String value) {
+            return true;
+        }
+
+        @Override
+        public boolean allowsRemovingValues() {
+            return false;
+        }
+
+        @Override
+        public Runnable addChangeListener(Runnable listener) {
+            return () -> {};
+        }
+
+        @Override
+        public ISortingConfig<String> setLegacyMigration(List<java.nio.file.Path> paths, net.mezzdev.config.api.migration.ISortingConfigMigrator<String> migrator) {
+            return this;
+        }
+    }
+}

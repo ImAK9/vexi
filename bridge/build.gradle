@@ -1,0 +1,87 @@
+// VEXI JEI Bridge: other mods' JEI pages in VEXI. Its own mod; VEXI itself knows nothing of JEI.
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = bridge_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' } }
+}
+
+sourceSets {
+    // the tests see all of JEI, the mod only its public part; not in the jar
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+neoForge {
+    version = project.neo_version
+    addModdingDependenciesTo sourceSets.gametest
+
+    runs {
+        // gradlew.bat runGameTestServer runs these beside VEXI's own
+        gameTestServer {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', bridge_id
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(project(':').sourceSets.main)
+        }
+        "${bridge_id}" {
+            sourceSet(sourceSets.main)
+            sourceSet(sourceSets.gametest)
+        }
+    }
+}
+
+dependencies {
+    compileOnly project(':')
+    localRuntime project(':')
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    gametestCompileOnly project(':')
+    gametestCompileOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    gametestCompileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-config-api:0.7.1"
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            mod_id                 : mod_id,
+            bridge_id              : bridge_id,
+            bridge_name            : bridge_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            jei_version            : jei_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

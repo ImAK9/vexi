@@ -1,0 +1,39 @@
+modLoader="javafml"
+license="${mod_license}"
+
+[[mods]]
+modId="${bridge_id}"
+version="${mod_version}"
+displayName="${bridge_name}"
+authors="AK"
+description='''
+Shows the recipe pages other mods made for JEI in VEXI. Needs both VEXI and JEI. Not made by the makers of JEI.
+'''
+
+[[dependencies.${bridge_id}]]
+    modId="${mod_id}"
+    type="required"
+    versionRange="[${mod_version},)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${bridge_id}]]
+    modId="jei"
+    type="required"
+    versionRange="[${jei_version},)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${bridge_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${bridge_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"

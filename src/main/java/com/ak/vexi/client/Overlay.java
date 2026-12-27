@@ -172,7 +172,7 @@ final class Overlay {
                 taken.add(new Places.Taken(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
             }
         } else {
-            w = RecipeScreen.WIDTH + 24;   // with room for the arrows beside the tabs
+            w = ((RecipeScreen) s).wide() + 24;   // with room for the arrows beside the tabs
             x = (s.width - w) / 2;
             to = x;
         }
