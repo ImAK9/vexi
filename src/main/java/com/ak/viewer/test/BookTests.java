@@ -1,0 +1,176 @@
+package com.ak.viewer.test;
+
+import com.ak.viewer.api.AddKindsEvent;
+import com.ak.viewer.api.Kind;
+import com.ak.viewer.api.Page;
+import com.ak.viewer.api.Slot;
+import com.ak.viewer.book.Ask;
+import com.ak.viewer.book.Book;
+import com.ak.viewer.book.GameKinds;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.fluids.FluidStack;
+
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
+
+/** What is found when an item is looked up, on the game's real recipes. */
+final class BookTests {
+    private static Book game;
+
+    private BookTests() {}
+
+    static List<ItemStack> items(GameTestHelper h) {
+        CreativeModeTabs.tryRebuildTabContents(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess());
+        return CreativeModeTabs.searchTab().getDisplayItems().stream().map(ItemStack::copy).toList();
+    }
+
+    static Book make(GameTestHelper h, Consumer<AddKindsEvent> more) {
+        var level = h.getLevel();
+        AddKindsEvent event = new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap());
+        more.accept(event);
+        List<ItemStack> items = items(h);
+        return Book.make(items, GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items),
+                id -> ModList.get().getModContainerById(id).map(m -> m.getModInfo().getDisplayName()).orElse(id));
+    }
+
+    static Book game(GameTestHelper h) {
+        if (game == null) game = make(h, e -> {});
+        return game;
+    }
+
+    static List<String> kinds(List<Book.Tab> tabs) {
+        return tabs.stream().map(t -> t.kind().id().getPath()).toList();
+    }
+
+    static void check(GameTestHelper h, boolean ok, String what) {
+        h.assertTrue(ok, Component.literal(what));
+    }
+
+    static void same(GameTestHelper h, Object is, Object should, String what) {
+        check(h, should.equals(is), what + ": " + is + ", should be " + should);
+    }
+
+    static void everyPage(GameTestHelper h) {
+        Book book = game(h);
+        same(h, kinds(IntStream.of(0).boxed().flatMap(i -> book.kinds().stream().map(k -> new Book.Tab(k, new int[0]))).toList()),
+                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel"), "the game's kinds");
+        check(h, book.size() > 1500, "only " + book.size() + " recipes");
+        for (int i = 0; i < book.size(); i++) {
+            Page p = book.page(i);
+            check(h, p != null, "recipe " + i + " has no page");
+            check(h, p.width() + 21 <= 166 && p.height() <= 90, "a page is " + p.width() + " by " + p.height());
+            for (int a = 0; a < p.slots().size(); a++) {
+                Slot s = p.slots().get(a);
+                check(h, s.x() >= 0 && s.y() >= 0 && s.x() + s.size() <= p.width() && s.y() + s.size() <= p.height(), "a slot sticks out of the page of " + book.key(i));
+                check(h, p.arrowX() < 0 || s.x() + s.size() <= p.arrowX() || s.x() >= p.arrowX() + Page.ARROW_W, "a slot lies on the arrow of " + book.key(i));
+                for (int b = 0; b < a; b++) {
+                    Slot o = p.slots().get(b);
+                    check(h, s.x() >= o.x() + o.size() || o.x() >= s.x() + s.size() || s.y() >= o.y() + o.size() || o.y() >= s.y() + s.size(), "two slots lie on each other in " + book.key(i));
+                }
+            }
+        }
+        for (Kind<?> k : book.kinds()) check(h, !k.icon().isEmpty(), k.id() + " has no icon");
+    }
+
+    private static Ask ask(Item item) {
+        return Ask.of(new ItemStack(item));
+    }
+
+    static void recipes(GameTestHelper h) {
+        Book book = game(h);
+        same(h, kinds(book.recipes(ask(Items.IRON_INGOT))), List.of("crafting", "smelting", "blasting"), "ways to make an iron ingot");
+        same(h, book.recipes(ask(Items.IRON_INGOT)).getFirst().recipes().length, 2, "ways to craft an iron ingot");
+        same(h, book.recipes(ask(Items.BEDROCK)).size(), 0, "ways to make bedrock");
+        // each thing found really makes it
+        for (Item item : List.of(Items.IRON_INGOT, Items.STICK, Items.TORCH, Items.STONE_BRICKS))
+            for (Book.Tab t : book.recipes(ask(item)))
+                for (int r : t.recipes()) check(h, book.page(r).slots().stream().anyMatch(s -> s.role() == Slot.Role.OUT && s.items().stream().anyMatch(i -> i.is(item))), "a recipe of " + item + " that makes none");
+        // an item with something of its own is still that item
+        ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
+        worn.setDamageValue(20);
+        same(h, kinds(book.recipes(Ask.of(worn))), List.of("crafting"), "ways to make a worn pickaxe");
+    }
+
+    static void uses(GameTestHelper h) {
+        Book book = game(h);
+        List<Book.Tab> stick = book.uses(ask(Items.STICK));
+        same(h, kinds(stick), List.of("crafting", "fuel"), "uses of a stick");
+        check(h, stick.getFirst().recipes().length > 25, "few uses of a stick");
+        same(h, stick.get(1).recipes().length, 1, "a stick as fuel");
+        // by a tag: any plank makes sticks
+        check(h, IntStream.of(book.uses(ask(Items.CHERRY_PLANKS)).getFirst().recipes()).anyMatch(r -> book.page(r).slots().getLast().items().getFirst().is(Items.STICK)), "cherry planks make no sticks");
+        // a trim does not make the armor
+        check(h, !kinds(book.recipes(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a trim makes a chestplate");
+        check(h, kinds(book.uses(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a chestplate takes no trim");
+        same(h, kinds(book.recipes(ask(Items.NETHERITE_CHESTPLATE))), List.of("smithing"), "ways to make a netherite chestplate");
+    }
+
+    static void potions(GameTestHelper h) {
+        Book book = game(h);
+        ItemStack swift = PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS), healing = PotionContents.createItemStack(Items.POTION, Potions.HEALING);
+        List<Book.Tab> made = book.recipes(Ask.of(swift));
+        same(h, kinds(made), List.of("brewing"), "ways to make a potion of swiftness");
+        same(h, made.getFirst().recipes().length, 1, "ways to brew swiftness");
+        Page p = book.page(made.getFirst().recipes()[0]);
+        check(h, p.slots().get(1).items().getFirst().is(Items.SUGAR), "swiftness without sugar");
+        check(h, p.ticks() == 400, "brewing takes " + p.ticks());
+        check(h, !java.util.Arrays.equals(book.uses(Ask.of(swift)).getFirst().recipes(), book.uses(Ask.of(healing)).getFirst().recipes()), "two potions have the same uses");
+    }
+
+    private static Consumer<AddKindsEvent> pump() {
+        Slot water = Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 1000)), lava = Slot.fluid(Slot.Role.OUT, new FluidStack(Fluids.LAVA, 250));
+        return e -> e.add(new Kind<>(Identifier.parse("other:heater"), Component.literal("Heater"), List.of(new ItemStack(Items.MAGMA_BLOCK), new ItemStack(Items.OBSERVER)), List.of(1, 2),
+                i -> Page.flow(List.of(water, Slot.item(Slot.Role.KEPT, new ItemStack(Items.BLAZE_ROD))), List.of(lava, Slot.item(Slot.Role.OUT, new ItemStack(Items.OBSIDIAN, i))), 100, List.of()), i -> null));
+    }
+
+    static void buckets(GameTestHelper h) {
+        Book book = make(h, pump());
+        check(h, kinds(book.uses(ask(Items.WATER_BUCKET))).contains("heater"), "a water bucket does not find what takes water");
+        check(h, kinds(book.recipes(ask(Items.LAVA_BUCKET))).contains("heater"), "a lava bucket does not find what makes lava");
+        same(h, kinds(book.recipes(Ask.of(new FluidStack(Fluids.LAVA, 5)))), List.of("heater"), "ways to make lava");
+        check(h, !kinds(book.uses(ask(Items.BUCKET))).contains("heater"), "an empty bucket finds liquids");
+    }
+
+    static void stations(GameTestHelper h) {
+        Book book = make(h, pump());
+        List<Book.Tab> tabs = book.uses(ask(Items.STONECUTTER));
+        same(h, tabs.getFirst().kind().id().getPath(), "stonecutting", "the first use of a stonecutter");
+        check(h, tabs.getFirst().recipes().length > 200, "few stonecutter recipes");
+        same(h, kinds(book.uses(ask(Items.OBSERVER))).getFirst(), "heater", "the second station's recipes");
+        same(h, book.all(tabs.getFirst().kind()).getFirst().recipes().length, tabs.getFirst().recipes().length, "all of a kind");
+    }
+
+    static void otherKind(GameTestHelper h) {
+        Book book = make(h, pump().andThen(e -> e.addStations(Identifier.withDefaultNamespace("smelting"), Items.LODESTONE)));
+        Kind<?> smelting = book.kinds().get(1);
+        check(h, smelting.stations().size() == 2 && smelting.stations().get(1).is(Items.LODESTONE), "another mod's furnace is no station");
+        check(h, kinds(book.uses(ask(Items.BLAZE_ROD))).contains("heater"), "what is not used up is no use");
+        int[] made = book.recipes(ask(Items.OBSIDIAN)).getFirst().recipes();
+        same(h, made.length, 2, "ways to make obsidian");
+        // of the same id as the game's: theirs instead
+        Book theirs = make(h, e -> e.add(new Kind<>(Identifier.withDefaultNamespace("smelting"), Component.literal("Mine"), List.of(new ItemStack(Items.FURNACE)), List.of(1),
+                i -> Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(Items.DIRT))), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.DIAMOND))), 1, List.of()), i -> null)));
+        same(h, theirs.kinds().stream().filter(k -> k.id().getPath().equals("smelting")).toList().size(), 1, "smelting tabs");
+    }
+
+    static void broken(GameTestHelper h) {
+        Book book = make(h, e -> e.add(new Kind<>(Identifier.parse("other:broken"), Component.literal("Broken"), List.of(new ItemStack(Items.DIRT)), List.of(0, 1, 2), i -> {
+            if (i == 1) throw new IllegalStateException("on purpose, for the test");
+            return Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(Items.DIRT))), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.BEDROCK))), 0, List.of());
+        }, i -> null)));
+        same(h, book.recipes(ask(Items.BEDROCK)).getFirst().recipes().length, 2, "recipes that work");
+        check(h, book.recipes(ask(Items.IRON_INGOT)).size() == 3, "a broken recipe hides others");
+    }
+}

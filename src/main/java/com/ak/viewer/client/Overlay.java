@@ -1,0 +1,471 @@
+package com.ak.viewer.client;
+
+import com.ak.viewer.Viewer;
+import com.ak.viewer.book.Ask;
+import com.ak.viewer.book.Places;
+import com.ak.viewer.book.Shelf;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The item list beside any screen with slots, and beside the recipe window: icons, a page line, a search box, the favourites on
+ * the left. It is no widget of the screen, as it lies over every mod's: it draws and listens through NeoForge's screen events, and takes
+ * a click only where it has something.
+ */
+final class Overlay {
+    /** One cell as it is on screen. */
+    private record Shown(Shelf.Cell cell, Draw.Icon icon) {}
+
+    private Saved saved;
+    private @Nullable EditBox search;
+    private String typed = "";
+    private List<Shelf.Cell> cells = List.of();
+    private int page;
+    private Shown[] shown = {};
+    private Draw.Icon[] favourites = {};
+    private Places list = Places.NONE, left = Places.NONE;
+    /** The screen these places are for, and what was in the way. */
+    private @Nullable Screen screen;
+    private @Nullable Object placedFor;
+    private @Nullable Popup popup;
+    /** The mouse button that went down on something of ours: its release is ours too. */
+    private int pressed = -1;
+    private boolean failed;
+    /** What was found last, for what and in which book: opening a screen must not search again. */
+    private int[] found = {};
+    private @Nullable Shelf foundIn;
+    private String foundFor = "";
+    private boolean together;
+
+    void register() {
+        var bus = NeoForge.EVENT_BUS;
+        bus.addListener((ScreenEvent.Init.Post e) -> place(e.getScreen()));
+        bus.addListener((ClientTickEvent.Post e) -> {
+            Screen now = Minecraft.getInstance().screen;
+            if (now != null && applies(now)) place(now);
+        });
+        bus.addListener((ScreenEvent.Closing e) -> {
+            popup = null;
+            pressed = -1;
+            if (search != null) search.setFocused(false);
+        });
+        bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
+            saved().open(e.getPlayer().registryAccess());
+            favourites();
+        });
+        bus.addListener((ScreenEvent.Render.Foreground e) -> {
+            if (!ready(e.getScreen()) || failed) return;
+            try {
+                draw(e.getGuiGraphics(), e.getMouseX(), e.getMouseY());
+            } catch (RuntimeException | LinkageError problem) {   // a list that can not be drawn must not take the game down with it
+                failed = true;
+                Viewer.LOG.error("The item list could not be drawn, so it is off until the game starts again", problem);
+            }
+        });
+        bus.addListener((ScreenEvent.RenderInventoryMobEffects e) -> {
+            if (isOn() && list.size() > 0) e.setCompact(true);
+        });
+        bus.addListener((ScreenEvent.MouseButtonPressed.Pre e) -> {
+            if (!ready(e.getScreen())) return;
+            if (press(e.getMouseButtonEvent(), e.isDoubleClick())) {
+                pressed = e.getButton();
+                e.setCanceled(true);
+            }
+        });
+        bus.addListener((ScreenEvent.MouseButtonReleased.Pre e) -> {
+            if (pressed != e.getButton()) return;
+            pressed = -1;
+            e.setCanceled(true);
+        });
+        bus.addListener((ScreenEvent.MouseDragged.Pre e) -> {
+            if (pressed < 0) return;
+            if (search != null && search.isFocused()) search.mouseDragged(e.getMouseButtonEvent(), e.getDragX(), e.getDragY());
+            e.setCanceled(true);
+        });
+        bus.addListener((ScreenEvent.MouseScrolled.Pre e) -> {
+            if (ready(e.getScreen()) && scroll(e.getMouseX(), e.getMouseY(), e.getScrollDeltaY())) e.setCanceled(true);
+        });
+        // before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first
+        bus.addListener((ScreenEvent.KeyPressed.Pre e) -> {
+            if (ready(e.getScreen()) && type(e.getKeyEvent())) e.setCanceled(true);
+        });
+        bus.addListener((ScreenEvent.KeyPressed.Post e) -> {
+            if (applies(e.getScreen()) && key(e.getScreen(), e.getKeyEvent())) e.setCanceled(true);
+        });
+        bus.addListener((ScreenEvent.CharacterTyped.Pre e) -> {
+            if (!typing(e.getScreen())) return;
+            search.charTyped(e.getCharacterEvent());
+            e.setCanceled(true);
+        });
+        bus.addListener((ScreenEvent.Preedit.Pre e) -> {
+            if (typing(e.getScreen()) && search.preeditUpdated(e.getPreeditEvent())) e.setCanceled(true);
+        });
+    }
+
+    private Saved saved() {
+        if (saved == null) saved = new Saved();
+        return saved;
+    }
+
+    boolean isOn() {
+        return saved().shown;
+    }
+
+    private static boolean applies(Screen s) {
+        return s instanceof AbstractContainerScreen<?> || s instanceof RecipeScreen;
+    }
+
+    private boolean ready(Screen s) {
+        return s == screen && isOn() && !failed;
+    }
+
+    private boolean typing(Screen s) {
+        return ready(s) && search != null && search.isFocused() && list.size() > 0;
+    }
+
+    // ---- where things go ----
+
+    private record Around(Screen screen, int width, int height, int x, int w, boolean on, List<Places.Taken> taken) {}
+
+    /** Works out the places again if the window, the screen or what is beside it changed. */
+    private void place(Screen s) {
+        if (!applies(s)) {
+            screen = null;
+            return;
+        }
+        int x, w, to;
+        List<Places.Taken> taken;
+        try {
+            taken = ViewerClient.taken(s);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("What is beside {} could not be asked", s.getClass().getName(), e);
+            taken = new ArrayList<>();
+        }
+        if (s instanceof AbstractContainerScreen<?> c) {
+            x = c.getLeftPos();
+            w = c.getImageWidth();
+            to = x;
+            if (s instanceof AbstractRecipeBookScreen<?> && x != (s.width - w) / 2) to = (s.width - 147) / 2 - 86 - 32;   // the recipe book is open, with its tabs
+            var player = Minecraft.getInstance().player;
+            if (s.showsActiveEffects() && player != null && !player.getActiveEffects().isEmpty()) {
+                int n = player.getActiveEffects().size();
+                taken.add(new Places.Taken(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
+            }
+        } else {
+            w = RecipeScreen.WIDTH + 24;   // with room for the arrows beside the tabs
+            x = (s.width - w) / 2;
+            to = x;
+        }
+        Around around = new Around(s, s.width, s.height, x, w, isOn(), taken);
+        if (around.equals(placedFor)) return;
+        if (screen != s) {
+            popup = null;
+            pressed = -1;
+        }
+        screen = s;
+        placedFor = around;
+        int first = page * list.size();
+        list = Places.list(x + w, s.width, s.height, taken);
+        left = Places.favourites(to, s.height, taken);
+        page = list.size() == 0 ? 0 : first / list.size();   // what was at the top stays on the page
+        Font font = Minecraft.getInstance().font;
+        EditBox old = search;
+        search = new EditBox(font, list.x(), s.height - 24, Math.max(20, list.width()), 16, Component.translatable("recipe_viewer.search"));
+        search.setMaxLength(128);
+        search.setHint(Component.translatable("recipe_viewer.search").withStyle(ChatFormatting.DARK_GRAY));
+        search.setValue(typed);
+        search.setFocused(old != null && old.isFocused());
+        search.setResponder(t -> {
+            if (t.equals(typed)) return;
+            typed = t;
+            page = 0;
+            find();
+        });
+        find();
+        favourites();
+    }
+
+    /** A new book of recipes: search it again, and show it if the recipe window is open. */
+    void bookChanged() {
+        find();
+        if (Minecraft.getInstance().screen instanceof RecipeScreen r) r.bookChanged();
+    }
+
+    private void find() {
+        popup = null;
+        Shelf shelf = ClientBook.book().shelf;
+        boolean again = shelf != foundIn || !typed.equals(foundFor);
+        if (again) {
+            found = shelf.find(typed);
+            foundIn = shelf;
+            foundFor = typed;
+        }
+        boolean share = typed.isBlank() || found.length > list.size();   // while searching, what fits on one page is shown one by one
+        if (again || share != together) cells = shelf.cells(found, share);
+        together = share;
+        turn(0);
+    }
+
+    private int pages() {
+        return Places.pages(cells.size(), list.size());
+    }
+
+    private void turn(int by) {
+        int n = pages();
+        page = by == 0 ? Math.min(page, n - 1) : Math.floorMod(page + by, n);
+        popup = null;
+        int from = page * list.size(), count = Math.max(0, Math.min(list.size(), cells.size() - from));
+        shown = new Shown[count];
+        Shelf shelf = ClientBook.book().shelf;
+        for (int i = 0; i < count; i++) {
+            Shelf.Cell c = cells.get(from + i);
+            shown[i] = new Shown(c, new Draw.Icon(shelf.item(c.first())));
+        }
+    }
+
+    private void favourites() {
+        List<ItemStack> all = saved().favourites;
+        favourites = new Draw.Icon[Math.min(all.size(), left.size())];
+        for (int i = 0; i < favourites.length; i++) favourites[i] = new Draw.Icon(all.get(i));
+    }
+
+    // ---- drawing ----
+
+    private void draw(GuiGraphicsExtractor g, int mx, int my) {
+        Font font = Minecraft.getInstance().font;
+        long now = net.minecraft.util.Util.getMillis();
+        ItemStack tip = ItemStack.EMPTY;
+        int more = 0;
+        boolean free = popup == null;
+        if (list.size() > 0) {
+            int mid = list.x() + list.width() / 2;
+            boolean top = free && my >= 4 && my < 20;
+            if (pages() > 1) {
+                g.text(font, "<", list.x() + 4, 8, top && mx >= list.x() && mx < list.x() + 18 ? Draw.WHITE : 0xFFA8A8A8);
+                g.text(font, ">", list.x() + list.width() - 9, 8, top && mx >= list.x() + list.width() - 18 && mx < list.x() + list.width() ? Draw.WHITE : 0xFFA8A8A8);
+            }
+            g.centeredText(font, page + 1 + " / " + pages(), mid, 8, 0xFFE0E0E0);
+            int at = free ? list.at(mx, my) : -1;
+            for (int i = 0; i < shown.length; i++) {
+                int x = list.xs()[i], y = list.ys()[i];
+                shown[i].icon.draw(g, x + 1, y + 1, now);
+            }
+            g.nextStratum();   // the signs and the frame over every icon at once
+            for (int i = 0; i < shown.length; i++) if (shown[i].cell.many()) Draw.many(g, list.xs()[i] + 1, list.ys()[i] + 1);
+            int framed = popup != null ? popup.cell : at;
+            if (framed >= 0 && framed < shown.length) g.outline(list.xs()[framed], list.ys()[framed], 18, 18, Draw.WHITE);
+            if (at >= 0 && at < shown.length) {
+                tip = shown[at].icon.stack;
+                more = shown[at].cell.members().length - 1;
+            }
+            if (cells.isEmpty() && ClientBook.book().shelf.size() > 0) g.centeredText(font, Component.translatable("recipe_viewer.nothing_found"), mid, 30, 0xFFA8A8A8);
+            search.extractRenderState(g, mx, my, 0);
+        }
+        int at = free ? left.at(mx, my) : -1;
+        for (int i = 0; i < favourites.length; i++) favourites[i].draw(g, left.xs()[i] + 1, left.ys()[i] + 1, now);
+        if (at >= 0 && at < favourites.length) {
+            g.nextStratum();
+            g.outline(left.xs()[at], left.ys()[at], 18, 18, Draw.WHITE);
+            tip = favourites[at].stack;
+        }
+        if (popup != null) {
+            g.nextStratum();
+            tip = popup.draw(g, mx, my, now);
+        }
+        if (!tip.isEmpty() && carried().isEmpty())
+            Draw.show(g, font, tip, more == 0 ? Draw.tooltip(tip) : Draw.tooltip(tip, Component.translatable("recipe_viewer.more", more).withStyle(ChatFormatting.GRAY)), mx, my);
+    }
+
+    private ItemStack carried() {
+        return screen instanceof AbstractContainerScreen<?> c ? c.getMenu().getCarried() : ItemStack.EMPTY;
+    }
+
+    /** The open cell: all it holds, up to eight a row, in the game's own window. The wheel moves it if it holds more than fit. */
+    private final class Popup {
+        final int cell, x, y, columns, rows;
+        final Draw.Icon[] icons;
+        int from;
+
+        Popup(int cell, int[] members) {
+            this.cell = cell;
+            columns = Math.min(8, members.length);
+            int needed = (members.length + columns - 1) / columns;
+            rows = Math.min(needed, Math.max(1, Math.min(8, (screen.height - 20) / 18)));
+            int cx = list.xs()[cell], cy = list.ys()[cell];
+            x = Math.clamp(cx + 9 - w() / 2, 2, screen.width - w() - 2);
+            y = cy + 20 + h() <= screen.height - 2 ? cy + 20 : Math.max(2, cy - h() - 2);
+            Shelf shelf = ClientBook.book().shelf;
+            icons = java.util.Arrays.stream(members).mapToObj(m -> new Draw.Icon(shelf.item(m))).toArray(Draw.Icon[]::new);
+        }
+
+        int w() {
+            return columns * 18 + 8;
+        }
+
+        int h() {
+            return rows * 18 + 8;
+        }
+
+        boolean on(double mx, double my) {
+            return mx >= x && my >= y && mx < x + w() && my < y + h();
+        }
+
+        ItemStack at(double mx, double my) {
+            int c = Math.floorDiv((int) mx - x - 4, 18), r = Math.floorDiv((int) my - y - 4, 18);
+            int i = (from + r) * columns + c;
+            return c < 0 || r < 0 || c >= columns || r >= rows || i >= icons.length ? ItemStack.EMPTY : icons[i].stack;
+        }
+
+        void scroll(int by) {
+            from = Math.clamp(from + by, 0, Math.max(0, (icons.length + columns - 1) / columns - rows));
+        }
+
+        ItemStack draw(GuiGraphicsExtractor g, int mx, int my, long now) {
+            Draw.panel(g, x, y, w(), h());
+            ItemStack under = at(mx, my);
+            for (int i = from * columns; i < Math.min(icons.length, (from + rows) * columns); i++) {
+                int ix = x + 5 + i % columns * 18, iy = y + 5 + (i / columns - from) * 18;
+                if (icons[i].stack == under) g.fill(ix, iy, ix + 16, iy + 16, 0xFFE3E3E3);
+                icons[i].draw(g, ix, iy, now);
+            }
+            int all = (icons.length + columns - 1) / columns;
+            if (all > rows) {   // where in it one is, on the window's right edge
+                int track = rows * 18, bar = Math.max(6, track * rows / all), top = y + 4 + (track - bar) * from / (all - rows);
+                g.fill(x + w() - 4, top, x + w() - 3, top + bar, Draw.MID);
+            }
+            return under;
+        }
+    }
+
+    // ---- listening ----
+
+    private boolean press(MouseButtonEvent e, boolean twice) {
+        double mx = e.x(), my = e.y();
+        boolean carrying = !carried().isEmpty();
+        if (popup != null) {
+            ItemStack in = popup.at(mx, my);
+            if (!popup.on(mx, my)) popup = null;
+            else if (!in.isEmpty() && !carrying) look(in, e.button());
+            return true;
+        }
+        if (list.size() > 0) {
+            boolean onSearch = mx >= search.getX() && mx < search.getX() + search.getWidth() && my >= search.getY() && my < search.getY() + search.getHeight();
+            search.setFocused(onSearch);
+            if (onSearch) {
+                if (e.button() == 1) search.setValue("");
+                else search.mouseClicked(e, twice);
+                return true;
+            }
+            if (my >= 4 && my < 20 && mx >= list.x() && mx < list.x() + list.width()) {
+                if (mx < list.x() + 18) turn(-1);
+                else if (mx >= list.x() + list.width() - 18) turn(1);
+                return true;
+            }
+            int at = list.at(mx, my);
+            if (at >= 0) {
+                if (at < shown.length && !carrying) {
+                    Shown s = shown[at];
+                    if (s.cell.many() && e.button() == 0) popup = new Popup(at, s.cell.members());
+                    else look(s.icon.stack, e.button());
+                }
+                return true;   // an empty cell too: a click that misses an icon must not throw away what is carried
+            }
+        }
+        int at = left.at(mx, my);
+        if (at < 0 || at >= favourites.length) return false;
+        if (!carrying) look(favourites[at].stack, e.button());
+        return true;
+    }
+
+    private static void look(ItemStack stack, int button) {
+        if (button == 0 || button == 1) RecipeScreen.open(Ask.of(stack), button == 1);
+    }
+
+    private boolean scroll(double mx, double my, double by) {
+        if (by == 0) return false;
+        int way = by > 0 ? -1 : 1;
+        if (popup != null) {
+            popup.scroll(way);
+            return true;
+        }
+        if (list.size() == 0 || mx < list.x() || mx >= list.x() + list.width() || my < 4) return false;
+        turn(way);
+        return true;
+    }
+
+    /** A key while the search box has the cursor. */
+    private boolean type(KeyEvent e) {
+        if (popup != null && e.isEscape()) {
+            popup = null;
+            return true;
+        }
+        if (!typing(screen)) return false;
+        if (e.isEscape() || e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) search.setFocused(false);
+        else search.keyPressed(e);
+        return true;
+    }
+
+    /** Whether a text field of the screen itself has the cursor: then R is a letter. */
+    private static boolean writing(Screen s) {
+        for (var c : s.children()) if (c instanceof EditBox b && b.canConsumeInput()) return true;
+        return s.getFocused() instanceof EditBox b && b.canConsumeInput();
+    }
+
+    private boolean key(Screen s, KeyEvent e) {
+        InputConstants.Key key = InputConstants.getKey(e);
+        if (ViewerClient.TOGGLE.isActiveAndMatches(key)) {
+            saved().shown = !saved.shown;
+            saved.save();
+            place(s);
+            return true;
+        }
+        if (!ready(s) || writing(s)) return false;
+        if (ViewerClient.SEARCH.isActiveAndMatches(key) && list.size() > 0) {
+            search.setFocused(true);
+            return true;
+        }
+        boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), favourite = ViewerClient.FAVOURITE.isActiveAndMatches(key);
+        if (!recipes && !uses && !favourite) return false;
+        Ask under = under(s);
+        if (under == null || under.isEmpty()) return false;
+        if (!favourite) RecipeScreen.open(under, uses);
+        else if (!under.stack().isEmpty()) {
+            saved().toggle(under.stack(), Minecraft.getInstance().level.registryAccess());
+            favourites();
+        }
+        return true;
+    }
+
+    /** What the mouse is on: ours first, then the screen's own slot. */
+    private @Nullable Ask under(Screen s) {
+        Minecraft mc = Minecraft.getInstance();
+        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        if (popup != null) return Ask.of(popup.at(mx, my));
+        int at = list.at(mx, my);
+        if (at >= 0 && at < shown.length) return Ask.of(shown[at].icon.stack);
+        at = left.at(mx, my);
+        if (at >= 0 && at < favourites.length) return Ask.of(favourites[at].stack);
+        if (s instanceof RecipeScreen r) return r.under(mx, my);
+        if (s instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() != null) return Ask.of(c.getHoveredSlot().getItem());
+        return null;
+    }
+}

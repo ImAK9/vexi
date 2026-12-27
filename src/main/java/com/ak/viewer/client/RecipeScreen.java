@@ -1,0 +1,585 @@
+package com.ak.viewer.client;
+
+import com.ak.viewer.api.Kind;
+import com.ak.viewer.api.Page;
+import com.ak.viewer.api.Slot;
+import com.ak.viewer.book.Ask;
+import com.ak.viewer.book.Book;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Util;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemStack;
+import com.mojang.blaze3d.platform.InputConstants;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+/**
+ * The recipe window: a tab for each way to make the thing, its recipes below one another, and the words Recipes and Uses at the foot.
+ * Only the recipes on screen are worked out; the window goes back to the screen it was opened from.
+ */
+final class RecipeScreen extends Screen {
+    static final int WIDTH = 190;
+    private static final int TABS = 7, TAB = 26, MOST = 246, FOOT = 21, GAP = 10, STATIONS = 9;
+
+    /** What is looked at. ask is empty for all of one kind. */
+    private static final class Look {
+        final Ask ask;
+        final @Nullable Kind<?> kind;
+        boolean uses;
+        int tab, first;
+
+        Look(Ask ask, @Nullable Kind<?> kind, boolean uses) {
+            this.ask = ask;
+            this.kind = kind;
+            this.uses = uses;
+        }
+    }
+
+    /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
+    private record Shown(Page page, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer) {
+        int plusX() {
+            return x + page.width() + 8;
+        }
+
+        int plusY() {
+            return y + (page.height() - 13) / 2;
+        }
+    }
+
+    private final @Nullable Screen parent;
+    private final Deque<Look> back = new ArrayDeque<>();
+    private Look look;
+    private List<Book.Tab> tabs = List.of();
+    private boolean hasRecipes, hasUses;
+    private int firstTab, left, top, high, head, last;
+    private List<Shown> shown = List.of();
+    private Draw.Icon icon = new Draw.Icon(ItemStack.EMPTY);
+    private Draw.Icon[] tabIcons = {}, stations = {};
+    private int ticks;
+
+    private RecipeScreen(@Nullable Screen parent, Look look) {
+        super(Component.translatable("recipe_viewer.recipes"));
+        this.parent = parent;
+        this.look = look;
+    }
+
+    static void open(Ask ask, boolean uses) {
+        if (!ask.isEmpty()) open(new Look(ask, null, uses));
+    }
+
+    static void open(Kind<?> kind) {
+        open(new Look(new Ask(ItemStack.EMPTY, net.minecraft.world.level.material.Fluids.EMPTY), kind, true));
+    }
+
+    private static void open(Look look) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof RecipeScreen r) {
+            if (r.look.kind == null && look.kind == null && r.look.uses == look.uses && r.look.ask.same(look.ask)) return;
+            r.back.push(r.look);
+            r.look = look;
+            r.answer();
+        } else {
+            // closing the inventory's screen clears the result of its small grid on this side only; the menu stays open, so it is put back
+            var menu = mc.screen instanceof AbstractContainerScreen<?> c && c.getMenu() instanceof InventoryMenu m ? m : null;
+            ItemStack result = menu == null ? ItemStack.EMPTY : menu.getResultSlot().getItem().copy();
+            mc.setScreen(new RecipeScreen(mc.screen, look));
+            if (!result.isEmpty()) menu.getResultSlot().set(result);
+        }
+    }
+
+    @Override
+    protected void init() {
+        answer();
+    }
+
+    void bookChanged() {
+        answer();
+    }
+
+    /** Looks up the tabs. */
+    private void answer() {
+        Book book = ClientBook.book();
+        if (look.kind != null) {
+            tabs = book.kinds().stream().filter(k -> k.id().equals(look.kind.id())).findFirst().map(book::all).orElse(List.of());   // by id: a new book has new kinds
+            icon = new Draw.Icon(look.kind.icon());
+        } else {
+            List<Book.Tab> recipes = book.recipes(look.ask), uses = book.uses(look.ask);
+            hasRecipes = !recipes.isEmpty();
+            hasUses = !uses.isEmpty();
+            tabs = look.uses ? uses : recipes;
+            icon = new Draw.Icon(look.ask.stack());
+        }
+        tabIcons = tabs.stream().map(t -> new Draw.Icon(t.kind().icon())).toArray(Draw.Icon[]::new);
+        look.tab = Math.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
+        lay();
+    }
+
+    /** Lays out the recipes from the first one shown. */
+    private void lay() {
+        left = (width - WIDTH) / 2;
+        firstTab = Math.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);
+        firstTab = Math.min(firstTab, Math.max(0, tabs.size() - TABS));
+        int most = Math.min(MOST, height - 56);
+        if (tabs.isEmpty()) {
+            stations = new Draw.Icon[0];
+            shown = List.of();
+            head = 30;
+            high = 100;
+            top = (height - high) / 2 + 11;
+            last = 0;
+            return;
+        }
+        Book.Tab tab = tabs.get(look.tab);
+        stations = tab.kind().stations().stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
+        head = stations.length > 1 ? 50 : 30;
+        look.first = Math.clamp(look.first, 0, Math.max(0, tab.recipes().length - 1));
+        int room = most - head - FOOT - 8;
+        List<Page> pages = new ArrayList<>();
+        List<List<FormattedCharSequence>> lines = new ArrayList<>();
+        int used = 0, i = look.first;
+        for (; i < tab.recipes().length; i++) {
+            Page p = page(tab.recipes()[i]);
+            List<FormattedCharSequence> l = lines(p);
+            int h = tall(p, l);
+            if (!pages.isEmpty() && used + GAP + h > room) break;
+            used += h + (pages.isEmpty() ? 0 : GAP);
+            pages.add(p);
+            lines.add(l);
+        }
+        last = i;
+        boolean whole = look.first == 0 && last == tab.recipes().length;
+        high = whole ? Math.clamp(used + head + FOOT + 12, 100, most) : most;   // the same height on every page of a long list
+        top = (height - high) / 2 + 11;
+        int y = top + head + Math.max(2, (high - head - FOOT - used) / 2);
+        List<Shown> all = new ArrayList<>();
+        var menu = parent instanceof AbstractContainerScreen<?> c ? c.getMenu() : null;
+        for (int n = 0; n < pages.size(); n++) {
+            Page p = pages.get(n);
+            Filler.Offer offer = null;
+            if (menu != null) for (Filler f : ViewerClient.FILLERS) {
+                offer = f.offer(menu, tab.kind(), ClientBook.book().key(tab.recipes()[look.first + n]), p);
+                if (offer != null) break;
+            }
+            int x = left + (WIDTH - p.width() - (offer == null ? 0 : 21)) / 2;
+            Draw.Icon[][] icons = new Draw.Icon[p.slots().size()][];
+            int[] fixed = new int[icons.length];
+            for (int s = 0; s < icons.length; s++) {
+                Slot slot = p.slots().get(s);
+                icons[s] = slot.items().stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
+                fixed[s] = look.kind != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
+            }
+            all.add(new Shown(p, x, y, icons, fixed, lines.get(n), offer));
+            y += tall(p, lines.get(n)) + GAP;
+        }
+        shown = all;
+    }
+
+    private static Page page(int recipe) {
+        Page p = ClientBook.book().page(recipe);
+        return p != null ? p : new Page(0, 0, List.of(), -1, 0, 0, null, List.of());
+    }
+
+    /** Which choice of a slot is the thing asked for. */
+    private int asked(Slot slot) {
+        if (look.ask.stack().isEmpty()) return -1;
+        for (int i = 0; i < slot.items().size(); i++) if (slot.items().get(i).is(look.ask.stack().getItem())) return i;
+        return -1;
+    }
+
+    private List<FormattedCharSequence> lines(Page p) {
+        List<FormattedCharSequence> all = new ArrayList<>();
+        for (Component c : p.lines()) all.addAll(font.split(c, (int) ((WIDTH - 24) / Draw.small())));
+        return all;
+    }
+
+    private static int line() {
+        return (int) Math.ceil(9 * Draw.small()) + 1;
+    }
+
+    private static int tall(Page p, List<FormattedCharSequence> lines) {
+        return p.height() + (lines.isEmpty() ? 0 : 3 + lines.size() * line());
+    }
+
+    // ---- drawing ----
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float a) {
+        super.extractRenderState(g, mx, my, a);
+        long now = Util.getMillis();
+        for (int i = firstTab; i < Math.min(tabs.size(), firstTab + TABS); i++) if (i != look.tab) tab(g, i, false, now);
+        Draw.panel(g, left, top, WIDTH, high);
+        if (!tabs.isEmpty()) tab(g, look.tab, true, now);
+        if (firstTab > 0) g.text(font, "<", left - 9, top - 13, onTabArrow(mx, my) < 0 ? Draw.WHITE : 0xFFA8A8A8);
+        if (firstTab + TABS < tabs.size()) g.text(font, ">", left + WIDTH + 4, top - 13, onTabArrow(mx, my) > 0 ? Draw.WHITE : 0xFFA8A8A8);
+
+        head(g, mx, my, now);
+        for (Shown s : shown) recipe(g, s, mx, my, now);
+        if (tabs.isEmpty() && look.kind == null) {
+            Component none = Component.translatable(look.uses ? "recipe_viewer.no_uses" : "recipe_viewer.no_recipes");
+            g.text(font, none, left + (WIDTH - font.width(none)) / 2, top + 50, 0xFF6A6A6A, false);
+        }
+        foot(g, mx, my);
+        if (tabAt(mx, my) >= 0) g.setTooltipForNextFrame(font, tabs.get(tabAt(mx, my)).kind().title(), mx, my);
+    }
+
+    private void tab(GuiGraphicsExtractor g, int i, boolean on, long now) {
+        int x = left + 6 + (i - firstTab) * TAB, y = top - (on ? 22 : 20), k = 0xFF000000, c = on ? Draw.PANEL : 0xFFA3A3A3, light = on ? Draw.LIGHT : 0xFFC4C4C4;
+        g.fill(x + 1, y, x + 23, y + 1, k);
+        g.fill(x, y + 1, x + 1, top + 1, k);
+        g.fill(x + 23, y + 1, x + 24, top + 1, k);
+        g.fill(x + 1, y + 1, x + 23, on ? top + 4 : top, c);
+        g.fill(x + 1, y + 1, x + 22, y + 2, light);
+        g.fill(x + 1, y + 1, x + 2, on ? top + 2 : top, light);
+        if (on) g.fill(x + 22, y + 2, x + 23, top + 1, Draw.DARK);
+        tabIcons[i].draw(g, x + 4, y + 3, now);
+    }
+
+    private void head(GuiGraphicsExtractor g, int mx, int my, long now) {
+        if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
+        else icon.draw(g, left + 8, top + 7, now);
+        Component name = look.kind != null ? look.kind.title() : icon.stack.isEmpty() ? look.ask.fluid().getFluidType().getDescription() : icon.stack.getHoverName();
+        line(g, name, left + 28, top + 7, Draw.TEXT);
+        Component under = null;
+        if (look.kind != null) under = tabs.isEmpty() ? null : Component.translatable("recipe_viewer.count", tabs.getFirst().recipes().length);
+        else if (!tabs.isEmpty()) {
+            Kind<?> k = tabs.get(look.tab).kind();
+            under = k.stations().isEmpty() ? k.title() : Component.translatable(look.uses ? "recipe_viewer.used_in" : "recipe_viewer.made_in", k.title());
+        }
+        if (under != null) line(g, under, left + 28, top + 18, 0xFF6A6A6A);
+        if (stations.length < 2) return;
+        int n = stations.length > STATIONS ? STATIONS - 1 : stations.length;
+        for (int i = 0; i < n; i++) {
+            int x = left + 9 + i * 19, y = top + 30;
+            if (over(mx, my, x, y, 16)) {
+                g.fill(x, y, x + 16, y + 16, 0xFFE3E3E3);
+                Draw.show(g, font, stations[i].stack, Draw.tooltip(stations[i].stack), mx, my);
+            }
+            stations[i].draw(g, x, y, now);
+        }
+        if (n < stations.length) {
+            int x = left + 9 + n * 19;
+            g.text(font, "+" + (stations.length - n), x + 1, top + 34, 0xFF6A6A6A, false);
+            if (over(mx, my, x, top + 30, 16)) g.setComponentTooltipForNextFrame(font, java.util.Arrays.stream(stations).skip(n).map(s -> s.stack.getHoverName()).toList(), mx, my);
+        }
+    }
+
+    /** One line that ends in dots if it is too long. */
+    private void line(GuiGraphicsExtractor g, Component text, int x, int y, int colour) {
+        int room = left + WIDTH - 8 - x;
+        if (font.width(text) <= room) g.text(font, text, x, y, colour, false);
+        else g.text(font, font.plainSubstrByWidth(text.getString(), room - font.width("...")) + "...", x, y, colour, false);
+    }
+
+    private void recipe(GuiGraphicsExtractor g, Shown s, int mx, int my, long now) {
+        Page p = s.page;
+        if (p.arrowX() >= 0) {
+            int x = s.x + p.arrowX(), y = s.y + p.arrowY();
+            Draw.arrow(g, x, y);
+            if (p.ticks() > 0) {
+                var time = seconds(p.ticks()).getVisualOrderText();
+                Draw.smallText(g, font, time, x + (Page.ARROW_W - font.width(time) * Draw.small()) / 2, y + Page.ARROW_H + 1, 0xFF6A6A6A, false);
+            }
+            if (p.arrowNote() != null && mx >= x && my >= y && mx < x + Page.ARROW_W && my < y + Page.ARROW_H) g.setTooltipForNextFrame(font, p.arrowNote(), mx, my);
+        }
+        boolean onPlus = s.offer != null && over(mx, my, s.plusX(), s.plusY(), 13);
+        boolean[] missing = onPlus && !s.offer.can() ? missing(p) : null;
+        for (int i = 0; i < p.slots().size(); i++) {
+            Slot slot = p.slots().get(i);
+            int x = s.x + slot.x(), y = s.y + slot.y(), in = slot.big() ? 5 : 1;
+            Draw.slot(g, x, y, slot.size());
+            if (missing != null && missing[i]) g.fill(x + 1, y + 1, x + slot.size() - 1, y + slot.size() - 1, 0x80C03030);
+            Draw.Icon item = choice(s, i, now);
+            Draw.content(g, font, slot, item, x + in, y + in, now);
+            if (!slot.isEmpty() && over(mx, my, x, y, slot.size())) {
+                g.nextStratum();
+                g.fill(x + 1, y + 1, x + slot.size() - 1, y + slot.size() - 1, Draw.HOVER);
+                tip(g, slot, item, mx, my);
+            }
+        }
+        for (int i = 0; i < s.lines.size(); i++) {
+            float w = font.width(s.lines.get(i)) * Draw.small();
+            Draw.smallText(g, font, s.lines.get(i), left + (WIDTH - w) / 2, s.y + p.height() + 4 + i * line(), 0xFF6A6A6A, false);
+        }
+        if (s.offer != null) {
+            Draw.plus(g, s.plusX(), s.plusY(), s.offer.can(), onPlus);
+            if (onPlus) g.setTooltipForNextFrame(font, s.offer.tip(), mx, my);
+        }
+    }
+
+    private static Component seconds(int ticks) {
+        return ticks < 2400 ? Component.translatable("recipe_viewer.seconds", ticks % 20 == 0 ? String.valueOf(ticks / 20) : String.format(java.util.Locale.ROOT, "%.1f", ticks / 20.0))
+                : Component.translatable("recipe_viewer.minutes", ticks % 1200 == 0 ? String.valueOf(ticks / 1200) : String.format(java.util.Locale.ROOT, "%.1f", ticks / 1200.0));
+    }
+
+    /** What stands in a slot now: the thing asked for if it can, else its choices one after another. */
+    private static Draw.@Nullable Icon choice(Shown s, int slot, long now) {
+        Draw.Icon[] all = s.icons[slot];
+        return all.length == 0 ? null : all[s.fixed[slot] >= 0 ? s.fixed[slot] : (int) (now / 1000 % all.length)];
+    }
+
+    private void tip(GuiGraphicsExtractor g, Slot slot, Draw.@Nullable Icon item, int mx, int my) {
+        List<Component> extra = new ArrayList<>();
+        if (item == null) {
+            extra.add(slot.fluid().getHoverName());
+            extra.add(Component.translatable("recipe_viewer.amount", String.format(java.util.Locale.ROOT, "%,d", slot.fluid().getAmount())).withStyle(ChatFormatting.GRAY));
+        } else if (slot.role() != Slot.Role.OUT) {
+            int have = have(slot);
+            extra.add(have > 0 ? Component.translatable("recipe_viewer.have", have).withStyle(ChatFormatting.GREEN) : Component.translatable("recipe_viewer.have_none").withStyle(ChatFormatting.GRAY));
+        }
+        if (slot.items().size() > 1) extra.add(Component.translatable("recipe_viewer.any_of", slot.items().size()).withStyle(ChatFormatting.GRAY));
+        if (slot.role() == Slot.Role.KEPT) extra.add(Component.translatable("recipe_viewer.kept").withStyle(ChatFormatting.GRAY));
+        if (slot.note() != null) extra.add(slot.note().copy().withStyle(ChatFormatting.GRAY));
+        if (item == null) g.setComponentTooltipForNextFrame(font, extra, mx, my);
+        else Draw.show(g, font, item.stack, Draw.tooltip(item.stack, extra.toArray(Component[]::new)), mx, my);
+    }
+
+    /** Everything the player has that fits the slot. */
+    private int have(Slot slot) {
+        int n = 0;
+        var inventory = minecraft.player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack s = inventory.getItem(i);
+            if (!s.isEmpty() && slot.items().stream().anyMatch(c -> c.is(s.getItem()))) n += s.getCount();
+        }
+        return n;
+    }
+
+    /** Which slots what the player carries does not reach. */
+    private boolean[] missing(Page p) {
+        var inventory = minecraft.player.getInventory();
+        int[] rest = new int[inventory.getContainerSize()];
+        for (int i = 0; i < rest.length; i++) rest[i] = inventory.getItem(i).getCount();
+        boolean[] missing = new boolean[p.slots().size()];
+        for (int s = 0; s < missing.length; s++) {
+            Slot slot = p.slots().get(s);
+            if (slot.role() != Slot.Role.IN || slot.items().isEmpty()) continue;
+            int need = slot.items().getFirst().getCount();
+            for (int i = 0; i < rest.length && need > 0; i++) {
+                ItemStack in = inventory.getItem(i);
+                if (rest[i] == 0 || slot.items().stream().noneMatch(c -> c.is(in.getItem()))) continue;
+                int take = Math.min(need, rest[i]);
+                rest[i] -= take;
+                need -= take;
+            }
+            missing[s] = need > 0;
+        }
+        return missing;
+    }
+
+    private void foot(GuiGraphicsExtractor g, int mx, int my) {
+        g.fill(left + 7, top + high - FOOT, left + WIDTH - 7, top + high - FOOT + 1, Draw.LINE);
+        int y = top + high - 15;
+        if (look.kind == null) for (int i = 0; i < 2; i++) {
+            boolean on = look.uses == (i == 1), any = i == 0 ? hasRecipes : hasUses;
+            Component word = word(i);
+            int x = wordX(i), w = font.width(word);
+            g.text(font, word, x, y, on ? Draw.TEXT : !any ? 0xFFABABAB : wordAt(mx, my) == i ? 0xFF606060 : Draw.MID, false);
+            if (on) g.fill(x, y + 9, x + w - 1, y + 10, Draw.TEXT);
+        }
+        if (tabs.isEmpty()) return;
+        int all = tabs.get(look.tab).recipes().length;
+        if (look.first == 0 && last == all) return;
+        String text = pager();
+        int x = left + WIDTH - 10 - font.width(text);
+        g.text(font, text, x, y, Draw.TEXT, false);
+        g.text(font, "<", x, y, look.first == 0 ? 0xFFABABAB : Draw.TEXT, false);
+        g.text(font, ">", x + font.width(text) - font.width(">"), y, last == all ? 0xFFABABAB : Draw.TEXT, false);
+    }
+
+    private String pager() {
+        int from = look.first + 1;
+        return "<  " + (from == last ? from : from + "-" + last) + " / " + tabs.get(look.tab).recipes().length + "  >";
+    }
+
+    private static Component word(int i) {
+        return Component.translatable(i == 0 ? "recipe_viewer.recipes" : "recipe_viewer.uses");
+    }
+
+    private int wordX(int i) {
+        return left + 10 + (i == 0 ? 0 : font.width(word(0)) + 10);
+    }
+
+    // ---- listening ----
+
+    private static boolean over(double mx, double my, int x, int y, int size) {
+        return mx >= x && my >= y && mx < x + size && my < y + size;
+    }
+
+    private int tabAt(double mx, double my) {
+        if (my < top - 22 || my >= top) return -1;
+        int i = Math.floorDiv((int) Math.floor(mx) - left - 6, TAB);
+        return i < 0 || i >= TABS || firstTab + i >= tabs.size() || (mx - left - 6) % TAB >= 24 ? -1 : firstTab + i;
+    }
+
+    private int onTabArrow(double mx, double my) {
+        if (my < top - 20 || my >= top) return 0;
+        return firstTab > 0 && mx >= left - 13 && mx < left ? -1 : firstTab + TABS < tabs.size() && mx >= left + WIDTH && mx < left + WIDTH + 13 ? 1 : 0;
+    }
+
+    private int wordAt(double mx, double my) {
+        if (look.kind != null || my < top + high - 18 || my >= top + high - 3) return -1;
+        for (int i = 0; i < 2; i++) if (mx >= wordX(i) - 3 && mx < wordX(i) + font.width(word(i)) + 3) return i;
+        return -1;
+    }
+
+    @Nullable Ask under(double mx, double my) {
+        long now = Util.getMillis();
+        for (Shown s : shown)
+            for (int i = 0; i < s.page.slots().size(); i++) {
+                Slot slot = s.page.slots().get(i);
+                if (slot.isEmpty() || !over(mx, my, s.x + slot.x(), s.y + slot.y(), slot.size())) continue;
+                Draw.Icon item = choice(s, i, now);
+                return Ask.of(slot, item == null ? ItemStack.EMPTY : item.stack);
+            }
+        for (int i = 0; i < Math.min(stations.length, STATIONS); i++) if (stations.length > 1 && over(mx, my, left + 9 + i * 19, top + 30, 16)) return Ask.of(stations[i].stack);
+        int t = tabAt(mx, my);
+        if (t >= 0 && !tabs.get(t).kind().stations().isEmpty()) return Ask.of(tabs.get(t).kind().stations().getFirst());
+        return over(mx, my, left + 8, top + 7, 16) && look.kind == null ? look.ask : null;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
+        double mx = e.x(), my = e.y();
+        int t = tabAt(mx, my), arrow = onTabArrow(mx, my), word = wordAt(mx, my);
+        if (t >= 0) {
+            if (t != look.tab) click();
+            choose(t);
+            return true;
+        }
+        if (arrow != 0) {
+            firstTab = Math.clamp(firstTab + arrow * TABS, 0, Math.max(0, tabs.size() - TABS));
+            click();
+            return true;
+        }
+        if (word >= 0) {
+            if (look.uses != (word == 1)) {
+                click();
+                look.uses = word == 1;
+                look.tab = look.first = 0;
+                answer();
+            }
+            return true;
+        }
+        if (!tabs.isEmpty() && my >= top + high - 18 && my < top + high - 3 && !(look.first == 0 && last == tabs.get(look.tab).recipes().length)) {
+            int w = font.width(pager()), x = left + WIDTH - 10 - w;
+            if (mx >= x - 4 && mx < x + 12) return turn(-1);
+            if (mx >= x + w - 12 && mx < x + w + 4) return turn(1);
+        }
+        for (Shown s : shown) if (s.offer != null && over(mx, my, s.plusX(), s.plusY(), 13)) {
+            if (s.offer.can()) {
+                click();
+                s.offer.run().accept(e.hasShiftDown());
+                onClose();
+            }
+            return true;
+        }
+        Ask under = under(mx, my);
+        if (under != null && !under.isEmpty() && (e.button() == 0 || e.button() == 1)) {
+            open(under, e.button() == 1);
+            return true;
+        }
+        return super.mouseClicked(e, twice);
+    }
+
+    private void click() {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
+    private void choose(int tab) {
+        if (tab == look.tab) return;
+        look.tab = tab;
+        look.first = 0;
+        lay();
+    }
+
+    /** The recipes after those shown, or as many before them as fit. */
+    private boolean turn(int way) {
+        if (tabs.isEmpty()) return false;
+        int[] all = tabs.get(look.tab).recipes();
+        if (way > 0) {
+            if (last >= all.length) return true;
+            look.first = last;
+        } else {
+            if (look.first == 0) return true;
+            int room = Math.min(MOST, height - 56) - head - FOOT - 8, first = look.first, used = -GAP;
+            while (first > 0) {
+                Page p = page(all[first - 1]);
+                used += GAP + tall(p, lines(p));
+                if (used > room && first < look.first) break;
+                first--;
+            }
+            look.first = first;
+        }
+        lay();
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+        if (dy == 0 || mx < left - 13 || mx >= left + WIDTH + 13) return super.mouseScrolled(mx, my, dx, dy);
+        int way = dy > 0 ? -1 : 1;
+        if (my >= top) return turn(way);
+        if (!tabs.isEmpty()) choose(Math.clamp(look.tab + way, 0, tabs.size() - 1));
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent e) {
+        if (e.key() == InputConstants.KEY_BACKSPACE) {
+            if (back.isEmpty()) onClose();
+            else {
+                look = back.pop();
+                answer();
+            }
+            return true;
+        }
+        if (minecraft.options.keyInventory.isActiveAndMatches(InputConstants.getKey(e))) {
+            onClose();
+            return true;
+        }
+        return super.keyPressed(e);
+    }
+
+    @Override
+    public void tick() {
+        var player = minecraft.player;
+        if (player == null || !player.isAlive()) minecraft.setScreen(null);
+        else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.setScreen(null);   // the server closed the chest
+        else if (++ticks % 20 == 0) lay();   // what the player carries may have changed, and with it the +
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public boolean isInGameUi() {
+        return true;
+    }
+
+    @Override
+    public Component getNarrationMessage() {
+        return CommonComponents.joinForNarration(getTitle(), look.kind != null ? look.kind.title() : look.ask.stack().getHoverName());
+    }
+}
