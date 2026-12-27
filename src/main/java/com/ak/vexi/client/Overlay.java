@@ -67,7 +67,7 @@ final class Overlay {
         bus.addListener((ClientTickEvent.Post e) -> {
             Screen now = Minecraft.getInstance().screen;
             if (now == null) return;
-            ViewerClient.shown(isOn());
+            ViewerClient.shown(isOn() && !failed);
             place(now);
         });
         bus.addListener((ScreenEvent.Closing e) -> {
