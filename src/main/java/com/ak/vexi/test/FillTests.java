@@ -7,9 +7,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
@@ -19,6 +22,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static com.ak.vexi.test.BookTests.check;
 import static com.ak.vexi.test.BookTests.same;
@@ -66,6 +70,46 @@ final class FillTests {
         check(h, new FillGrid(7, recipe("lever"), true).apply(p), "refused");
         same(h, p.getInventory().countItem(Items.COBBLESTONE), 0, "cobblestone left");
         check(h, menu.getSlot(0).getItem().is(Items.LEVER), "no lever");
+    }
+
+    /** What a step of a tree needs: so many, or as many as there are. */
+    static void fillsSome(GameTestHelper h) {
+        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 20));
+        CraftingMenu menu = table(h, p);
+        check(h, new FillGrid(7, recipe("lever"), 12).apply(p), "refused");
+        same(h, laid(menu), "12 12", "for twelve levers");
+        new FillGrid(7, recipe("lever"), 12).apply(p);
+        same(h, laid(menu), "13 13", "a second click adds one, as the game does");
+        new FillGrid(7, recipe("lever"), 50).apply(p);
+        same(h, laid(menu), "20 20", "as many as the sticks are for");
+        new FillGrid(7, recipe("stone_pickaxe"), 3).apply(p);
+        same(h, laid(menu), "3 3 3 3 3", "another recipe takes its place");
+        same(h, count(p, menu, Items.COBBLESTONE) + " " + count(p, menu, Items.STICK), "64 20", "nothing is lost");
+        // what does not lie in stacks
+        p = player(h, new ItemStack(Items.IRON_INGOT, 9), new ItemStack(Items.FLINT, 9), new ItemStack(Items.MINECART), new ItemStack(Items.MINECART), new ItemStack(Items.CHEST, 9));
+        menu = table(h, p);
+        new FillGrid(7, recipe("chest_minecart"), 2).apply(p);
+        same(h, laid(menu), "1 1", "minecarts");
+        same(h, most(h, p, "chest_minecart") + " " + most(h, p, "flint_and_steel") + " " + most(h, p, "lever"), "1 9 0", "how often at once");
+        p.containerMenu = new FurnaceMenu(9, p.getInventory());
+        p.getInventory().add(new ItemStack(Items.RAW_IRON, 30));
+        new FillGrid(9, recipe("iron_ingot_from_smelting_raw_iron"), 24).apply(p);
+        same(h, p.containerMenu.getSlot(0).getItem().getCount(), 24, "raw iron in the furnace");
+    }
+
+    private static int most(GameTestHelper h, FakePlayer p, String id) {
+        StackedItemContents have = new StackedItemContents();
+        p.getInventory().fillStackedContents(have);
+        p.containerMenu.slots.stream().filter(s -> s.container != p.getInventory() && s.index > 0).forEach(s -> have.accountStack(s.getItem()));
+        return FillGrid.most(h.getLevel().recipeAccess().byKey(recipe(id)).orElseThrow().value(), have);
+    }
+
+    private static String laid(CraftingMenu menu) {
+        return menu.getInputGridSlots().stream().filter(Slot::hasItem).map(s -> String.valueOf(s.getItem().getCount())).collect(Collectors.joining(" "));
+    }
+
+    private static int count(FakePlayer p, CraftingMenu menu, Item item) {
+        return p.getInventory().countItem(item) + menu.getInputGridSlots().stream().map(Slot::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
     static void refuses(GameTestHelper h) {

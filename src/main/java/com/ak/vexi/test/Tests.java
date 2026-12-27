@@ -52,10 +52,12 @@ public final class Tests {
         add("finds_are_sent", FindTests::sent);
         add("fill_the_grid", FillTests::fills);
         add("fill_as_many_as_fit", FillTests::fillsAll);
+        add("fill_so_many", FillTests::fillsSome);
         add("fill_refuses", FillTests::refuses);
         add("fill_never_loses_items", FillTests::losesNothing);
         add("tree_costs", TreeTests::costs);
         add("tree_with_what_is_there", TreeTests::have);
+        add("tree_steps_find_their_recipe", TreeTests::steps);
         add("trees_share", TreeTests::shared);
         add("tree_multiblock", TreeTests::multiblock);
         add("tree_costs_say_what_for", TreeTests::into);

@@ -180,6 +180,7 @@ public final class BridgeTests {
         Way way = ways.usual(core);
         check(h, way != null && way.kind().toString().equals("testmod:press") && way.station().is(Items.PISTON) && way.in().size() == 2 && way.makes(core) == 1, "the press is the way to make it: " + way);
         check(h, ways.byId(core, way.id()) == way && way.id().startsWith("testmod:press|minecraft:crafting_table*2"), "it is found again by " + way.id());
+        check(h, ways.from(way) instanceof Source.Again again && again.found().id().equals(way.kind()) && again.found().recipe().apply(again.n()).plus() != null, "the + of its step comes from the page itself");
         Trees trees = new Trees();
         Trees.Tree tree = new Trees.Tree(core);
         tree.count = 4;

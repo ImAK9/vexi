@@ -125,6 +125,37 @@ final class TreeTests {
         same(h, Thing.of(worn), t(Items.SHEARS), "worn shears");
     }
 
+    /** What a grey + says, and where the + finds a step's recipe. */
+    static void steps(GameTestHelper h) {
+        Book book = BookTests.game(h);
+        Object other = new Object();
+        Kind<Integer> press = kind("testmod:press", Items.PISTON, Page.flow(List.of(in(Items.CLAY, 1)), List.of(out(Items.HEAVY_CORE, 1)), 20, List.of()));
+        Ways ways = new Ways(book, (thing, to) -> {
+            if (thing.equals(t(Items.HEAVY_CORE))) to.take(press.id(), press.title(), press.icon(), null, press.page().apply(0), other);
+            return java.util.Set.of();
+        });
+        Pool there = pool(Items.PAPER, 20, Items.LEATHER, 3, Items.OAK_PLANKS, 1);
+        Plan p = plan(trees(Items.BOOKSHELF, 8), ways, there);
+        same(h, missing(make(p, Items.BOOK), there), "", "books can be made, if not all of them");
+        same(h, missing(make(p, Items.BOOKSHELF), there), "book 24, oak_planks 47", "what 8 bookshelves lack");
+        there = pool(Items.PAPER, 2, Items.LEATHER, 64);
+        p = plan(trees(Items.BOOKSHELF, 8), ways, there);
+        same(h, missing(make(p, Items.BOOK), there), "paper 70", "one book takes three sheets");
+        same(h, there.count(List.of(t(Items.PAPER))), 2L, "asking takes nothing away");
+        for (Plan.Make m : p.makes) {
+            check(h, ways.from(m.way) instanceof Ways.Place at && at.book() == book && m.way.id().equals(book.kind(at.recipe()).id() + "|" + book.key(at.recipe()).identifier()), "another recipe for " + m.way.id());
+        }
+        check(h, ways.from(ways.of(t(Items.HEAVY_CORE)).getFirst()) == other, "what gave a way is not known any more");
+    }
+
+    private static Plan.Make make(Plan p, Item i) {
+        return p.makes.stream().filter(m -> m.thing.equals(t(i))).findFirst().orElseThrow();
+    }
+
+    private static String missing(Plan.Make m, Pool carried) {
+        return m.missing(carried).entrySet().stream().map(e -> e.getKey().any().stream().anyMatch(a -> a.equals(t(Items.OAK_PLANKS))) ? "oak_planks " + e.getValue() : e.getKey().any().getFirst().id().getPath() + " " + e.getValue()).sorted().collect(Collectors.joining(", "));
+    }
+
     static void shared(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
         Trees trees = trees(Items.BOOKSHELF, 1, Items.LECTERN, 1, Items.BOOK, 2);

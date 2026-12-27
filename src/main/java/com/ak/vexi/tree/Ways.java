@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,9 +37,12 @@ public final class Ways {
         Set<ResourceKey<Recipe<?>>> add(Thing thing, Taker to);
     }
 
-    /** Takes a page, if it makes the thing. */
+    /** Where a way of the book stands in it. */
+    public record Place(Book book, int recipe) {}
+
+    /** Takes a page, if it makes the thing. from: what {@link #from} answers for it. */
     public interface Taker {
-        void take(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page);
+        void take(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, Object from);
     }
 
     /** More of one kind for one thing nobody chooses from. */
@@ -58,6 +62,7 @@ public final class Ways {
     private final Map<Thing, List<Way>> found = new HashMap<>();
     /** Kinds only another mod's viewer pages have: what the book has comes first, as more is known about it. */
     private final Set<Identifier> foreign = new HashSet<>();
+    private final Map<Way, Object> from = new IdentityHashMap<>();
     private final Map<Thing, String> usual = new HashMap<>();
     private final Map<Thing, String> machine = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
@@ -141,12 +146,14 @@ public final class Ways {
         List<Way> all = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         Object[] recipe = {null};
-        Taker to = (kind, title, station, key, page) -> {
+        Taker to = (kind, title, station, key, page, origin) -> {
             Way w = Way.read(kind, title, station, key, page, works(kind, station, recipe[0] == null ? page : recipe[0], page));
             if (w == null || w.makes(thing) <= 0 || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().allMatch(t -> thing.takes(t) || t.equals(thing)))) return;   // more of it from itself, or mended: no way to have one
             String id = w.id();
             for (int n = 2; !ids.add(id); n++) id = w.id() + "|" + n;   // one recipe may show itself in several ways
-            all.add(id.equals(w.id()) ? w : w.named(id));
+            if (!id.equals(w.id())) w = w.named(id);
+            all.add(w);
+            from.put(w, origin);
         };
         Set<ResourceKey<Recipe<?>>> hidden = Set.of();
         List<Way> others = new ArrayList<>();
@@ -167,7 +174,7 @@ public final class Ways {
                 Page p = book.page(r);
                 ResourceKey<Recipe<?>> key = book.key(r);
                 recipe[0] = book.recipe(r);
-                if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p);
+                if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p, new Place(book, r));
             }
         }
         all.addAll(others);
@@ -177,6 +184,11 @@ public final class Ways {
     public @Nullable Way byId(Thing thing, String id) {
         for (Way w : of(thing)) if (w.id().equals(id)) return w;
         return null;
+    }
+
+    /** Where a way of {@link #of} was found: a {@link Place}, or what gave it said. Null for one of older {@link Ways}. */
+    public @Nullable Object from(Way way) {
+        return from.get(way);
     }
 
     /** Whether only another mod's viewer pages have it. */

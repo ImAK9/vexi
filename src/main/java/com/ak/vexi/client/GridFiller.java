@@ -26,6 +26,7 @@ final class GridFiller implements Filler {
         mc.player.getInventory().fillStackedContents(have);
         grid.fillCraftSlotsStackedContents(have);
         boolean can = have.canCraft(holder.value(), null);
-        return new Offer(can, Component.translatable(can ? "vexi.fill" : "vexi.fill.missing"), max -> ClientPacketDistributor.sendToServer(new FillGrid(menu.containerId, key, max)));
+        return new Offer(can, Component.translatable(can ? "vexi.fill" : "vexi.fill.missing"), max -> ClientPacketDistributor.sendToServer(new FillGrid(menu.containerId, key, max)), null, null,
+                new Times(can ? FillGrid.most(holder.value(), have) : 0, times -> ClientPacketDistributor.sendToServer(new FillGrid(menu.containerId, key, times))));
     }
 }

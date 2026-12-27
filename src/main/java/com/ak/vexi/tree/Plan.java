@@ -101,6 +101,18 @@ public final class Plan {
             this.thing = thing;
             this.way = way;
         }
+
+        /** What is not carried even to make it once, and how many are missing for all of it. Liquids do not count. */
+        public Map<Way.Part, Long> missing(Pool carried) {
+            Pool once = new Pool(carried), whole = new Pool(carried);
+            Map<Way.Part, Long> all = new LinkedHashMap<>();
+            for (Way.Part p : way.in()) {
+                if (p.any().getFirst().isFluid()) continue;
+                long need = p.kept() ? p.count() : times(runsLeft, p.count()), lack = need - whole.take(p.any(), need);
+                if (once.take(p.any(), p.count()) < p.count()) all.put(p, lack);
+            }
+            return all;
+        }
     }
 
     private record Key(Thing thing, Object what) {}

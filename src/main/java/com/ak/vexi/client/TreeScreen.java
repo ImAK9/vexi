@@ -1,6 +1,8 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
@@ -112,6 +114,14 @@ final class TreeScreen extends Screen {
     private int overAt, bottom, wide, column, columns;
     /** Widths in a line of materials or steps. */
     private int haveW, needW, inW, nameW;
+    /** A line of steps: how many things that go in show, the gap before the machine, whether its name stands there, and whether the product's is small. */
+    private int most, gap;
+    private boolean named, tight;
+    /** The line whose + the mouse is on. */
+    private @Nullable Spot plus;
+    /** What the + of a step does in the window behind, asked when it is in sight; null for no +. */
+    private final Map<Plan.Make, Filler.@Nullable Offer> offers = new IdentityHashMap<>();
+    private final Map<Way, Source.Made> mades = new IdentityHashMap<>();
     private double offX, offY;
     /** Pixels of the screen for one of ours. */
     private int zoom;
@@ -177,6 +187,7 @@ final class TreeScreen extends Screen {
 
     void bookChanged() {
         popup = null;
+        mades.clear();
         icons.clear();
         ready.clear();
         work();
@@ -413,6 +424,7 @@ final class TreeScreen extends Screen {
     private void lay() {
         List<Spot> all = new ArrayList<>();
         makes = plan.makes.stream().filter(m -> m.left > 0).toList();
+        offers.clear();
         overAt = -1;
         wide = openWidth() - 16;
         int from = -wide / 2, y = 0;
@@ -458,11 +470,11 @@ final class TreeScreen extends Screen {
                 y += ROW;
             }
         } else if (view() == View.STEPS) {
-            inW = nameW = 0;
-            for (Plan.Make m : makes) {
-                inW = Math.max(inW, Math.min(MOST, in(m).size()) * 17);
-                nameW = Math.max(nameW, font.width(count(m.thing, m.left, true)));
-            }
+            layStep(MOST, 16, true, false);
+            // no name is cut: first the machines' go, as they show on hover, then it gets narrower
+            if (stepWidth() > wide) layStep(MOST, 16, false, false);
+            if (stepWidth() > wide) layStep(MOST, 8, false, false);
+            for (int n = MOST; stepWidth() > wide && n > 1; n--) layStep(n, 8, false, true);
             for (Plan.Make m : makes) {
                 all.add(new Spot(from, y, wide, 18, m.thing, null, null, m));
                 y += ROW + 2;
@@ -471,6 +483,115 @@ final class TreeScreen extends Screen {
         bottom = y;
         spots = all;
         hold();
+    }
+
+    private void layStep(int most, int gap, boolean named, boolean tight) {
+        this.most = most;
+        this.gap = gap;
+        this.named = named;
+        this.tight = tight;
+        inW = nameW = 0;
+        for (Plan.Make m : makes) {
+            inW = Math.max(inW, Math.min(most, in(m).size()) * 17);
+            nameW = Math.max(nameW, (int) Math.ceil(font.width(count(m.thing, m.left, true)) * (tight ? Draw.small() : 1)));
+        }
+    }
+
+    /** Where the machine stands in a line of steps, from its left end. */
+    private int machineAt() {
+        return font.width(String.valueOf(makes.size())) + 8 + inW + 23 + 21 + nameW + gap;
+    }
+
+    private int plusAt() {
+        int name = 0;
+        if (named) for (Plan.Make m : makes) name = Math.max(name, font.width(machine(m.way)) + 5);
+        return machineAt() + 16 + name + 6;
+    }
+
+    private int stepWidth() {
+        return parent instanceof AbstractContainerScreen<?> ? plusAt() + 13 : plusAt() - 6;
+    }
+
+    /** What the + of a step does in the window behind, or null for no +. */
+    private Filler.@Nullable Offer offer(Plan.Make m) {
+        if (!offers.containsKey(m)) offers.put(m, ask(m));
+        return offers.get(m);
+    }
+
+    private Filler.@Nullable Offer ask(Plan.Make m) {
+        if (!(parent instanceof AbstractContainerScreen<?> c)) return null;
+        try {
+            Object from = MyTrees.ways().from(m.way);
+            if (from instanceof Ways.Place p) {
+                Page page = p.book().page(p.recipe());
+                return page == null ? null : ViewerClient.offer(c, p.book().kind(p.recipe()), p.book().key(p.recipe()), Source.Made.of(page));
+            }
+            if (!(from instanceof Source.Again again)) return null;
+            Source.Made made = mades.get(m.way);
+            if (made == null) {
+                made = again.found().recipe().apply(again.n());
+                if (made == null) return null;
+                mades.put(m.way, made);
+            }
+            Kind<?> kind = ClientBook.book().kinds().stream().filter(k -> k.id().equals(m.way.kind())).findFirst().orElse(null);
+            return ViewerClient.offer(c, kind, null, made);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("The + for {} could not be asked for", m.way.id(), e);
+            return null;
+        }
+    }
+
+    /** Whether the mouse is on the + of this line. */
+    private boolean onPlus(Spot s, double mx, double my) {
+        return s.make != null && offer(s.make) != null && over(inX(mx), inY(my), s.x + plusAt(), s.y + 2, 13, 13);
+    }
+
+    /** How often the + makes it: what the step needs, if there is enough for it. */
+    private static int times(Plan.Make m, Filler.Times t) {
+        return (int) Math.min(m.runsLeft, t.most());
+    }
+
+    /** Lays the step out in the window behind and goes back to it. */
+    private void fill(Plan.Make m, boolean shift) {
+        Filler.Offer offer = offer(m);
+        if (!offer.can()) return;
+        sound();
+        try {
+            if (offer.times() != null && !shift) offer.times().run().accept(times(m, offer.times()));
+            else offer.run().accept(shift);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("The + for {} failed", m.way.id(), e);
+        }
+        onClose();
+    }
+
+    /** What the + of a step says. */
+    private List<Component> plusTip(Plan.Make m) {
+        Filler.Offer offer = offer(m);
+        List<Component> lines = new ArrayList<>();
+        if (offer.can() && offer.times() != null) {
+            long made = Math.min(m.left, (long) (times(m, offer.times()) * m.way.makes(m.thing) + 1e-6));
+            lines.add(Component.translatable("vexi.fill.for", count(m.thing, made, true)));
+            lines.add(Component.translatable("vexi.fill.shift").withStyle(ChatFormatting.GRAY));
+            return lines;
+        }
+        Map<Way.Part, Long> missing = missing(m, offer);
+        if (!missing.isEmpty()) {
+            lines.add(Component.translatable("vexi.fill.need"));
+            missing.forEach((p, n) -> {
+                Component part = count(MyTrees.trees.pick(p, m.thing), n, true);
+                lines.add((stored.count(p.any()) > 0 ? Component.translatable("vexi.fill.in_chests", part) : part.copy()).withStyle(ChatFormatting.GRAY));
+            });
+            return lines;
+        }
+        lines.add(offer.tip());
+        if (offer.own() != null) lines.addAll(offer.own().more());
+        return lines;
+    }
+
+    /** What the player lacks for a grey +, if it does not say itself what is wrong. */
+    private Map<Way.Part, Long> missing(Plan.Make m, Filler.Offer offer) {
+        return offer.can() || offer.wrong() != null || offer.own() != null ? Map.of() : m.missing(owned);
     }
 
     /** What goes into it, but for water. */
@@ -637,6 +758,7 @@ final class TreeScreen extends Screen {
         g.pose().scale(scale(), scale());
         g.pose().translate((float) offX, (float) offY);
         Spot under = free ? spot(mx, my) : null;
+        plus = under != null && !far && onPlus(under, mx, my) ? under : null;
         boolean onChests = free && !far && onChests(mx, my);
         open(g, under, now);
         if (spread == null && factory == null && view() == View.MATERIALS && !plan.costs.isEmpty() && !Chests.isEmpty()) {
@@ -724,7 +846,7 @@ final class TreeScreen extends Screen {
             if (s.box != null) box(g, s, s == under, now);
             else {
                 if (s == under) g.fill(s.x - 2, s.y - 1, s.x + s.w + 2, s.y + s.h + 1, CHOSEN);
-                if (s.make != null) make(g, s, now);
+                if (s.make != null) make(g, s, plus == s, now);
                 else if (s.cost != null) cost(g, s, now);
                 else {
                     icon(s.thing, g, s.x, s.y, now);
@@ -786,17 +908,21 @@ final class TreeScreen extends Screen {
         g.fill(s.x, s.y + 17, s.x + s.w, s.y + 18, 0xFFBDBDBD);
     }
 
-    /** Its number, what goes in, an arrow, what comes out and the machine. */
-    private void make(GuiGraphicsExtractor g, Spot s, long now) {
+    /** Its number, what goes in, an arrow, what comes out, the machine and a +. */
+    private void make(GuiGraphicsExtractor g, Spot s, boolean onPlus, long now) {
         Plan.Make m = s.make;
         String step = String.valueOf(makes.indexOf(m) + 1);
         int x = s.x + font.width(String.valueOf(makes.size()));
         g.text(font, step, x - font.width(step), s.y + 5, Draw.SOFT, false);
         x += 8;
         List<Way.Part> in = in(m);
-        int n = Math.min(MOST, in.size()), at = x + inW - n * 17;
+        Filler.Offer offer = offer(m);
+        Set<Way.Part> missing = onPlus && offer != null ? missing(m, offer).keySet() : Set.of();
+        int n = Math.min(most, in.size()), at = x + inW - n * 17;
         for (int i = 0; i < n; i++, at += 17) {
-            if (i == MOST - 1 && in.size() > MOST) g.text(font, "+" + (in.size() - i), at + 1, s.y + 5, Draw.SOFT, false);
+            boolean rest = i == most - 1 && in.size() > most;
+            if (rest ? in.subList(i, in.size()).stream().anyMatch(missing::contains) : missing.contains(in.get(i))) g.fill(at - 1, s.y, at + 17, s.y + 18, 0x80C03030);
+            if (rest) g.text(font, "+" + (in.size() - i), at + 1, s.y + 5, Draw.SOFT, false);
             else icon(MyTrees.trees.pick(in.get(i), m.thing), g, at, s.y + 1, now);
         }
         x += inW + 5;
@@ -804,10 +930,17 @@ final class TreeScreen extends Screen {
         for (int i = 0; i < 6; i++) g.fill(x + 6 + i, s.y + 4 + i, x + 7 + i, s.y + 15 - i, Draw.MID);
         x += 18;
         icon(m.thing, g, x, s.y + 1, now);
-        g.text(font, count(m.thing, m.left, true), x + 21, s.y + 5, Draw.TEXT, false);
-        x += 21 + nameW + 16;
+        Component name = count(m.thing, m.left, true);
+        if (tight) Draw.smallText(g, font, name.getVisualOrderText(), x + 21, s.y + 6, Draw.TEXT, false);
+        else g.text(font, name, x + 21, s.y + 5, Draw.TEXT, false);
+        x = s.x + machineAt();
         if (!m.way.station().isEmpty()) station(m.way).draw(g, x, s.y + 1, now);
-        g.text(font, machine(m.way), x + 21, s.y + 5, Draw.SOFT, false);
+        if (named) g.text(font, machine(m.way), x + 21, s.y + 5, Draw.SOFT, false);
+        if (offer != null) {
+            int px = s.x + plusAt(), py = s.y + 2;
+            Draw.plus(g, px, py, offer.can(), onPlus);
+            if (offer.own() != null && offer.own().tint() != 0) g.fill(px, py, px + 13, py + 13, offer.own().tint());
+        }
         g.fill(s.x, s.y + 19, s.x + s.w, s.y + 20, 0xFFBDBDBD);
     }
 
@@ -998,6 +1131,10 @@ final class TreeScreen extends Screen {
     private void tip(GuiGraphicsExtractor g, Spot s, int mx, int my) {
         if (s.line != null) {
             factory.tip(g, s, mx, my);
+            return;
+        }
+        if (s == plus) {
+            g.setComponentTooltipForNextFrame(font, plusTip(s.make), mx, my);
             return;
         }
         List<Component> lines = new ArrayList<>();
@@ -1560,6 +1697,10 @@ final class TreeScreen extends Screen {
             popup.at(mx, my);
             return;
         }
+        if (onPlus(s, mx, my)) {
+            if (button == 0) fill(s.make, shift);
+            return;
+        }
         Plan.Node n = s.box == null ? null : s.box.of;
         if (button == 1 && n != null && n.isBuild) {
             Trees.Tree tree = MyTrees.shown;
@@ -1671,6 +1812,7 @@ final class TreeScreen extends Screen {
         if (player == null || !player.isAlive()) minecraft.setScreen(null);
         else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.setScreen(null);   // the server closed the chest
         else if (++ticks % 10 == 0 && popup == null && pressed < 0) {
+            if (ticks % 20 == 0) offers.clear();   // a mod's + may know of more than the player carries
             Pool now = MyTrees.owned(parent);
             if (now.equals(owned) && MyTrees.stored() == stored) return;
             owned = now;

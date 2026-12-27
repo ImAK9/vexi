@@ -156,6 +156,10 @@ public final class Book {
         return k >= 0 ? k : -k - 2;
     }
 
+    public Kind<?> kind(int recipe) {
+        return kinds.get(kindOf(recipe));
+    }
+
     /** The recipe itself, as its kind knows it. */
     public Object recipe(int recipe) {
         return recipes[recipe];

@@ -95,6 +95,9 @@ public interface Source {
         }
     }
 
+    /** The so-manieth recipe of what was found, made again when it is needed. */
+    record Again(Found found, int n) {}
+
     /** Other mods' recipes of one tab that a tree looks at for one thing: each is laid out for it. */
     int MOST = 64;
 
@@ -107,9 +110,10 @@ public interface Source {
             ItemStack station = f.stations.isEmpty() ? ItemStack.EMPTY : f.stations.getFirst();
             if (station.isEmpty()) for (Kind<?> k : book.kinds()) if (k.id().equals(f.id)) station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
             for (int i = 0; i < Math.min(MOST, f.count); i++) try {
+                int n = i;
                 Made made = f.recipe.apply(i);
                 Page page = made == null ? null : made.contents();
-                if (page != null) to.take(f.id, f.title, station, null, made.live == null ? page : sure(page, thing));
+                if (page != null) to.take(f.id, f.title, station, null, made.live == null ? page : sure(page, thing), new Again(f, n));
             } catch (RuntimeException | LinkageError e) {
                 Viewer.LOG.error("A recipe of {} can not be in a tree", f.id, e);
                 break;   // the others would fail too
