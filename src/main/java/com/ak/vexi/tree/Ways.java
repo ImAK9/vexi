@@ -57,10 +57,23 @@ public final class Ways {
     /** Kinds only another mod's viewer pages have: what the book has comes first, as more is known about it. */
     private final Set<Identifier> foreign = new HashSet<>();
     private final Map<Thing, String> usual = new HashMap<>();
+    private Map<Item, List<ItemStack>> builds = Map.of();
 
     public Ways(Book book, More more) {
         this.book = book;
         this.more = more;
+    }
+
+    /** What multiblocks take besides their controller, by it. */
+    public Ways building(Map<Item, List<ItemStack>> builds) {
+        this.builds = builds;
+        return this;
+    }
+
+    /** The blocks one multiblock takes besides this, its controller; none if it is no controller. */
+    public List<Plan.Goal> build(Thing thing) {
+        if (thing.isFluid()) return List.of();
+        return builds.getOrDefault(thing.stack.getItem(), List.of()).stream().map(s -> new Plan.Goal(Thing.of(s), s.getCount())).toList();
     }
 
     /** All of them, those of the book first. */

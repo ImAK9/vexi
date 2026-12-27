@@ -21,12 +21,12 @@ import java.util.Map;
 
 /** The trees a player keeps, in groups, and the recipes they chose. What can not be read, as its mod is gone, stays in the file as it is. */
 public final class Trees {
-    /** name: empty for the thing's own. aside: not counted. ways: recipes chosen for this tree only. */
+    /** name: empty for the thing's own. aside: not counted. alone: a multiblock's controller without the other blocks. ways: recipes chosen for this tree only. */
     public static final class Tree {
         public final Thing thing;
         public String name = "";
         public long count = 1;
-        public boolean aside;
+        public boolean aside, alone;
         public final Map<Thing, String> ways = new LinkedHashMap<>();
         private final List<JsonElement> unread = new ArrayList<>();
 
@@ -39,6 +39,7 @@ public final class Trees {
             t.name = name;
             t.count = count;
             t.aside = aside;
+            t.alone = alone;
             t.ways.putAll(ways);
             t.unread.addAll(unread);
             return t;
@@ -148,6 +149,11 @@ public final class Trees {
             public Thing pick(Way.Part part, Thing made) {
                 return Trees.this.pick(part, made);
             }
+
+            @Override
+            public List<Plan.Goal> build(int goal, Thing thing) {
+                return trees.get(goal).alone ? List.of() : ways.build(thing);
+            }
         };
     }
 
@@ -207,6 +213,7 @@ public final class Trees {
                 tj.addProperty("count", t.count);
                 if (!t.name.isEmpty()) tj.addProperty("name", t.name);
                 if (t.aside) tj.addProperty("aside", true);
+                if (t.alone) tj.addProperty("alone", true);
                 if (!t.ways.isEmpty() || !t.unread.isEmpty()) tj.add("recipes", write(t.ways, t.unread, ops));
                 ts.add(tj);
             }
@@ -245,6 +252,7 @@ public final class Trees {
                     t.count = Math.clamp(tj.has("count") ? tj.get("count").getAsLong() : 1, 1, Sum.MOST);
                     if (tj.has("name")) t.name = tj.get("name").getAsString();
                     t.aside = tj.has("aside") && tj.get("aside").getAsBoolean();
+                    t.alone = tj.has("alone") && tj.get("alone").getAsBoolean();
                     read(tj.get("recipes"), t.ways, t.unread, ops);
                     g.trees.add(t);
                 }

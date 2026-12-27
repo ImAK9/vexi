@@ -57,6 +57,9 @@ public final class Tests {
         add("tree_costs", TreeTests::costs);
         add("tree_with_what_is_there", TreeTests::have);
         add("trees_share", TreeTests::shared);
+        add("tree_multiblock", TreeTests::multiblock);
+        add("tree_costs_say_what_for", TreeTests::into);
+        add("multiblock_pages", TreeTests::builds);
         add("tree_usual_recipes", TreeTests::usual);
         add("tree_of_everything", TreeTests::every);
         add("tree_choices", TreeTests::chosen);

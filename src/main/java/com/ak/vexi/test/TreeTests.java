@@ -138,6 +138,53 @@ final class TreeTests {
         same(h, plan(trees, ways, new Pool()).makes.stream().filter(m -> m.thing.equals(t(Items.BOOK))).findFirst().orElseThrow().count, 5L, "books without the one set aside");
     }
 
+    /** A controller's tree has the blocks of its multiblock too, needed even if the controller is there. */
+    static void multiblock(GameTestHelper h) {
+        Book book = BookTests.game(h);
+        Ways ways = ways(book).building(Map.of(Items.FURNACE, List.of(new ItemStack(Items.CHEST, 3), new ItemStack(Items.GLASS, 5))));
+        Trees trees = trees(Items.FURNACE, 2), apart = trees(Items.FURNACE, 2, Items.CHEST, 6, Items.GLASS, 10);
+        Plan p = plan(trees, ways, new Pool());
+        same(h, costs(p), costs(plan(apart, ways(book), new Pool())), "what two of it cost");
+        Plan.Node group = p.roots.getFirst().kids.getLast();
+        check(h, group.isBuild && group.left == 1, "its blocks have no branch");
+        same(h, group.kids.stream().map(k -> k.thing.id().getPath() + " " + k.need).toList(), List.of("chest 6", "glass 10"), "its blocks");
+        same(h, p.roots.getFirst().kids.stream().filter(k -> k.isBuild).count(), 1L, "branches of blocks");
+        p = plan(trees, ways, pool(Items.FURNACE, 2));
+        check(h, p.roots.getFirst().left == 0 && !p.isDone() && !group.kids.getFirst().isCovered(), "done without its blocks");
+        same(h, makes(p), makes(plan(apart, ways(book), pool(Items.FURNACE, 2))), "what is left to make");
+        p = plan(trees, ways, pool(Items.FURNACE, 2, Items.CHEST, 6, Items.GLASS, 10));
+        check(h, p.isDone() && p.ready() == 1 && p.roots.getFirst().kids.getLast().left == 0, "not done with all there");
+        // furnaces inside another tree are only furnaces
+        check(h, all(plan(trees(Items.SMOKER, 1), ways, new Pool()).roots.getFirst()).stream().noneMatch(n -> n.isBuild), "a furnace in a smoker brings its blocks");
+        trees.all().getFirst().alone = true;
+        same(h, costs(plan(trees, ways, new Pool())), costs(plan(trees(Items.FURNACE, 2), ways(book), new Pool())), "the controller alone");
+        var registries = h.getLevel().registryAccess();
+        check(h, Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries).all().getFirst().alone, "it forgets that the blocks are left out");
+    }
+
+    /** What each thing to gather goes into adds up to all of it. */
+    static void into(GameTestHelper h) {
+        Ways ways = ways(BookTests.game(h));
+        Plan p = plan(trees(Items.BOOKSHELF, 8, Items.CAKE, 2, Items.CHEST, 3), ways, new Pool());
+        for (Plan.Cost c : p.costs) if (!c.kept) same(h, c.into.values().stream().mapToLong(n -> n).sum(), c.need, "what " + c.thing.id() + " goes into");
+        Plan.Cost log = p.costs.stream().filter(c -> c.thing.id().getPath().equals("oak_log")).findFirst().orElseThrow();
+        same(h, log.into.keySet().stream().map(t -> t.id().getPath()).toList(), List.of("oak_planks"), "what logs go into");
+    }
+
+    /** Looked up, a controller shows the blocks of its multiblock, and a block what it builds; the tree does not take that for a recipe. */
+    static void builds(GameTestHelper h) {
+        Map<Item, List<ItemStack>> builds = Map.of(Items.FURNACE, List.of(new ItemStack(Items.CHEST, 30), new ItemStack(Items.GLASS, 80)));
+        same(h, com.ak.vexi.book.Builds.of(Map.of()).size(), 0, "tabs without a multiblock");
+        Book book = Book.make(BookTests.items(h), com.ak.vexi.book.Builds.of(builds), id -> id);
+        for (var tabs : List.of(book.recipes(t(Items.FURNACE).ask()), book.uses(t(Items.GLASS).ask()))) {
+            same(h, tabs.stream().map(t -> t.kind().id().getPath()).toList(), List.of("multiblock"), "tabs");
+            Page page = book.page(tabs.getFirst().recipes()[0]);
+            same(h, page.slots().stream().map(s -> s.items().getFirst().getItem() + " " + s.items().getFirst().getCount()).toList(), List.of("minecraft:furnace 1", "minecraft:chest 30", "minecraft:glass 80"), "its page");
+        }
+        same(h, book.uses(t(Items.FURNACE).ask()).size(), 0, "uses of the controller");
+        same(h, ways(book).of(t(Items.FURNACE)).size(), 0, "ways the tree sees in it");
+    }
+
     static void usual(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
         for (Item i : List.of(Items.IRON_INGOT, Items.DIAMOND, Items.OAK_LOG, Items.COAL, Items.WHITE_WOOL, Items.SLIME_BALL, Items.REDSTONE, Items.BONE, Items.LEATHER, Items.WHEAT))

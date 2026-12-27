@@ -4,6 +4,7 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddKindsEvent;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
@@ -14,6 +15,7 @@ import net.minecraft.util.Util;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
@@ -28,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -45,6 +48,7 @@ public final class ClientBook {
     private static boolean stale, busy;
     /** Mods that add their recipes to the viewer themselves: what a source has of theirs is not needed. */
     private static Set<String> direct = Set.of();
+    private static Map<Item, List<ItemStack>> builds = Map.of();
     /** Which making is the newest: one from before the player left is thrown away. */
     private static int making;
 
@@ -85,6 +89,11 @@ public final class ClientBook {
         return direct.contains(mod);
     }
 
+    /** What multiblocks take besides their controller, by it. */
+    static Map<Item, List<ItemStack>> builds() {
+        return builds;
+    }
+
     /** The recipes as the server sent them. */
     static @Nullable RecipeMap recipes() {
         return recipes;
@@ -114,6 +123,7 @@ public final class ClientBook {
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
             List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, brewing, fuel, items));
+            kinds.addAll(Builds.of(event.builds()));
             kinds.addAll(FindKinds.of(found));
             Book made = Book.make(items, kinds, ClientBook::modName);
             Viewer.LOG.info("{} items and {} recipes of {} kinds ready in {} ms", items.size(), made.size(), made.kinds().size(), (System.nanoTime() - from) / 1_000_000);
@@ -125,6 +135,7 @@ public final class ClientBook {
             else {
                 book = made;
                 direct = mods;
+                builds = event.builds();
                 MyTrees.bookChanged();
                 ViewerClient.OVERLAY.bookChanged();
             }

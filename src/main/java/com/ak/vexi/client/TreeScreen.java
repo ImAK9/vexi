@@ -286,20 +286,19 @@ final class TreeScreen extends Screen {
 
     private Card card(Plan.Node n) {
         return cards.computeIfAbsent(n, k -> {
-            List<FormattedCharSequence> lines = split(n.up == null ? n.thing.name() : count(n.thing, n.need, true), NAME);   // the amount stands on top
+            List<FormattedCharSequence> lines = split(n.isBuild ? Component.translatable("vexi.build") : n.up == null ? n.thing.name() : n.need == 1 && !n.thing.isFluid() ? n.thing.name() : count(n.thing, n.need, true));   // the amount stands on top, and one needs no number
             Component under = null;
             int colour = Draw.SOFT;
             Draw.Icon station = null;
             if (n.left == 0) {
                 under = Component.translatable(n.isCovered() ? "vexi.tree.covered" : n.spare == n.need ? "vexi.tree.spare" : "vexi.tree.have_all");
                 colour = GREEN_TEXT;
-            } else if (n.way != null) {
-                under = machine(n.way);
-                if (!n.way.station().isEmpty()) station = station(n.way);
-            } else if (n.left < n.need) under = Component.translatable("vexi.tree.have_some", count(n.thing, n.need - n.left, false));
-            int w = under == null ? 0 : (int) Math.ceil(font.width(under) * Draw.small()) + (station == null ? 0 : 10);
+            } else if (n.way != null && !n.way.station().isEmpty()) station = station(n.way);
+            else if (n.way != null) under = machine(n.way);
+            else if (n.left < n.need) under = Component.translatable("vexi.tree.have_some", count(n.thing, n.need - n.left, false));
+            int w = under == null ? 0 : font.width(under);
             for (var l : lines) w = Math.max(w, font.width(l));
-            return new Card(lines, under, colour, station, 24 + w + (n.way != null && !kids(n).isEmpty() ? 14 : 4), Math.max(20, lines.size() * 10 + (under == null ? 5 : 13)));
+            return new Card(lines, under, colour, station, 24 + w + (station == null ? 4 : 22) + (kids(n).isEmpty() ? 0 : 12), Math.max(20, lines.size() * 10 + (under == null ? 4 : 14)));
         });
     }
 
@@ -308,9 +307,16 @@ final class TreeScreen extends Screen {
         return !MyTrees.ways().isForeign(way.kind()) || way.station().isEmpty() ? way.title() : way.station().getHoverName();   // ours are named after the machine
     }
 
-    /** As narrow as asked, but no word is broken. */
-    private List<FormattedCharSequence> split(Component text, int w) {
-        for (String word : text.getString().split(" ")) w = Math.max(w, font.width(word));
+    /** Narrow, but in three lines if that can be, no word broken and no number alone. */
+    private List<FormattedCharSequence> split(Component text) {
+        String[] words = text.getString().split(" ");
+        int w = NAME;
+        for (String word : words) w = Math.max(w, font.width(word));
+        for (int i = 1; i < words.length && Character.isDigit(words[0].charAt(0)); i++) {   // "40 mB Lubricant" up to the name
+            w = Math.max(w, font.width(String.join(" ", List.of(words).subList(0, i + 1))));
+            if (!words[i].equals("mB") && !words[i].equals("B")) break;
+        }
+        while (w < 2 * NAME && font.split(text, w).size() > 3) w += 6;
         return font.split(text, w);
     }
 
@@ -568,15 +574,6 @@ final class TreeScreen extends Screen {
         else icon(t).draw(g, x, y, now);
     }
 
-    /** The station beside its name: half as large. */
-    private static void small(Draw.Icon icon, GuiGraphicsExtractor g, int x, int y, long now) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(0.5F, 0.5F);
-        icon.draw(g, 0, 0, now);
-        g.pose().popMatrix();
-    }
-
     private static int state(long left, long need) {
         return left == 0 ? GREEN : Draw.MID;
     }
@@ -626,6 +623,11 @@ final class TreeScreen extends Screen {
         }
     }
 
+    /** Where the machine stands in a box. */
+    private int stationAt(Spot s) {
+        return s.x + s.w - 19 - (kids(s.box.of).isEmpty() ? 0 : 12);
+    }
+
     private void box(GuiGraphicsExtractor g, Spot s, boolean hot, long now) {
         Plan.Node n = s.box.of;
         Card c = card(n);
@@ -636,15 +638,15 @@ final class TreeScreen extends Screen {
             g.fill(s.x, s.y, s.x + s.w, s.y + s.h, hot ? 0xFFEDEDED : CARD);
             g.outline(s.x, s.y, s.w, s.h, state(n.left, n.need));
         }
-        icon(n.thing, g, s.x + 4, s.y + (s.h - 16) / 2, now);
-        int y = s.y + 3;
+        icon(n.isBuild ? n.kids.getFirst().thing : n.thing, g, s.x + 4, s.y + (s.h - 16) / 2, now);
+        int y = s.y + (s.h - c.name.size() * 10 - (c.under == null ? 0 : 10)) / 2 + 1;
         for (var line : c.name) {
             g.text(font, line, s.x + 24, y, Draw.TEXT, false);
             y += 10;
         }
-        if (c.station != null) small(c.station, g, s.x + 24, y, now);
-        if (c.under != null) Draw.smallText(g, font, c.under.getVisualOrderText(), s.x + (c.station == null ? 24 : 34), y + 1, c.colour, false);
-        if (n.way != null && !kids(n).isEmpty()) {   // more below: open or fold it
+        if (c.under != null) g.text(font, c.under, s.x + 24, y, c.colour, false);
+        if (c.station != null) c.station.draw(g, stationAt(s), s.y + (s.h - 16) / 2, now);
+        if (!kids(n).isEmpty()) {   // more below: open or fold it
             int x = s.x + s.w - 12, at = s.y + s.h / 2;
             g.fill(x, at - 4, x + 9, at + 5, hot ? 0xFF7E88BF : Draw.SOFT);
             g.fill(x + 2, at, x + 7, at + 1, Draw.LIGHT);
@@ -849,6 +851,15 @@ final class TreeScreen extends Screen {
         Map<Integer, Long> by = Map.of();
         if (s.box != null) {
             Plan.Node n = s.box.of;
+            int at = stationAt(s);
+            if (card(n).station != null && inX(mx) >= at && inX(mx) < at + 16) {   // the machine's name
+                g.setComponentTooltipForNextFrame(font, List.of(machine(n.way)), mx, my);
+                return;
+            }
+            if (n.isBuild) {
+                g.setComponentTooltipForNextFrame(font, List.of(Component.translatable("vexi.build"), Component.translatable("vexi.tree.build_tip").withStyle(ChatFormatting.GRAY)), mx, my);
+                return;
+            }
             if (n.isKept()) lines.add(Component.translatable("vexi.kept"));
             if (n.isCovered()) lines.add(Component.translatable("vexi.tree.covered_tip"));
             else lines.add(Component.translatable("vexi.tree.have_of", count(n.thing, n.need - n.left, false), count(n.thing, n.need, false)));
@@ -857,6 +868,9 @@ final class TreeScreen extends Screen {
             if (!n.isKept()) lines.add(Component.translatable(n.way == null || kids(n).isEmpty() ? "vexi.tree.click" : isOpen(n) ? "vexi.tree.click_fold" : "vexi.tree.click_open"));
         } else if (s.cost != null) {
             if (s.cost.left > 0) lines.add(Component.translatable("vexi.tree.still", count(s.thing, s.cost.left, false)));
+            var into = s.cost.into.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).toList();
+            for (var e : into.subList(0, Math.min(8, into.size()))) lines.add(Component.translatable("vexi.tree.into", count(s.thing, e.getValue(), false), e.getKey().name()));
+            if (into.size() > 8) lines.add(Component.translatable("vexi.tree.into_more", into.size() - 8));
             by = s.cost.by;
         } else if (s.make != null) {
             lines.add(Component.translatable("vexi.tree.times", machine(s.make.way), number(s.make.runsLeft)));
@@ -1158,6 +1172,13 @@ final class TreeScreen extends Screen {
         show(added(tree.copy()));
     }
 
+    /** With the blocks of its multiblock, or the controller alone. */
+    private void alone(Trees.Tree tree) {
+        tree.alone = !tree.alone;
+        changed(tree);
+        home();
+    }
+
     private void delete(Trees.Tree tree) {
         Trees.Group group = MyTrees.trees.groupOf(tree);
         if (group == null) return;
@@ -1190,7 +1211,9 @@ final class TreeScreen extends Screen {
             }).add(t.aside ? "take_up" : "set_aside", () -> {
                 t.aside = !t.aside;
                 changed(t);
-            }).add("delete", () -> delete(t));
+            });
+            if (!MyTrees.ways().build(t.thing).isEmpty()) m.add(t.alone ? "with_build" : "without_build", () -> alone(t));
+            m.add("delete", () -> delete(t));
         } else {
             Trees.Group g = r.group;
             m.add("rename", () -> rename(g)).add(g.aside ? "take_up" : "set_aside", () -> {
@@ -1322,7 +1345,13 @@ final class TreeScreen extends Screen {
         Spot s = spot(mx, my);
         if (s == null || s.box == null && s.cost == null && s.make == null) return;
         Plan.Node n = s.box == null ? null : s.box.of;
-        if (button == 0 && n != null && n.way != null && !kids(n).isEmpty()) {
+        if (button == 1 && n != null && n.isBuild) {
+            Trees.Tree tree = MyTrees.shown;
+            popup = new Menu().add("without_build", () -> alone(tree));
+            popup.at(mx, my);
+            return;
+        }
+        if (button == 0 && n != null && !kids(n).isEmpty()) {
             sound();
             turn(n);
             return;

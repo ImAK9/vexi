@@ -24,6 +24,11 @@ public final class Plan {
         @Nullable Way way(int goal, Thing thing);
 
         Thing pick(Way.Part part, Thing made);
+
+        /** What else each one of a goal takes: the blocks of a multiblock besides its controller. */
+        default List<Goal> build(int goal, Thing thing) {
+            return List.of();
+        }
     }
 
     /** One place in a tree. */
@@ -41,6 +46,8 @@ public final class Plan {
         /** How many of them are left over from another recipe. */
         public long spare;
         public final List<Node> kids = new ArrayList<>();
+        /** Stands for the blocks of the multiblock its parent controls, which are below it. need is 1, left is 0 when all are there. */
+        public boolean isBuild;
 
         private Node(Thing thing, @Nullable Node up, Way.@Nullable Part part, List<Thing> any, @Nullable Way way) {
             this.thing = thing;
@@ -56,7 +63,7 @@ public final class Plan {
 
         /** Nobody has to do anything for it, as what it goes into is there. */
         public boolean isCovered() {
-            return up != null && up.left == 0;
+            return up != null && up.left == 0 && !isBuild && !up.isBuild;
         }
     }
 
@@ -66,6 +73,8 @@ public final class Plan {
         public final boolean kept;
         public long need, left;
         public final Map<Integer, Long> by = new LinkedHashMap<>();
+        /** How many go into what is made of it, from nothing. */
+        public final Map<Thing, Long> into = new LinkedHashMap<>();
 
         private Cost(Thing thing, boolean kept) {
             this.thing = thing;
@@ -118,11 +127,18 @@ public final class Plan {
             Node root = node(g.thing, null, null, List.of(g.thing));
             roots.add(root);
             build(root, g.count);
+            blocks(root, g.count);
             goal++;
         }
         over = spare.rest();
         spare = new Pool();
-        for (int i = 0; i < goals.size(); i++) settle(roots.get(i), goals.get(i).count);
+        for (int i = 0; i < goals.size(); i++) {
+            settle(roots.get(i), goals.get(i).count);
+            for (Node group : roots.get(i).kids) if (group.isBuild) for (Node kid : group.kids) {
+                settle(kid, kid.need);
+                if (kid.left > 0) group.left = 1;
+            }
+        }
         costs = new ArrayList<>(cost.values());
         for (Cost c : costs) c.need = Math.max(c.need, c.left);   // what one recipe leaves over for another is not there if the first need not be made
         costs.removeIf(c -> c.need == 0);
@@ -144,6 +160,21 @@ public final class Plan {
         return new Node(thing, up, part, any, way != null && way.makes(thing) > 0 ? way : null);
     }
 
+    /** They are needed whether the controller is there or not. */
+    private void blocks(Node root, long count) {
+        List<Goal> all = choices.build(goal, root.thing);
+        if (all.isEmpty()) return;
+        Node group = new Node(root.thing, root, null, List.of(root.thing), null);
+        group.isBuild = true;
+        group.need = 1;
+        for (Goal g : all) {
+            Node kid = node(g.thing, group, null, List.of(g.thing));
+            group.kids.add(kid);
+            build(kid, times(count, g.count));
+        }
+        root.kids.add(group);
+    }
+
     private static long runs(Node n, long count) {
         double makes = n.way.makes(n.thing);
         return makes == Math.rint(makes) ? Math.ceilDiv(count, (long) makes) : Math.min(LIMIT, (long) Math.ceil(count / makes - 1e-9));
@@ -160,7 +191,10 @@ public final class Plan {
         if (n.way == null) {
             Cost c = cost(n);
             c.need = plus(c.need, rest);
-            if (rest > 0) c.by.merge(goal, rest, Plan::plus);
+            if (rest > 0) {
+                c.by.merge(goal, rest, Plan::plus);
+                if (n.up != null) c.into.merge(n.up.thing, rest, Plan::plus);
+            }
             return;
         }
         n.runs = runs(n, rest);
@@ -174,6 +208,7 @@ public final class Plan {
                 Cost c = cost(kid);
                 c.need = Math.max(c.need, p.count());
                 c.by.merge(goal, p.count(), Math::max);
+                c.into.merge(n.thing, p.count(), Math::max);
             } else build(kid, times(n.runs, p.count()));
         }
         path.remove(n.thing);
@@ -195,6 +230,7 @@ public final class Plan {
         }
         n.runsLeft = runs(n, rest);
         for (Node kid : n.kids) {
+            if (kid.isBuild) continue;
             if (kid.isKept()) {
                 kid.left = n.runsLeft == 0 ? 0 : kid.need - Math.min(kid.need, owned.count(kid.any));
                 Cost c = cost(kid);
@@ -260,6 +296,6 @@ public final class Plan {
 
     /** Whether the player has all the trees are for. */
     public boolean isDone() {
-        return roots.stream().allMatch(r -> r.left == 0);
+        return roots.stream().allMatch(r -> r.left == 0 && r.kids.stream().noneMatch(k -> k.isBuild && k.left > 0));
     }
 }

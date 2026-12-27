@@ -54,7 +54,7 @@ final class MyTrees {
     }
 
     static Ways ways() {
-        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Source.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to));
+        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Source.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds());
         return ways;
     }
 

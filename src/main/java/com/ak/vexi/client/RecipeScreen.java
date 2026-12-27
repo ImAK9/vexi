@@ -6,6 +6,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.book.Builds;
 import com.ak.vexi.tree.Thing;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -299,6 +300,7 @@ final class RecipeScreen extends Screen {
             Page.From from = page(recipes[0]).extra().from();
             if (from == null) continue;
             String name = from.title().getString();
+            mixed[i] = look.uses && tabs.get(i).kind != null && tabs.get(i).kind.id().equals(Builds.ID);   // what a block helps to build, not what it is built from
             for (int r = 1; r < Math.min(recipes.length, 200) && !mixed[i]; r++) {
                 Page.From other = page(recipes[r]).extra().from();
                 mixed[i] = other == null || !other.title().getString().equals(name);

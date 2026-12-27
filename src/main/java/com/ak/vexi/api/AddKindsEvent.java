@@ -2,6 +2,7 @@ package com.ak.vexi.api;
 
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -27,6 +28,7 @@ public final class AddKindsEvent extends Event {
     private final Map<Identifier, Kind<?>> kinds = new LinkedHashMap<>();
     private final Map<Identifier, List<ItemStack>> stations = new HashMap<>();
     private final Set<RecipeType<?>> claimed = new HashSet<>();
+    private final Map<Item, List<ItemStack>> builds = new HashMap<>();
 
     public AddKindsEvent(RegistryAccess registries, RecipeMap recipes) {
         this.registries = registries;
@@ -50,6 +52,15 @@ public final class AddKindsEvent extends Event {
     /** More blocks that do an existing kind: another mod's furnace. The game's are named after their recipe type (minecraft:smelting). */
     public void addStations(Identifier kind, ItemLike... blocks) {
         for (ItemLike b : blocks) stations.computeIfAbsent(kind, k -> new ArrayList<>()).add(new ItemStack(b));
+    }
+
+    /** The blocks a multiblock takes besides its controller. The controller's recipe tree gets a branch with them. */
+    public void addBuild(ItemLike controller, List<ItemStack> blocks) {
+        builds.put(controller.asItem(), List.copyOf(blocks));
+    }
+
+    public Map<Item, List<ItemStack>> builds() {
+        return Map.copyOf(builds);
     }
 
     /** Says that this mod shows a recipe type itself, so the viewer does not add a plain page for it. */
