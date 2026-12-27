@@ -12,7 +12,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
@@ -29,12 +28,12 @@ final class Pinned {
     /** icon: null for the book of all trees. */
     private record Line(@Nullable Thing thing, Draw.Icon icon, Component name, Component count) {}
 
-    private static boolean hidden, stale = true;
+    private static boolean hidden, stale = true, failed;
     private static Pool owned = new Pool(), stored = new Pool();
     private static @Nullable Pin pin;
     private static Line head;
     private static List<Line> rows = List.of(), fetch = List.of();
-    private static final Draw.Icon CHEST = new Draw.Icon(new ItemStack(Items.CHEST));
+    private static final Draw.Icon CHEST = Draw.Icon.of(Items.CHEST);
     private static @Nullable Line next;
     private static int ticks, done;
 
@@ -50,7 +49,18 @@ final class Pinned {
         stale = true;
     }
 
+    /** A mistake in here must not close the game. */
     static void tick() {
+        if (!failed) try {
+            look();
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("The pinned tree could not be kept up to date, so it is off until the game starts again", e);
+            failed = true;
+            pin = null;
+        }
+    }
+
+    private static void look() {
         while (ViewerClient.PIN.consumeClick()) hidden = !hidden;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) {

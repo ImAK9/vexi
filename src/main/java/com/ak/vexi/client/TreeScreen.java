@@ -29,7 +29,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
@@ -92,7 +91,7 @@ final class TreeScreen extends Screen {
     /** The recipe window that Backspace goes back to. */
     private final @Nullable RecipeScreen from;
 
-    private static final Draw.Icon CHEST = new Draw.Icon(new ItemStack(Items.CHEST));
+    private static final Draw.Icon CHEST = Draw.Icon.of(Items.CHEST);
     private static final Component CHESTS = Component.translatable("vexi.tree.with_chests");
 
     private Pool owned = new Pool(), stored = new Pool();
@@ -1035,7 +1034,7 @@ final class TreeScreen extends Screen {
         });
     }
 
-    static final Draw.Icon BOOK = new Draw.Icon(new ItemStack(Items.WRITABLE_BOOK));
+    static final Draw.Icon BOOK = Draw.Icon.of(Items.WRITABLE_BOOK);
 
     private void list(GuiGraphicsExtractor g, int mx, int my, long now) {
         boolean free = popup == null;

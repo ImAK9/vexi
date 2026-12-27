@@ -81,7 +81,11 @@ public final class ClientBook {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             if (stale && !busy && recipes != null && Minecraft.getInstance().player != null) {
                 stale = false;
-                start(recipes);
+                try {
+                    start(recipes);
+                } catch (RuntimeException | LinkageError problem) {
+                    Viewer.LOG.error("The recipes could not be gathered", problem);
+                }
             }
         });
     }

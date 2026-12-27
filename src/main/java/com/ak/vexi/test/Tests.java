@@ -28,6 +28,7 @@ public final class Tests {
     }
 
     static {
+        add("loads_before_a_world", EarlyTests::classes);
         add("every_recipe_has_a_page", BookTests::everyPage);
         add("recipes_of_an_item", BookTests::recipes);
         add("uses_of_an_item", BookTests::uses);
@@ -103,6 +104,7 @@ public final class Tests {
     public static void register(IEventBus bus) {
         FUNCTIONS.register(bus);
         com.ak.vexi.test.example.PressRecipe.TYPES.register(bus);
+        bus.addListener((net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent event) -> EarlyTests.load());
         bus.addListener((RegisterGameTestsEvent event) -> {
             Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Viewer.id("plain"), new TestEnvironmentDefinition.AllOf(List.of()));
             for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),

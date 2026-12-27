@@ -176,8 +176,19 @@ final class Overlay {
 
     private record Around(Screen screen, int width, int height, int x, int w, boolean on, List<Area> taken) {}
 
-    /** Works out the places again if the window, the screen or what is beside it changed. */
+    /** A list that can not be placed must not take the game down with it. */
     private void place(Screen s) {
+        if (!failed) try {
+            around(s);
+        } catch (RuntimeException | LinkageError problem) {
+            failed = true;
+            screen = null;
+            Viewer.LOG.error("The item list could not be placed beside {}, so it is off until the game starts again", s.getClass().getName(), problem);
+        }
+    }
+
+    /** Works out the places again if the window, the screen or what is beside it changed. */
+    private void around(Screen s) {
         Area window = null;
         boolean no = ViewerClient.noList(s);
         if (no || !(s instanceof AbstractContainerScreen<?>) && !(s instanceof RecipeScreen)) {

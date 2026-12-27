@@ -40,7 +40,9 @@ final class Draw {
     /** An item whose look is kept between frames; working it out is most of what an item costs. Made again every half second, for clocks and the like. */
     static final class Icon {
         private static final long KEEP = 500;
-        final ItemStack stack;
+        ItemStack stack;
+        /** What the stack is made of when it is first drawn, else null. */
+        private net.minecraft.world.item.@Nullable Item later;
         private @Nullable TrackingItemStackRenderState look;
         private long until;
 
@@ -48,7 +50,18 @@ final class Draw {
             this.stack = stack;
         }
 
+        /** For a picture that is always the same: before a world is there the game can not make items. */
+        static Icon of(net.minecraft.world.item.Item item) {
+            Icon icon = new Icon(ItemStack.EMPTY);
+            icon.later = item;
+            return icon;
+        }
+
         void draw(GuiGraphicsExtractor g, int x, int y, long now) {
+            if (later != null) {
+                stack = new ItemStack(later);
+                later = null;
+            }
             if (stack.isEmpty() || BROKEN.contains(stack.getItem())) return;
             try {
                 if (look == null || now >= until) {
