@@ -1,12 +1,17 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
 import com.ak.vexi.book.Places;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -14,6 +19,7 @@ import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -31,6 +37,10 @@ public final class ViewerClient {
     static final Overlay OVERLAY = new Overlay();
     static final List<Filler> FILLERS = new ArrayList<>(List.of(new GridFiller()));
     private static final Map<Class<?>, Function<Screen, List<Places.Taken>>> TAKEN = new LinkedHashMap<>();
+    private static final Map<Class<?>, Function<Screen, @Nullable Arrow>> ARROWS = new LinkedHashMap<>();
+
+    /** Where a click on a machine's screen shows its recipes, in the whole window's pixels, and the kinds it shows: the first of them there is. */
+    public record Arrow(int x, int y, int w, int h, Identifier... kinds) {}
 
     private static KeyMapping key(String name, KeyModifier modifier, int code) {
         return new KeyMapping("key." + Viewer.ID + "." + name, KeyConflictContext.GUI, modifier, InputConstants.Type.KEYSYM, code, KEYS);
@@ -60,9 +70,37 @@ public final class ViewerClient {
         return all;
     }
 
+    /** A machine's arrow: a click on it shows what the machine makes. null while there is none. JEI's own is left alone while the viewer is hidden or knows no such recipes. */
+    @SuppressWarnings("unchecked")
+    public static <S extends Screen> void addArrow(Class<S> screen, Function<S, @Nullable Arrow> arrow) {
+        ARROWS.put(screen, (Function<Screen, @Nullable Arrow>) (Function<?, ?>) arrow);
+    }
+
+    /** A click here: whether it was on an arrow with recipes, which are open now. */
+    static boolean arrow(Screen screen, double mx, double my) {
+        for (var e : ARROWS.entrySet()) if (e.getKey().isInstance(screen)) try {
+            Arrow a = e.getValue().apply(screen);
+            if (a != null && mx >= a.x && my >= a.y && mx < a.x + a.w && my < a.y + a.h && show(a.kinds)) return true;
+        } catch (RuntimeException | LinkageError problem) {
+            Viewer.LOG.error("The arrow of {} could not be asked", screen.getClass().getName(), problem);
+        }
+        return false;
+    }
+
     /** Another menu's own + on recipes; asked before those added earlier. */
     public static void addFiller(Filler filler) {
         FILLERS.addFirst(filler);
+    }
+
+    /** What the + of this recipe does in this menu, from the first filler that knows. One that fails is passed over. */
+    static Filler.@Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
+        for (Filler f : FILLERS) try {
+            Filler.Offer offer = f.offer(menu, kind, key, page);
+            if (offer != null) return offer;
+        } catch (RuntimeException | LinkageError problem) {
+            Viewer.LOG.error("{} could not be asked about {}", f.getClass().getName(), key, problem);
+        }
+        return null;
     }
 
     /** Opens the recipes of these kinds, as a click on a machine's arrow does. False if there are none, or the viewer is off. */

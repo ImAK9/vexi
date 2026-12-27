@@ -9,7 +9,8 @@ import java.util.List;
 
 /**
  * One slot of a recipe. items: what may lie in it, shown one after another; or fluid, a liquid and how much (then items is empty).
- * big: the 26 pixel slot of a single result. mark: a very short text in the slot's corner ("25%"). note: a line in its tooltip.
+ * big: the 26 pixel slot of a single result. mark: a very short text in the slot's corner ("25%"), the upper
+ * one if a count or an amount has the lower. note: a line in its tooltip; a KEPT slot's note stands in place of "Not used up".
  */
 public record Slot(int x, int y, Role role, List<ItemStack> items, FluidStack fluid, boolean big, @Nullable Component mark, @Nullable Component note) {
     public enum Role {

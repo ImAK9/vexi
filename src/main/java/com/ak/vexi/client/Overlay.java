@@ -391,7 +391,7 @@ final class Overlay {
             }
         }
         int at = left.at(mx, my);
-        if (at < 0 || at >= favourites.length) return false;
+        if (at < 0 || at >= favourites.length) return e.button() == 0 && !carrying && ViewerClient.arrow(screen, mx, my);
         if (!carrying) look(favourites[at].stack, e.button());
         return true;
     }

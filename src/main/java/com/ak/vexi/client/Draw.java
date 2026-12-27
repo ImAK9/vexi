@@ -146,10 +146,16 @@ final class Draw {
             icon.draw(g, x, y, now);
             if (icon.stack.getCount() > 1) g.itemDecorations(font, icon.stack, x, y);
         }
-        if (slot.mark() != null) corner = slot.mark().getString();
-        if (corner == null) return;
+        String mark = slot.mark() == null ? null : slot.mark().getString();
+        if (mark != null && mark.isEmpty()) return;   // asked for without its amount
+        if (corner == null && mark == null) return;
         g.nextStratum();   // over the item
         float k = small();
+        if (mark != null) {
+            if (corner == null && (icon == null || icon.stack.getCount() <= 1)) corner = mark;
+            else smallText(g, font, Component.literal(mark).getVisualOrderText(), x, y, WHITE, true);
+        }
+        if (corner == null) return;
         smallText(g, font, Component.literal(corner).getVisualOrderText(), x + 16 - (font.width(corner) - 1) * k, y + 16 - 8 * k, WHITE, true);
     }
 

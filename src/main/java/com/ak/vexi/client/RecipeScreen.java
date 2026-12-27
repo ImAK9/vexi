@@ -170,11 +170,7 @@ final class RecipeScreen extends Screen {
         var menu = parent instanceof AbstractContainerScreen<?> c ? c.getMenu() : null;
         for (int n = 0; n < pages.size(); n++) {
             Page p = pages.get(n);
-            Filler.Offer offer = null;
-            if (menu != null) for (Filler f : ViewerClient.FILLERS) {
-                offer = f.offer(menu, tab.kind(), ClientBook.book().key(tab.recipes()[look.first + n]), p);
-                if (offer != null) break;
-            }
+            Filler.Offer offer = menu == null ? null : ViewerClient.offer(menu, tab.kind(), ClientBook.book().key(tab.recipes()[look.first + n]), p);
             int x = left + (WIDTH - p.width() - (offer == null ? 0 : 21)) / 2;
             Draw.Icon[][] icons = new Draw.Icon[p.slots().size()][];
             int[] fixed = new int[icons.length];
@@ -297,7 +293,7 @@ final class RecipeScreen extends Screen {
             if (p.arrowNote() != null && mx >= x && my >= y && mx < x + Page.ARROW_W && my < y + Page.ARROW_H) g.setTooltipForNextFrame(font, p.arrowNote(), mx, my);
         }
         boolean onPlus = s.offer != null && over(mx, my, s.plusX(), s.plusY(), 13);
-        boolean[] missing = onPlus && !s.offer.can() ? missing(p) : null;
+        boolean[] missing = onPlus && !s.offer.can() ? wrong(p, s.offer) : null;
         for (int i = 0; i < p.slots().size(); i++) {
             Slot slot = p.slots().get(i);
             int x = s.x + slot.x(), y = s.y + slot.y(), in = slot.big() ? 5 : 1;
@@ -342,7 +338,7 @@ final class RecipeScreen extends Screen {
             extra.add(have > 0 ? Component.translatable("vexi.have", have).withStyle(ChatFormatting.GREEN) : Component.translatable("vexi.have_none").withStyle(ChatFormatting.GRAY));
         }
         if (slot.items().size() > 1) extra.add(Component.translatable("vexi.any_of", slot.items().size()).withStyle(ChatFormatting.GRAY));
-        if (slot.role() == Slot.Role.KEPT) extra.add(Component.translatable("vexi.kept").withStyle(ChatFormatting.GRAY));
+        if (slot.role() == Slot.Role.KEPT && slot.note() == null) extra.add(Component.translatable("vexi.kept").withStyle(ChatFormatting.GRAY));
         if (slot.note() != null) extra.add(slot.note().copy().withStyle(ChatFormatting.GRAY));
         if (item == null) g.setComponentTooltipForNextFrame(font, extra, mx, my);
         else Draw.show(g, font, item.stack, Draw.tooltip(item.stack, extra.toArray(Component[]::new)), mx, my);
@@ -357,6 +353,14 @@ final class RecipeScreen extends Screen {
             if (!s.isEmpty() && slot.items().stream().anyMatch(c -> c.is(s.getItem()))) n += s.getCount();
         }
         return n;
+    }
+
+    /** Which slots keep the + from working. */
+    private boolean[] wrong(Page p, Filler.Offer offer) {
+        if (offer.wrong() == null) return missing(p);
+        boolean[] wrong = new boolean[p.slots().size()];
+        for (int i = 0; i < wrong.length; i++) wrong[i] = offer.wrong().test(p.slots().get(i));
+        return wrong;
     }
 
     /** Which slots what the player carries does not reach. */
