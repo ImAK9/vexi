@@ -28,7 +28,7 @@ neoForge {
             server()
             programArgument '--nogui'
         }
-        // gradlew.bat runGameTestServer: runs every game test in com.ak.viewer.test, then stops
+        // gradlew.bat runGameTestServer: runs every game test in com.ak.vexi.test, then stops
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id

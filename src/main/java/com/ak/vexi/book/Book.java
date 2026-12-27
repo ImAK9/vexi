@@ -1,0 +1,220 @@
+package com.ak.vexi.book;
+
+import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.level.material.Fluids;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+/**
+ * Every recipe, found by what it makes and what it takes. Made once, away from the game's thread, and never changed after, so
+ * the screens read it without locks. Each recipe is drawn once here to learn what is in it and only its number is kept; a page is
+ * made again when someone looks at it.
+ */
+public final class Book {
+    public static final Book EMPTY = make(List.of(), List.of(), UnaryOperator.identity());
+
+    /** The recipes of one kind that answer a question, by number. */
+    public record Tab(Kind<?> kind, int[] recipes) {}
+
+    public final Shelf shelf;
+    private final List<Kind<?>> kinds;
+    /** Every recipe, kind after kind; start[k] is where kind k begins, and one more for the end. */
+    private final Object[] recipes;
+    private final int[] start;
+    /** By item or liquid. */
+    private final Reference2ObjectOpenHashMap<Object, int[]> makes, uses;
+    /** The kinds an item is a station of. */
+    private final Reference2ObjectOpenHashMap<Item, int[]> works;
+
+    private Book(Shelf shelf, List<Kind<?>> kinds, Object[] recipes, int[] start, Reference2ObjectOpenHashMap<Object, int[]> makes,
+                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works) {
+        this.shelf = shelf;
+        this.kinds = kinds;
+        this.recipes = recipes;
+        this.start = start;
+        this.makes = makes;
+        this.uses = uses;
+        this.works = works;
+    }
+
+    /** What one recipe holds, until its number is known. */
+    private record Entry(Object recipe, Object[] in, Object[] out, int order) {}
+
+    /** items: everything in the item list, in order. modName: a mod's id to its name. */
+    public static Book make(List<ItemStack> items, List<Kind<?>> kinds, UnaryOperator<String> modName) {
+        Shelf shelf = Shelf.of(items, modName);
+        Reference2IntOpenHashMap<Item> place = new Reference2IntOpenHashMap<>();
+        place.defaultReturnValue(Integer.MAX_VALUE);
+        for (int i = 0; i < items.size(); i++) place.putIfAbsent(items.get(i).getItem(), i);
+
+        int total = 0;
+        for (Kind<?> k : kinds) total += k.recipes().size();
+        List<Object> all = new ArrayList<>(total);
+        List<Kind<?>> kept = new ArrayList<>();
+        IntArrayList start = new IntArrayList();
+        start.add(0);
+        Reference2ObjectOpenHashMap<Object, IntArrayList> makes = new Reference2ObjectOpenHashMap<>(), uses = new Reference2ObjectOpenHashMap<>();
+        Reference2ObjectOpenHashMap<Item, IntArrayList> works = new Reference2ObjectOpenHashMap<>();
+        for (Kind<?> k : kinds) {
+            List<Entry> entries = read(k, place);
+            if (entries.isEmpty()) continue;
+            entries.sort(java.util.Comparator.comparingInt(Entry::order));   // what stands together in the item list stands together here; the sort keeps the rest in order
+            for (Entry e : entries) {
+                int number = all.size();
+                all.add(e.recipe);
+                for (Object o : e.in) put(uses, o, number);
+                for (Object o : e.out) put(makes, o, number);
+            }
+            for (ItemStack s : k.stations()) put(works, s.getItem(), kept.size());
+            kept.add(k);
+            start.add(all.size());
+        }
+        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), pack(makes), pack(uses), pack(works));
+    }
+
+    private static <R> List<Entry> read(Kind<R> kind, Reference2IntOpenHashMap<Item> place) {
+        List<Entry> entries = new ArrayList<>(kind.recipes().size());
+        int bad = 0;
+        for (R recipe : kind.recipes()) {
+            try {
+                List<Object> in = new ArrayList<>(), out = new ArrayList<>();
+                int order = Integer.MAX_VALUE;
+                for (Slot s : kind.page().apply(recipe).slots()) {
+                    if (s.role() == Slot.Role.SHOWN || s.isEmpty()) continue;
+                    List<Object> to = s.role() == Slot.Role.OUT ? out : in;
+                    if (!s.fluid().isEmpty()) to.add(s.fluid().getFluid());
+                    Item last = null;
+                    for (ItemStack stack : s.items()) if (stack.getItem() != last) to.add(last = stack.getItem());
+                    if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().getFirst().getItem());
+                }
+                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order));
+            } catch (RuntimeException | LinkageError e) {
+                if (bad++ == 0) Viewer.LOG.warn("A recipe of {} can not be shown", kind.id(), e);
+            }
+        }
+        if (bad > 1) Viewer.LOG.warn("{} recipes of {} can not be shown", bad, kind.id());
+        return entries;
+    }
+
+    private static <K> void put(Reference2ObjectOpenHashMap<K, IntArrayList> map, K key, int number) {
+        IntArrayList list = map.get(key);
+        if (list == null) map.put(key, list = new IntArrayList(4));
+        if (list.isEmpty() || list.getInt(list.size() - 1) != number) list.add(number);   // numbers only grow, so this is enough to have each once
+    }
+
+    private static <K> Reference2ObjectOpenHashMap<K, int[]> pack(Reference2ObjectOpenHashMap<K, IntArrayList> map) {
+        Reference2ObjectOpenHashMap<K, int[]> packed = new Reference2ObjectOpenHashMap<>(map.size());
+        map.reference2ObjectEntrySet().fastForEach(e -> packed.put(e.getKey(), e.getValue().toIntArray()));
+        packed.trim();
+        return packed;
+    }
+
+    public int size() {
+        return recipes.length;
+    }
+
+    public List<Kind<?>> kinds() {
+        return kinds;
+    }
+
+    private int kindOf(int recipe) {
+        int k = Arrays.binarySearch(start, recipe);
+        return k >= 0 ? k : -k - 2;
+    }
+
+    /** One recipe as it is drawn, or null if it can no longer say. */
+    public @Nullable Page page(int recipe) {
+        return page(kinds.get(kindOf(recipe)), recipes[recipe]);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <R> @Nullable Page page(Kind<R> kind, Object recipe) {
+        try {
+            return kind.page().apply((R) recipe);
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    public @Nullable ResourceKey<Recipe<?>> key(int recipe) {
+        return key(kinds.get(kindOf(recipe)), recipes[recipe]);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <R> @Nullable ResourceKey<Recipe<?>> key(Kind<R> kind, Object recipe) {
+        return kind.key().apply((R) recipe);
+    }
+
+    /** Every way to make it. */
+    public List<Tab> recipes(Ask ask) {
+        return tabs(find(makes, ask, true), new int[0]);
+    }
+
+    /** Everything it goes into, and everything made in it if it is a machine. */
+    public List<Tab> uses(Ask ask) {
+        int[] here = ask.stack().isEmpty() ? null : works.get(ask.stack().getItem());
+        return tabs(find(uses, ask, false), here == null ? new int[0] : here);
+    }
+
+    /** All of one kind. */
+    public List<Tab> all(Kind<?> kind) {
+        int k = kinds.indexOf(kind);
+        return k < 0 ? List.of() : List.of(whole(k));
+    }
+
+    private Tab whole(int k) {
+        int[] all = new int[start[k + 1] - start[k]];
+        for (int i = 0; i < all.length; i++) all[i] = start[k] + i;
+        return new Tab(kinds.get(k), all);
+    }
+
+    private int[] find(Reference2ObjectOpenHashMap<Object, int[]> map, Ask ask, boolean out) {
+        int[] byItem = ask.stack().isEmpty() ? null : map.get(ask.stack().getItem());
+        if (byItem != null && (ask.strict() || !ask.stack().getComponentsPatch().isEmpty())) {   // many different things of one item: look inside
+            IntArrayList exact = new IntArrayList();
+            for (int r : byItem) {
+                Page p = page(r);
+                if (p == null) continue;
+                for (Slot s : p.slots()) if (s.role() != Slot.Role.SHOWN && (s.role() == Slot.Role.OUT) == out && s.fluid().isEmpty() && ask.in(s)) {
+                    exact.add(r);
+                    break;
+                }
+            }
+            if (!exact.isEmpty() || ask.strict()) byItem = exact.toIntArray();
+        }
+        int[] byFluid = ask.fluid().isSame(Fluids.EMPTY) ? null : map.get(ask.fluid());
+        if (byItem == null) return byFluid == null ? new int[0] : byFluid;
+        if (byFluid == null) return byItem;
+        int[] both = Arrays.copyOf(byItem, byItem.length + byFluid.length);
+        System.arraycopy(byFluid, 0, both, byItem.length, byFluid.length);
+        return Arrays.stream(both).sorted().distinct().toArray();
+    }
+
+    /** recipes: sorted numbers. whole: kinds to show all of. */
+    private List<Tab> tabs(int[] recipes, int[] whole) {
+        List<Tab> tabs = new ArrayList<>();
+        for (int k : whole) tabs.add(whole(k));   // what a machine makes comes before what the machine is a part of
+        for (int i = 0; i < recipes.length; ) {
+            int k = kindOf(recipes[i]), from = i;
+            while (i < recipes.length && recipes[i] < start[k + 1]) i++;
+            boolean there = false;
+            for (int w : whole) there |= w == k;
+            if (!there) tabs.add(new Tab(kinds.get(k), Arrays.copyOfRange(recipes, from, i)));
+        }
+        return tabs;
+    }
+}

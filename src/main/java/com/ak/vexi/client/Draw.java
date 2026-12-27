@@ -1,0 +1,192 @@
+package com.ak.vexi.client;
+
+import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Slot;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.fluids.FluidStack;
+import org.joml.Matrix3x2f;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** The pieces both the list and the recipe window are drawn from: the game's own light window and slots, plain items, tooltips. */
+final class Draw {
+    static final int PANEL = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, MID = 0xFF8B8B8B, DARK = 0xFF555555, TEXT = 0xFF404040, LINE = 0xFFABABAB, SLOT_DARK = 0xFF373737, WHITE = 0xFFFFFFFF, HOVER = 0x80FFFFFF;
+    /** Items whose drawing failed once: not tried again, said once. */
+    private static final Set<Item> BROKEN = new HashSet<>();
+
+    private Draw() {}
+
+    /** An item whose look is kept between frames; working it out is most of what an item costs. Made again every half second, for clocks and the like. */
+    static final class Icon {
+        private static final long KEEP = 500;
+        final ItemStack stack;
+        private @Nullable TrackingItemStackRenderState look;
+        private long until;
+
+        Icon(ItemStack stack) {
+            this.stack = stack;
+        }
+
+        void draw(GuiGraphicsExtractor g, int x, int y, long now) {
+            if (stack.isEmpty() || BROKEN.contains(stack.getItem())) return;
+            try {
+                if (look == null || now >= until) {
+                    Minecraft mc = Minecraft.getInstance();
+                    look = new TrackingItemStackRenderState();   // a new one: the last frame may still be drawing the old
+                    mc.getItemModelResolver().updateForTopItem(look, stack, ItemDisplayContext.GUI, mc.level, null, 0);
+                    until = now + KEEP + (System.identityHashCode(this) & 127);   // not all in the same frame
+                }
+                g.guiRenderState.addItem(new GuiItemRenderState(new Matrix3x2f(g.pose()), look, x, y, g.peekScissorStack()));
+                if (stack.isBarVisible()) g.itemDecorations(Minecraft.getInstance().font, stack, x, y, "");
+            } catch (RuntimeException | LinkageError e) {
+                broken(stack, e);
+            }
+        }
+    }
+
+    private static void broken(ItemStack stack, Throwable e) {
+        if (BROKEN.add(stack.getItem())) Viewer.LOG.error("{} can not be drawn", BuiltInRegistries.ITEM.getKey(stack.getItem()), e);
+    }
+
+    /** The game's own window. */
+    static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        int k = 0xFF000000;
+        g.fill(x + 2, y, x + w - 3, y + 1, k);
+        g.fill(x + 3, y + h - 1, x + w - 2, y + h, k);
+        g.fill(x, y + 2, x + 1, y + h - 3, k);
+        g.fill(x + w - 1, y + 3, x + w, y + h - 2, k);
+        g.fill(x + 1, y + 1, x + 2, y + 2, k);
+        g.fill(x + w - 3, y + 1, x + w - 2, y + 2, k);
+        g.fill(x + w - 2, y + 2, x + w - 1, y + 3, k);
+        g.fill(x + 1, y + h - 3, x + 2, y + h - 2, k);
+        g.fill(x + 2, y + h - 2, x + 3, y + h - 1, k);
+        g.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, k);
+        g.fill(x + 1, y + 2, x + w - 2, y + h - 3, PANEL);
+        g.fill(x + 2, y + 1, x + w - 3, y + 2, PANEL);
+        g.fill(x + 2, y + h - 3, x + w - 1, y + h - 2, PANEL);
+        g.fill(x + w - 2, y + 3, x + w - 1, y + h - 3, PANEL);
+        g.fill(x + 1, y + 2, x + 3, y + h - 4, LIGHT);
+        g.fill(x + 2, y + 1, x + w - 4, y + 3, LIGHT);
+        g.fill(x + 3, y + 3, x + 4, y + 4, LIGHT);
+        g.fill(x + w - 3, y + 4, x + w - 1, y + h - 2, DARK);
+        g.fill(x + 4, y + h - 3, x + w - 2, y + h - 1, DARK);
+        g.fill(x + w - 4, y + h - 4, x + w - 3, y + h - 3, DARK);
+    }
+
+    static void slot(GuiGraphicsExtractor g, int x, int y, int size) {
+        g.fill(x, y, x + size, y + size, MID);
+        g.fill(x, y, x + size - 1, y + 1, SLOT_DARK);
+        g.fill(x, y, x + 1, y + size - 1, SLOT_DARK);
+        g.fill(x + 1, y + size - 1, x + size, y + size, LIGHT);
+        g.fill(x + size - 1, y + 1, x + size, y + size, LIGHT);
+    }
+
+    static void arrow(GuiGraphicsExtractor g, int x, int y) {
+        g.fill(x, y + 6, x + 15, y + 9, MID);
+        for (int i = 0; i < 8; i++) g.fill(x + 15 + i, y + i, x + 16 + i, y + 15 - i, MID);
+    }
+
+    /** The + that fills the grid. */
+    static void plus(GuiGraphicsExtractor g, int x, int y, boolean can, boolean hot) {
+        g.fill(x, y, x + 13, y + 13, hot && can ? LIGHT : 0xFF000000);
+        g.fill(x + 1, y + 1, x + 12, y + 12, !can ? 0xFFA3A3A3 : hot ? 0xFF7E88BF : 0xFF6F6F6F);
+        g.fill(x + 1, y + 1, x + 12, y + 2, can ? 0xFFAAAAAA : 0xFFC4C4C4);
+        int c = can ? LIGHT : 0xFF6F6F6F;
+        g.fill(x + 3, y + 6, x + 10, y + 7, c);
+        g.fill(x + 6, y + 3, x + 7, y + 10, c);
+    }
+
+    /** The small + on a cell that holds several. */
+    static void many(GuiGraphicsExtractor g, int x, int y) {
+        g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
+        g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
+        g.fill(x + 13, y + 10, x + 14, y + 15, WHITE);
+    }
+
+    /** A scale at which text is smaller but its pixels stay whole. */
+    static float small() {
+        int gui = Minecraft.getInstance().getWindow().getGuiScale();
+        return gui <= 1 ? 1 : (float) Math.round(gui * 0.6F) / gui;
+    }
+
+    static void smallText(GuiGraphicsExtractor g, Font font, net.minecraft.util.FormattedCharSequence text, float x, float y, int colour, boolean shadow) {
+        float k = small();
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(k, k);
+        g.text(font, text, 0, 0, colour, shadow);
+        g.pose().popMatrix();
+    }
+
+    /** What is in a slot whose inside starts here, with its count, amount or mark. */
+    static void content(GuiGraphicsExtractor g, Font font, Slot slot, @Nullable Icon icon, int x, int y, long now) {
+        String corner = null;
+        if (!slot.fluid().isEmpty()) {
+            fluid(g, slot.fluid(), x, y);
+            corner = amount(slot.fluid().getAmount());
+        } else if (icon != null) {
+            icon.draw(g, x, y, now);
+            if (icon.stack.getCount() > 1) g.itemDecorations(font, icon.stack, x, y);
+        }
+        if (slot.mark() != null) corner = slot.mark().getString();
+        if (corner == null) return;
+        g.nextStratum();   // over the item
+        float k = small();
+        smallText(g, font, Component.literal(corner).getVisualOrderText(), x + 16 - (font.width(corner) - 1) * k, y + 16 - 8 * k, WHITE, true);
+    }
+
+    /** 250 is 250 mB, 1.5 B a bucket and a half; the tooltip has the whole number. */
+    static String amount(int mb) {
+        if (mb < 1000) return String.valueOf(mb);
+        String s = String.format(Locale.ROOT, mb % 1000 == 0 || mb >= 100_000 ? "%.0f" : "%.1f", mb / 1000.0);
+        return s + "B";
+    }
+
+    private static void fluid(GuiGraphicsExtractor g, FluidStack stack, int x, int y) {
+        Fluid f = stack.getFluid();
+        try {
+            var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(f.defaultFluidState());
+            int tint = model.fluidTintSource() != null ? model.fluidTintSource().color(f.defaultFluidState()) : -1;
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, tint | 0xFF000000);
+        } catch (RuntimeException | LinkageError e) {
+            g.fill(x, y, x + 16, y + 16, 0xFF3F76E4);   // another mod's liquid that can not be drawn: plain blue, its name is in the tooltip
+        }
+    }
+
+    /** An item's own tooltip, with its mod's name at the end if no other mod put it there. */
+    static List<Component> tooltip(ItemStack stack, Component... under) {
+        List<Component> lines;
+        try {
+            lines = new ArrayList<>(Screen.getTooltipFromItem(Minecraft.getInstance(), stack));
+        } catch (RuntimeException | LinkageError e) {
+            broken(stack, e);
+            lines = new ArrayList<>(List.of(Component.literal(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())));
+        }
+        lines.addAll(Math.min(1, lines.size()), List.of(under));
+        String mod = ClientBook.modName(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
+        if (lines.stream().skip(1).noneMatch(l -> l.getString().equals(mod))) lines.add(Component.literal(mod).withStyle(ChatFormatting.BLUE));
+        return lines;
+    }
+
+    static void show(GuiGraphicsExtractor g, Font font, ItemStack stack, List<Component> lines, int mx, int my) {
+        g.setTooltipForNextFrame(font, lines, stack.isEmpty() ? java.util.Optional.empty() : stack.getTooltipImage(), stack, mx, my);
+    }
+}

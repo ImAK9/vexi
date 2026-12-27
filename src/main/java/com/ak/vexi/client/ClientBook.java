@@ -1,0 +1,129 @@
+package com.ak.vexi.client;
+
+import com.ak.vexi.Viewer;
+import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.book.Book;
+import com.ak.vexi.book.GameKinds;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.util.Util;
+import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.client.CreativeModeTabSearchRegistry;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Keeps the book of recipes up to date: a new one is made when the server's recipes, the tags or the language change. The game's
+ * thread only gathers what goes in; the reading and sorting is done beside it, and the old book stays until the new one is ready.
+ */
+public final class ClientBook {
+    private static Book book = Book.EMPTY;
+    private static @Nullable RecipeMap recipes;
+    private static boolean stale;
+    /** Which making is the newest: one that is overtaken is thrown away. */
+    private static int making;
+
+    private ClientBook() {}
+
+    static void register() {
+        NeoForge.EVENT_BUS.addListener((RecipesReceivedEvent e) -> {
+            recipes = e.getRecipeMap();
+            stale = true;
+        });
+        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent.ClientPacketReceived e) -> stale = true);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            recipes = null;
+            book = Book.EMPTY;
+            stale = false;
+            making++;
+        });
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+            if (stale && recipes != null && Minecraft.getInstance().player != null) {
+                stale = false;
+                start(recipes);
+            }
+        });
+    }
+
+    public static Book book() {
+        return book;
+    }
+
+    /** The recipes as the server sent them. */
+    static @Nullable RecipeMap recipes() {
+        return recipes;
+    }
+
+    /** Names are in the new language, or the resources changed. */
+    static void refresh() {
+        stale = true;
+    }
+
+    private static void start(RecipeMap map) {
+        Minecraft mc = Minecraft.getInstance();
+        int mine = ++making;
+        List<ItemStack> items = items(mc);
+        AddKindsEvent event = new AddKindsEvent(mc.level.registryAccess(), map);
+        try {
+            NeoForge.EVENT_BUS.post(event);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("A mod could not add its recipes", e);
+        }
+        ContextMap context = SlotDisplayContext.fromLevel(mc.level);
+        var brewing = mc.level.potionBrewing();
+        var fuel = mc.level.fuelValues();
+        CompletableFuture.supplyAsync(() -> {
+            long from = System.nanoTime();
+            List<Kind<?>> kinds = GameKinds.addTo(event, context, brewing, fuel, items);
+            Book made = Book.make(items, kinds, ClientBook::modName);
+            Viewer.LOG.info("{} items and {} recipes of {} kinds ready in {} ms", items.size(), made.size(), made.kinds().size(), (System.nanoTime() - from) / 1_000_000);
+            return made;
+        }, Util.backgroundExecutor()).whenCompleteAsync((made, problem) -> {
+            if (mine != making) return;
+            if (problem != null) Viewer.LOG.error("The recipes could not be read", problem);
+            else {
+                book = made;
+                ViewerClient.OVERLAY.bookChanged();
+            }
+        }, mc);
+    }
+
+    /** What the creative search shows, in its order. */
+    private static List<ItemStack> items(Minecraft mc) {
+        try {
+            // the same question the creative screen asks, so the two never make each other build the tabs again
+            HolderLookup.Provider registries = mc.player.level().registryAccess();
+            boolean operator = mc.player.canUseGameMasterBlocks() && mc.options.operatorItemsTab().get();
+            if (CreativeModeTabs.tryRebuildTabContents(mc.player.connection.enabledFeatures(), operator, registries)) {
+                // the creative screen fills its search only when it built the tabs itself, so it is done here for it
+                var search = mc.player.connection.searchTrees();
+                CreativeModeTabs.allTabs().stream().filter(CreativeModeTab::hasSearchBar).forEach(tab -> {
+                    List<ItemStack> in = List.copyOf(tab.getDisplayItems());
+                    search.updateCreativeTooltips(registries, in, CreativeModeTabSearchRegistry.getNameSearchKey(tab));
+                    search.updateCreativeTags(in, CreativeModeTabSearchRegistry.getTagSearchKey(tab));
+                });
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("A creative tab could not be read, so the item list may lack items", e);
+        }
+        return CreativeModeTabs.searchTab().getDisplayItems().stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
+    }
+
+    static String modName(String id) {
+        return ModList.get().getModContainerById(id).map(m -> m.getModInfo().getDisplayName()).orElse(id);
+    }
+}
