@@ -156,7 +156,11 @@ public final class Book {
 
     @SuppressWarnings("unchecked")
     private static <R> @Nullable ResourceKey<Recipe<?>> key(Kind<R> kind, Object recipe) {
-        return kind.key().apply((R) recipe);
+        try {
+            return kind.key().apply((R) recipe);
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
     }
 
     /** Every way to make it. */

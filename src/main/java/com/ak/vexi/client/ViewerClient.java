@@ -23,9 +23,10 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 /** The client side, and what other mods may ask of it. */
@@ -35,9 +36,9 @@ public final class ViewerClient {
     static final KeyMapping RECIPES = key("recipes", KeyModifier.NONE, GLFW.GLFW_KEY_R), USES = key("uses", KeyModifier.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", KeyModifier.NONE, GLFW.GLFW_KEY_A),
             SEARCH = key("search", KeyModifier.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", KeyModifier.CONTROL, GLFW.GLFW_KEY_O);
     static final Overlay OVERLAY = new Overlay();
-    static final List<Filler> FILLERS = new ArrayList<>(List.of(new GridFiller()));
-    private static final Map<Class<?>, Function<Screen, List<Places.Taken>>> TAKEN = new LinkedHashMap<>();
-    private static final Map<Class<?>, Function<Screen, @Nullable Arrow>> ARROWS = new LinkedHashMap<>();
+    static final List<Filler> FILLERS = new CopyOnWriteArrayList<>(List.of(new GridFiller()));   // these three: mods add to them while they load, several at once
+    private static final Map<Class<?>, Function<Screen, List<Places.Taken>>> TAKEN = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Function<Screen, @Nullable Arrow>> ARROWS = new ConcurrentHashMap<>();
 
     /** Where a click on a machine's screen shows its recipes, in the whole window's pixels, and the kinds it shows: the first of them there is. */
     public record Arrow(int x, int y, int w, int h, Identifier... kinds) {}
