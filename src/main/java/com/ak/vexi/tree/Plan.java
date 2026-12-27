@@ -38,6 +38,8 @@ public final class Plan {
         public final @Nullable Way way;
         /** need: how many from nothing. left: how many are still missing. runs, runsLeft: how often its recipe is made. */
         public long need, left, runs, runsLeft;
+        /** How many of them are left over from another recipe. */
+        public long spare;
         public final List<Node> kids = new ArrayList<>();
 
         private Node(Thing thing, @Nullable Node up, Way.@Nullable Part part, List<Thing> any, @Nullable Way way) {
@@ -183,7 +185,8 @@ public final class Plan {
 
     /** The same again with what the player has. */
     private void settle(Node n, long need) {
-        long rest = need - spare.take(n.any, need);
+        n.spare = spare.take(n.any, need);
+        long rest = need - n.spare;
         n.left = rest -= owned.take(n.any, rest);
         if (n.way == null) {
             Cost c = cost(n);

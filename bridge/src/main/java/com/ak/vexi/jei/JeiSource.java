@@ -14,6 +14,7 @@ import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.ingredients.IIngredientHelper;
@@ -35,6 +36,7 @@ import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.api.runtime.IRecipesGui;
 import mezz.jei.api.runtime.IScreenHelper;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -60,6 +62,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -87,8 +91,12 @@ final class JeiSource implements Source {
         this.jei = jei;
         screens = jei == null ? null : new JeiScreens(jei.screens, jei.ingredients);
         brewed = null;
+        astray = false;
         forget();
     }
+
+    /** A mod's plugin answers with a tab that is not there. */
+    private boolean astray;
 
     private void forget() {
         views.clear();
@@ -159,8 +167,8 @@ final class JeiSource implements Source {
         book.kinds().forEach(k -> ours.add(k.id()));
         IFocusGroup group = jei.focuses.createFocusGroup(focuses);
         List<Found> all = new ArrayList<>(), last = new ArrayList<>();
-        Set<IRecipeCategory<?>> visible = jei.recipes.createRecipeCategoryLookup().limitFocus(focuses).get().collect(Collectors.toSet());
-        jei.recipes.createRecipeCategoryLookup().limitFocus(focuses).includeHidden().get().forEach(c -> {
+        Set<IRecipeCategory<?>> visible = Set.copyOf(tabs(focuses, false));
+        tabs(focuses, true).forEach(c -> {
             if (FUEL.contains(c.getRecipeType())) return;
             try {
                 boolean known = ours.contains(c.getRecipeType().getUid());
@@ -173,6 +181,28 @@ final class JeiSource implements Source {
         });
         all.addAll(last);
         return all;
+    }
+
+    /** The tabs with something about it. If one mod answers with a tab that is not there, JEI gives nothing at all; then every tab is asked by itself. */
+    private List<IRecipeCategory<?>> tabs(List<IFocus<?>> focuses, boolean hidden) {
+        if (!astray) try {
+            var some = jei.recipes.createRecipeCategoryLookup().limitFocus(focuses);
+            return (hidden ? some.includeHidden() : some).get().toList();
+        } catch (RuntimeException e) {
+            Bridge.LOG.error("A mod's JEI plugin names a tab that is not there", e);
+            astray = true;
+        }
+        var all = jei.recipes.createRecipeCategoryLookup();
+        return (hidden ? all.includeHidden() : all).get().filter(c -> has(c, focuses, hidden)).toList();
+    }
+
+    private <R> boolean has(IRecipeCategory<R> category, List<IFocus<?>> focuses, boolean hidden) {
+        try {
+            var some = jei.recipes.createRecipeLookup(category.getRecipeType()).limitFocus(focuses);
+            return (hidden ? some.includeHidden() : some).get().findAny().isPresent();
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
     }
 
     /** A tab of its own, drawn by the mod it is from. */
@@ -191,7 +221,63 @@ final class JeiSource implements Source {
     }
 
     private <R> @Nullable Made live(IRecipeCategory<R> category, R recipe, IFocusGroup group) {
-        return jei.recipes.createRecipeLayoutDrawable(category, recipe, group, (g, x, y, w, h) -> {}, 0).map(l -> Made.of(new JeiPage(l, this), l.getRect().getWidth(), l.getRect().getHeight()).with(s -> plus(l, l.getRecipeSlotsView(), s))).orElse(null);
+        return jei.recipes.createRecipeLayoutDrawable(category, recipe, group, (g, x, y, w, h) -> {}, 0).map(l -> Made.of(new JeiPage(l, this), l.getRect().getWidth(), l.getRect().getHeight()).with(s -> plus(l, l.getRecipeSlotsView(), s))
+                .holding(() -> holds(l, stations(category)))).orElse(null);
+    }
+
+    private static final Pattern CHANCE = Pattern.compile("(\\d{1,3}(?:[.,]\\d+)?) ?%");
+    /** Asking for a slot's tooltip failed once: JEI marked it to go away. */
+    private static boolean mute, said;
+
+    /** What a page that draws itself takes and makes, or null if it takes something that is neither item nor liquid: a tree could not count it. */
+    static @Nullable Page holds(IRecipeLayoutDrawable<?> layout, List<ItemStack> stations) {
+        List<Slot> all = new ArrayList<>();
+        for (IRecipeSlotView s : layout.getRecipeSlotsView().getSlotViews()) {
+            Slot.Role role = switch (s.getRole()) {
+                case INPUT -> Slot.Role.IN;
+                case OUTPUT -> Slot.Role.OUT;
+                case CRAFTING_STATION -> Slot.Role.KEPT;
+                default -> Slot.Role.SHOWN;
+            };
+            if (s.isEmpty() || role == Slot.Role.SHOWN) continue;
+            List<ItemStack> items = s.getItemStacks().filter(i -> !i.isEmpty()).toList();
+            FluidStack fluid = s.getIngredients(NeoForgeTypes.FLUID_STACK).filter(f -> !f.isEmpty()).findFirst().orElse(FluidStack.EMPTY);
+            if (items.isEmpty() && fluid.isEmpty()) {
+                if (role == Slot.Role.IN) return null;
+                continue;
+            }
+            if (role == Slot.Role.KEPT && !items.isEmpty() && stations.stream().anyMatch(i -> i.is(items.getFirst().getItem()))) continue;   // the machine itself
+            Slot slot = items.isEmpty() ? Slot.fluid(role, fluid) : Slot.items(role, items);
+            String chance = role == Slot.Role.OUT && s instanceof IRecipeSlotDrawable d ? chance(d, items) : null;
+            all.add(chance == null ? slot : slot.marked(Component.literal(chance), null));
+        }
+        return new Page(0, 0, all, -1, 0, 0, null, List.of());
+    }
+
+    /** "25%", if the mod says so in the slot's tooltip. */
+    @SuppressWarnings("removal")
+    private static @Nullable String chance(IRecipeSlotDrawable slot, List<ItemStack> items) {
+        if (mute || Minecraft.getInstance() == null) return null;
+        try {
+            return chance(slot.getTooltip(), items.isEmpty() ? List.of() : Screen.getTooltipFromItem(Minecraft.getInstance(), items.getFirst()));
+        } catch (RuntimeException | LinkageError e) {
+            if (!said) Bridge.LOG.warn("What a slot says could not be read", e);
+            said = true;
+            mute = e instanceof LinkageError;
+            return null;
+        }
+    }
+
+    /** own: what the item says by itself, which is no chance. */
+    static @Nullable String chance(List<Component> lines, List<Component> own) {
+        Set<String> known = new HashSet<>();
+        own.forEach(c -> known.add(c.getString()));
+        for (Component line : lines) {
+            if (known.contains(line.getString())) continue;
+            Matcher m = CHANCE.matcher(line.getString());
+            if (m.find() && Float.parseFloat(m.group(1).replace(',', '.')) <= 100) return m.group(1) + "%";
+        }
+        return null;
     }
 
     /** One of the game's own ways: only what VEXI does not have, and which of VEXI's are hidden in JEI. */

@@ -42,19 +42,24 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
                 continue;
             }
             boolean kept = s.role() == Slot.Role.KEPT;
-            if (!kept && any.size() == 1 && kind.equals(CRAFTING) && !any.getFirst().isFluid()) {
-                var remainder = any.getFirst().stack.getCraftingRemainder();
-                if (remainder != null) {
-                    Thing stays = Thing.of(remainder.create());
-                    if (stays.stack.is(any.getFirst().stack.getItem())) kept = true;   // a hammer that only wears
-                    else left.add(new Gives(stays, count * remainder.count(), 1));
-                }
+            if (!kept && kind.equals(CRAFTING) && !any.getFirst().isFluid()) {
+                kept = any.stream().allMatch(t -> {   // a hammer that only wears, of whatever it is
+                    ItemStack stays = remains(t);
+                    return !stays.isEmpty() && stays.is(t.stack.getItem());
+                });
+                if (!kept && any.size() == 1 && !remains(any.getFirst()).isEmpty()) left.add(new Gives(Thing.of(remains(any.getFirst())), count, 1));
             }
             add(in, any, count, kept);
         }
         if (out.isEmpty() || in.stream().allMatch(Part::kept)) return null;
         out.addAll(left);
         return new Way(kind + "|" + (key != null ? key : sign(in, out)), kind, title, station, List.copyOf(in), List.copyOf(out));
+    }
+
+    /** What is left of it in the grid. */
+    private static ItemStack remains(Thing t) {
+        var left = t.stack.getCraftingRemainder();
+        return left == null ? ItemStack.EMPTY : left.create();
     }
 
     private static List<Thing> things(Slot s) {

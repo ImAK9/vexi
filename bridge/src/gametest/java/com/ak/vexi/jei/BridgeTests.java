@@ -9,6 +9,12 @@ import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.client.Source;
+import com.ak.vexi.tree.Plan;
+import com.ak.vexi.tree.Pool;
+import com.ak.vexi.tree.Thing;
+import com.ak.vexi.tree.Trees;
+import com.ak.vexi.tree.Way;
+import com.ak.vexi.tree.Ways;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.UidContext;
@@ -58,6 +64,7 @@ public final class BridgeTests {
 
     static {
         add("other_mods_pages", BridgeTests::pages);
+        add("machines_in_trees", BridgeTests::trees);
         add("the_games_own_tabs", BridgeTests::joined);
         add("all_of_jeis_own_recipes", BridgeTests::everything);
         add("machines_hidden_in_jei", BridgeTests::machines);
@@ -161,6 +168,35 @@ public final class BridgeTests {
         check(h, tab(h, jei.source.find(ask(Items.LAVA_BUCKET), true, book), "testmod:press").count() == 1, "a bucket stands for what is in it");
         check(h, tab(h, jei.source.find(ask(Items.PISTON), true, book), "testmod:press").count() == 2, "the machine shows both");
         check(h, tabs(jei.source.find(ask(Items.HEAVY_CORE), true, book)).isEmpty(), "nothing takes it");
+    }
+
+    /** A tree goes through a page that draws itself; what the machine takes besides items counts too. */
+    private static void trees(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Book book = book(h);
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.CRAFTING_TABLE, 2), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
+        Ways ways = new Ways(book, (thing, to) -> Source.give(jei.source.find(thing.ask(), false, book), thing, book, to));
+        Thing core = Thing.of(new ItemStack(Items.HEAVY_CORE));
+        Way way = ways.usual(core);
+        check(h, way != null && way.kind().toString().equals("testmod:press") && way.station().is(Items.PISTON) && way.in().size() == 2 && way.makes(core) == 1, "the press is the way to make it: " + way);
+        check(h, ways.byId(core, way.id()) == way && way.id().startsWith("testmod:press|minecraft:crafting_table*2"), "it is found again by " + way.id());
+        Trees trees = new Trees();
+        Trees.Tree tree = new Trees.Tree(core);
+        tree.count = 4;
+        trees.groups.getFirst().trees.add(tree);
+        Plan plan = new Plan(List.of(tree.goal()), trees.choices(List.of(tree), ways), new Pool());
+        String costs = plan.costs.stream().map(c -> c.thing.id().getPath() + " " + c.need).sorted().toList().toString();
+        check(h, costs.equals("[lava 1000, oak_log 8]"), "four cost " + costs);
+        // more ways to make a piston than VEXI has, and none twice
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
+        Thing piston = Thing.of(new ItemStack(Items.PISTON));
+        check(h, new Ways(book, (thing, to) -> Source.give(jei.source.find(thing.ask(), false, book), thing, book, to)).of(piston).size() == 1, "a piston is made in one way");
+        jei.recipes.hideRecipes(RecipeTypes.CRAFTING, List.of(recipe(h, "minecraft:piston")));
+        check(h, new Ways(book, (thing, to) -> Source.give(jei.source.find(thing.ask(), false, book), thing, book, to)).of(piston).isEmpty(), "what JEI hides is no way");
+        // what a slot says about its chance, not what the item says about itself
+        Component own = Component.literal("+20% Speed");
+        check(h, "12.5%".equals(JeiSource.chance(List.of(Component.literal("Thing"), own, Component.literal("Chance: 12.5%")), List.of(own))) && JeiSource.chance(List.of(own), List.of(own)) == null
+                && JeiSource.chance(List.of(Component.literal("Runs at 400%")), List.of()) == null, "a chance is read");
     }
 
     /** What VEXI has is not shown again; what a mod adds is, in VEXI's look; what is hidden in JEI is named. */

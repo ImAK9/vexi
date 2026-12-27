@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
@@ -28,9 +29,9 @@ import java.util.stream.Stream;
  * as other mods may add to it.
  */
 public final class Ways {
-    /** Ways the book does not have. */
+    /** Ways the book does not have. Returns the recipes of the book that are not to be shown. */
     public interface More {
-        void add(Thing thing, Taker to);
+        Set<ResourceKey<Recipe<?>>> add(Thing thing, Taker to);
     }
 
     /** Takes a page, if it makes the thing. */
@@ -45,9 +46,16 @@ public final class Ways {
             "c:leathers", "c:strings", "c:feathers", "c:bones", "c:slime_balls", "c:gunpowders", "c:ender_pearls", "c:nether_stars", "c:rods/blaze", "c:rods/breeze", "c:dusts/redstone", "c:dusts/glowstone", "c:crops", "c:seeds", "c:eggs",
             "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, Identifier.parse(id))).toList();
 
+    /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
+    private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil");
+    /** Machines nobody means unless they say so, as they make what the world gives as well. */
+    private static final Set<String> SELDOM = Set.of("hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber");
+
     private final Book book;
     private final More more;
     private final Map<Thing, List<Way>> found = new HashMap<>();
+    /** Kinds only another mod's viewer pages have: what the book has comes first, as more is known about it. */
+    private final Set<Identifier> foreign = new HashSet<>();
     private final Map<Thing, String> usual = new HashMap<>();
 
     public Ways(Book book, More more) {
@@ -67,11 +75,21 @@ public final class Ways {
         Set<String> ids = new HashSet<>();
         Taker to = (kind, title, station, key, page) -> {
             Way w = Way.read(kind, title, station, key, page);
-            if (w == null || w.makes(thing) <= 0) return;
+            if (w == null || w.makes(thing) <= 0 || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().allMatch(t -> thing.takes(t) || t.equals(thing)))) return;   // more of it from itself, or mended: no way to have one
             String id = w.id();
             for (int n = 2; !ids.add(id); n++) id = w.id() + "|" + n;   // one recipe may show itself in several ways
             all.add(id.equals(w.id()) ? w : w.named(id));
         };
+        Set<ResourceKey<Recipe<?>>> hidden = Set.of();
+        List<Way> others = new ArrayList<>();
+        try {
+            hidden = more.add(thing, to);
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.error("Other mods' ways to make {} could not be looked up", thing, e);
+        }
+        others.addAll(all);
+        others.stream().map(Way::kind).filter(k -> book.kinds().stream().noneMatch(b -> b.id().equals(k))).forEach(foreign::add);
+        all.clear();
         for (Book.Tab t : book.recipes(thing.ask())) {
             Kind<?> k = t.kind();
             ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
@@ -79,21 +97,26 @@ public final class Ways {
             for (int r : t.recipes()) {
                 if (n++ >= MOST) break;
                 Page p = book.page(r);
-                ResourceKey<?> key = book.key(r);
-                if (p != null) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p);
+                ResourceKey<Recipe<?>> key = book.key(r);
+                if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p);
             }
         }
-        try {
-            more.add(thing, to);
-        } catch (RuntimeException | LinkageError e) {
-            Viewer.LOG.error("Other mods' ways to make {} could not be looked up", thing, e);
-        }
+        all.addAll(others);
         return all;
     }
 
     public @Nullable Way byId(Thing thing, String id) {
         for (Way w : of(thing)) if (w.id().equals(id)) return w;
         return null;
+    }
+
+    /** Whether only another mod's viewer pages have it. */
+    public boolean isForeign(Identifier kind) {
+        return foreign.contains(kind);
+    }
+
+    public static boolean isNone(Identifier kind) {
+        return NONE.contains(kind.getNamespace()) || NONE.contains(kind.toString());
     }
 
     public static boolean isGathered(Thing thing) {
@@ -112,21 +135,21 @@ public final class Ways {
         return id.isEmpty() ? null : byId(thing, id);
     }
 
-    /** New before dyed over, from what is gathered before what is made first, without a tool before with one, from few things before many; else the first. */
+    /** New before dyed over, of the book before other mods' pages, from what is gathered before what is made first, without a tool before with one, from few things before many; else the first. */
     private @Nullable Way best(Thing thing) {
         Way best = null;
         int least = Integer.MAX_VALUE;
         for (Way w : of(thing)) {
-            if (!w.isSure(thing) || circles(thing, w)) continue;
+            if (!w.isSure(thing) || SELDOM.contains(w.kind().toString()) || circles(thing, w)) continue;
             int parts = 0, made = 0, kept = 0;
             for (Way.Part p : w.in()) {
                 if (p.kept()) kept = 1;
-                else {
+                else if (!p.any().getFirst().isFluid()) {   // what a machine runs on should not make one use a hammer
                     parts++;
                     if (!isGathered(first(p, thing))) made = 1;
                 }
             }
-            int cost = (turns(thing, w) ? 2000 : 0) + (thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000) + made * 500 + kept * 100 + Math.min(parts, 99);
+            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000) + made * 500 + kept * 100 + Math.min(parts, 99);
             if (cost < least) {
                 least = cost;
                 best = w;

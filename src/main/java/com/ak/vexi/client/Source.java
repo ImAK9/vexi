@@ -1,10 +1,14 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.api.Kind;
+import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
+import com.ak.vexi.tree.Thing;
+import com.ak.vexi.tree.Ways;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -17,9 +21,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 /**
  * Recipes the viewer does not hold itself: they are looked up when someone asks, and may draw themselves. For another viewer's
@@ -64,19 +71,63 @@ public interface Source {
         void draw(GuiGraphicsExtractor g, int x, int y);
     }
 
-    /** One recipe: a page like any other, or one that draws itself, then the page only says how large it is. plus: its +, or null for none. */
-    record Made(Page page, @Nullable Live live, @Nullable Plus plus) {
+    /** One recipe: a page like any other, or one that draws itself, then the page only says how large it is. plus: its +, or null for none. holds: the slots of one that draws itself, for the recipe tree; their places do not matter. */
+    record Made(Page page, @Nullable Live live, @Nullable Plus plus, @Nullable Supplier<@Nullable Page> holds) {
         public static Made of(Page page) {
-            return new Made(page, null, null);
+            return new Made(page, null, null, null);
         }
 
         public static Made of(Live live, int width, int height) {
-            return new Made(new Page(width, height, List.of(), -1, 0, 0, null, List.of()), live, null);
+            return new Made(new Page(width, height, List.of(), -1, 0, 0, null, List.of()), live, null, null);
         }
 
         public Made with(Plus plus) {
-            return new Made(page, live, plus);
+            return new Made(page, live, plus, holds);
         }
+
+        public Made holding(Supplier<@Nullable Page> holds) {
+            return new Made(page, live, plus, holds);
+        }
+
+        /** What it takes and makes, or null if only its mod knows. */
+        @Nullable Page contents() {
+            return holds != null ? holds.get() : live == null ? page : null;
+        }
+    }
+
+    /** Other mods' recipes of one tab that a tree looks at for one thing: each is laid out for it. */
+    int MOST = 64;
+
+    /** Gives a tree what was found to make a thing. Returns which of the viewer's own recipes are hidden. */
+    static Set<ResourceKey<Recipe<?>>> give(List<Found> found, Thing thing, Book book, Ways.Taker to) {
+        Set<ResourceKey<Recipe<?>>> hidden = new HashSet<>();
+        for (Found f : found) {
+            hidden.addAll(f.hidden);
+            if (Ways.isNone(f.id)) continue;
+            ItemStack station = f.stations.isEmpty() ? ItemStack.EMPTY : f.stations.getFirst();
+            if (station.isEmpty()) for (Kind<?> k : book.kinds()) if (k.id().equals(f.id)) station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
+            for (int i = 0; i < Math.min(MOST, f.count); i++) try {
+                Made made = f.recipe.apply(i);
+                Page page = made == null ? null : made.contents();
+                if (page != null) to.take(f.id, f.title, station, null, made.live == null ? page : sure(page, thing));
+            } catch (RuntimeException | LinkageError e) {
+                Viewer.LOG.error("A recipe of {} can not be in a tree", f.id, e);
+                break;   // the others would fail too
+            }
+        }
+        return hidden;
+    }
+
+    /** Whether something always comes is often only drawn on such a page. So of several results only the first and what is asked for count. */
+    private static Page sure(Page page, Thing thing) {
+        List<Slot> slots = new ArrayList<>();
+        boolean first = true;
+        for (Slot s : page.slots()) {
+            boolean out = s.role() == Slot.Role.OUT && !s.isEmpty();
+            if (!out || first || thing.isMadeBy(s)) slots.add(s);
+            first &= !out;
+        }
+        return new Page(page.width(), page.height(), slots, -1, 0, 0, null, List.of());
     }
 
     /** What the + does in the menu of this screen, or null for no +. Asked again every second. */

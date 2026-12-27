@@ -1,5 +1,14 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.api.AddKindsEvent;
+import com.ak.vexi.book.Book;
+import com.ak.vexi.book.GameKinds;
+import com.ak.vexi.client.Source;
+import com.ak.vexi.tree.Plan;
+import com.ak.vexi.tree.Pool;
+import com.ak.vexi.tree.Thing;
+import com.ak.vexi.tree.Trees;
+import com.ak.vexi.tree.Ways;
 import com.mojang.logging.LogUtils;
 import io.netty.channel.embedded.EmbeddedChannel;
 import mezz.jei.api.IModPlugin;
@@ -28,6 +37,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
@@ -36,6 +46,7 @@ import sun.misc.Unsafe;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -111,8 +122,52 @@ final class PackRun {
                 String wrong = AnvilCheck.compare(jei.getVanillaRecipeFactory(), jei.getIngredientManager(), SlotDisplayContext.fromLevel(Minecraft.getInstance().level), AnvilHelper.getFakeAnvilMenu(), 1200);
                 if (!wrong.isEmpty()) LOG.error("PACK failed: the anvil's {}", wrong);
             }
+            if (i == 2) trees(got[0], level);
             starter.stop();
         }
+    }
+
+    /** A tree of every so many things, each with nothing known yet: how long the first look takes. */
+    private static void trees(IJeiRuntime runtime, ServerLevel level) {
+        JeiSource source = new JeiSource(() -> Minecraft.getInstance().player);
+        source.ready(new JeiSource.Jei(runtime.getRecipeManager(), runtime.getIngredientManager(), runtime.getJeiHelpers().getIngredientVisibility(), runtime.getJeiHelpers().getFocusFactory(), runtime.getRecipeTransferManager(), runtime.getScreenHelper()));
+        List<ItemStack> items = List.copyOf(runtime.getIngredientManager().getAllItemStacks());
+        AddKindsEvent kinds = new AddKindsEvent(level.registryAccess(), level.recipeAccess().recipeMap());
+        source.claim(kinds);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(kinds);
+        try {   // Industry adds its kinds only in the game itself
+            Class.forName("com.ak.newmod.compat.viewer.MachineKinds").getMethod("add", AddKindsEvent.class).invoke(null, kinds);
+        } catch (ReflectiveOperationException e) {
+            LOG.info("PACK without Industry's machines: {}", e.toString());
+        }
+        java.util.Set<String> direct = new java.util.HashSet<>();   // as in ClientBook
+        kinds.finish().forEach(k -> direct.add(k.id().getNamespace()));
+        direct.remove("minecraft");
+        Book book = Book.make(items, GameKinds.addTo(kinds, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+        Ways.More more = (t, to) -> Source.give(source.find(t.ask(), false, book).stream().filter(f -> !direct.contains(f.id().getNamespace())).toList(), t, book, to);
+        List<String> slow = new ArrayList<>();
+        List<Long> times = new ArrayList<>();
+        java.util.Map<String, Integer> by = new java.util.TreeMap<>();
+        int broken = 0;
+        long until = System.nanoTime() + 40_000_000_000L;
+        for (int i = 0; i < items.size() && System.nanoTime() < until; i += Math.max(1, items.size() / 600)) {
+            Thing thing = Thing.of(items.get(i));
+            long from = System.nanoTime();
+            Ways ways = new Ways(book, more);
+            Trees trees = new Trees();
+            Trees.Tree tree = new Trees.Tree(thing);
+            trees.groups.getFirst().trees.add(tree);
+            Plan plan = new Plan(List.of(tree.goal()), trees.choices(List.of(tree), ways), new Pool());
+            long ms = (System.nanoTime() - from) / 1_000_000;
+            times.add(ms);
+            if (plan.roots.getFirst().way != null) broken++;
+            for (Plan.Make m : plan.makes) by.merge(m.way.kind().toString(), 1, Integer::sum);
+            if (ms > 250) slow.add(ms + " ms " + thing + " " + plan.makes.size() + " steps");
+        }
+        times.sort(null);
+        LOG.info("PACK {} trees, {} broken down; half in {} ms, nine of ten in {} ms, the slowest {} ms", times.size(), broken, times.get(times.size() / 2), times.get(times.size() * 9 / 10), times.getLast());
+        LOG.info("PACK trees slow: {}", slow);
+        LOG.info("PACK trees made in: {}", by);
     }
 
     private static void count(IJeiRuntime runtime) {

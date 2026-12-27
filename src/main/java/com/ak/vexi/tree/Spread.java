@@ -1,33 +1,35 @@
 package com.ak.vexi.tree;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
 /**
- * Where the boxes of a tree go: each above the middle of what it is made from, side by side as close as their widths let them at every depth. Only
- * numbers, tested without a screen. x is a box's middle, the top one's is 0; y its top, the same for all of one depth.
+ * Where the boxes of a tree go: each over the middle of what is below it, as close together as they fit. What has nothing below it is piled up
+ * in a column, and in a large tree all from some depth on stands in lists, each thing's parts under it and further in, as it would be far too wide. Only numbers, tested without a screen. x is a box's middle, the top one's is 0; y its top.
  */
 public final class Spread<T> {
-    public static final int DOWN = 20, GAP = 6;
+    /** Pixels between two rows, beside each other, on a pile, and what a pile's line needs left of it. */
+    public static final int DOWN = 20, GAP = 6, PILE = 4, LINE = 7, INDENT = 14;
 
-    /** One box. up: the one above it, null at the top. */
     public static final class Box<T> {
         public final T of;
+        public final @Nullable Box<T> up;
         public final int width, height, depth;
-        public final @org.jspecify.annotations.Nullable Box<T> up;
-        public final List<Box<T>> kids = new ArrayList<>();
         public int x, y;
-        /** How far it was moved, with all below it. */
-        private int moved;
+        public final List<Box<T>> kids = new ArrayList<>();
+        /** On a pile or in a list: its number among its parent's, else -1. */
+        public int pile = -1;
 
-        private Box(T of, int width, int height, int depth, Box<T> up) {
+        private Box(T of, @Nullable Box<T> up, int width, int height, int depth) {
             this.of = of;
+            this.up = up;
             this.width = width;
             this.height = height;
             this.depth = depth;
-            this.up = up;
         }
 
         public int left() {
@@ -37,64 +39,117 @@ public final class Spread<T> {
         public int right() {
             return left() + width;
         }
+
+        /** Where the line from above comes down: to its middle, or beside the pile. */
+        public int line() {
+            return pile < 0 ? x : isInner() ? up.left() + 5 : left() - LINE + 2;
+        }
+
+        /** Whether it stands under another of its list. */
+        public boolean isInner() {
+            return up != null && up.pile >= 0;
+        }
     }
 
-    /** The top one first. */
+    /** What moves together: one below the parent with all it has, or a pile. */
+    private record Part<T>(List<Box<T>> tops, List<Box<T>> all) {
+        int left() {
+            return tops.getFirst().pile < 0 ? tops.getFirst().left() : tops.getFirst().left() - LINE;
+        }
+
+        int right() {
+            return (tops.getFirst().pile < 0 ? tops : all).stream().mapToInt(Box::right).max().orElse(0);
+        }
+
+        void move(int by) {
+            for (Box<T> b : all) b.x += by;
+        }
+    }
+
+    /** All of them, a parent before what is below it. */
     public final List<Box<T>> boxes = new ArrayList<>();
     public final int left, right, bottom;
 
-    public Spread(T top, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
+    /** lists: the depth from which on there are lists, the top is 0. */
+    private final int lists;
+
+    public Spread(T top, int lists, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
+        this.lists = lists;
         Box<T> first = box(top, null, kids, width, height);
-        place(first);
-        settle(first, -first.x);
-        int l = 0, r = 0;
         List<Integer> high = new ArrayList<>();
         for (Box<T> b : boxes) {
-            l = Math.min(l, b.left());
-            r = Math.max(r, b.right());
             while (high.size() <= b.depth) high.add(0);
-            high.set(b.depth, Math.max(high.get(b.depth), b.height));
+            if (b.pile <= 0 && !b.isInner()) high.set(b.depth, Math.max(high.get(b.depth), b.height));   // a pile reaches down beside the next rows
+        }
+        int[] y = new int[high.size() + 1];
+        for (int i = 0; i < high.size(); i++) y[i + 1] = y[i] + high.get(i) + DOWN;
+        for (Box<T> b : boxes) {
+            if (b.pile >= 0) continue;
+            b.y = y[b.depth];
+            int next = b.y + b.height;
+            for (Box<T> k : b.kids) if (k.pile >= 0) next = pile(k, k.pile == 0 ? y[k.depth] : next);
+        }
+        place(first);
+        int middle = first.x, l = 0, r = 0, d = 0;
+        for (Box<T> b : boxes) {
+            b.x -= middle;
+            l = Math.min(l, b.pile < 0 ? b.left() : b.left() - LINE);
+            r = Math.max(r, b.right());
+            d = Math.max(d, b.y + b.height);
         }
         left = l;
         right = r;
-        int[] y = new int[high.size() + 1];
-        for (int i = 0; i < high.size(); i++) y[i + 1] = y[i] + high.get(i) + DOWN;
-        for (Box<T> b : boxes) b.y = y[b.depth];
-        bottom = y[high.size()] - DOWN;
+        bottom = d;
     }
 
-    private Box<T> box(T of, Box<T> up, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
-        Box<T> b = new Box<>(of, width.applyAsInt(of), height.applyAsInt(of), up == null ? 0 : up.depth + 1, up);
+    private Box<T> box(T of, @Nullable Box<T> up, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
+        Box<T> b = new Box<>(of, up, width.applyAsInt(of), height.applyAsInt(of), up == null ? 0 : up.depth + 1);
         boxes.add(b);
-        for (T kid : kids.apply(of)) b.kids.add(box(kid, b, kids, width, height));
+        List<Box<T>> ends = new ArrayList<>();
+        for (T kid : kids.apply(of)) {
+            Box<T> k = box(kid, b, kids, width, height);
+            (k.kids.isEmpty() || k.depth >= lists ? ends : b.kids).add(k);
+        }
+        if (ends.size() > 1 || b.depth + 1 >= lists) for (int i = 0; i < ends.size(); i++) ends.get(i).pile = i;
+        b.kids.addAll(ends);
         return b;
     }
 
-    /** Places what is below it, then it. Returns how far it all reaches to the left and right, a pair for each depth from its own down. */
-    private List<int[]> place(Box<T> b) {
-        List<int[]> reach = new ArrayList<>();
-        for (Box<T> kid : b.kids) {
-            List<int[]> next = place(kid);
-            int by = 0;
-            for (int i = 0; i < Math.min(reach.size(), next.size()); i++) {
-                int need = reach.get(i)[1] + GAP - next.get(i)[0];
-                by = i == 0 ? need : Math.max(by, need);
-            }
-            kid.moved = by;
-            kid.x += by;
-            for (int i = 0; i < next.size(); i++) {
-                int l = next.get(i)[0] + by, r = next.get(i)[1] + by;
-                if (i < reach.size()) reach.get(i)[1] = r;
-                else reach.add(new int[]{l, r});
-            }
-        }
-        if (!b.kids.isEmpty()) b.x = Math.floorDiv(b.kids.getFirst().x + b.kids.getLast().x, 2);
-        reach.addFirst(new int[]{b.left(), b.right()});
-        return reach;
+    /** Puts one of a list and all under it at this height. Returns where the next goes. */
+    private int pile(Box<T> b, int y) {
+        b.y = y;
+        y += b.height + PILE;
+        for (Box<T> k : b.kids) y = pile(k, y);
+        return y;
     }
 
-    private static void settle(Box<?> b, int by) {
-        b.x += by;
-        for (Box<?> kid : b.kids) settle(kid, by + b.moved);
+    private void list(Box<T> b, int left, List<Box<T>> to) {
+        b.x = left + b.width / 2;
+        to.add(b);
+        for (Box<T> k : b.kids) list(k, left + INDENT, to);
+    }
+
+    /** Puts everything below a box beside each other and the box over their middle. */
+    private Part<T> place(Box<T> b) {
+        List<Box<T>> all = new ArrayList<>(List.of(b));
+        List<Part<T>> parts = new ArrayList<>();
+        List<Box<T>> pile = new ArrayList<>(), under = new ArrayList<>();
+        for (Box<T> k : b.kids) {
+            if (k.pile < 0) parts.add(place(k));
+            else {
+                list(k, 0, under);
+                pile.add(k);
+            }
+        }
+        if (!pile.isEmpty()) parts.add(new Part<>(pile, under));
+        for (Part<T> p : parts) {
+            int by = Integer.MIN_VALUE;
+            for (Box<T> k : p.all) for (Box<T> o : all)
+                if (o != b && o.y < k.y + k.height + PILE && k.y < o.y + o.height + PILE) by = Math.max(by, o.right() + GAP - (k.pile < 0 ? k.left() : k.left() - LINE));
+            if (by != Integer.MIN_VALUE) p.move(by);
+            all.addAll(p.all);
+        }
+        if (!parts.isEmpty()) b.x = Math.floorDiv(parts.getFirst().left() + parts.getFirst().right() + parts.getLast().left() + parts.getLast().right(), 4);
+        return new Part<>(List.of(b), all);
     }
 }

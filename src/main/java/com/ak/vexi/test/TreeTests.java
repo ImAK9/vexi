@@ -42,7 +42,7 @@ final class TreeTests {
     }
 
     private static Ways ways(Book book) {
-        return new Ways(book, (thing, to) -> {});
+        return new Ways(book, (thing, to) -> java.util.Set.of());
     }
 
     private static Pool pool(Object... things) {
@@ -265,18 +265,21 @@ final class TreeTests {
         same(h, Sum.of("(1"), -1L, "an open bracket");
     }
 
-    /** No two boxes touch, each stands over the middle of its own. */
+    /** No two boxes touch, each stands over its own. */
     static void spread(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
         for (Item i : List.of(Items.STICK, Items.BOOKSHELF, Items.CAKE, Items.PISTON, Items.BEACON, Items.CRAFTER, Items.BEDROCK, Items.CHISELED_BOOKSHELF, Items.HOPPER_MINECART)) {
             Plan p = plan(trees(i, 1), ways, new Pool());
-            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
+            for (int lists : new int[]{99, 2, 1}) {
+            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), lists, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
             same(h, s.boxes.getFirst().x, 0, "the top box");
             for (var a : s.boxes) {
                 check(h, a.left() >= s.left && a.right() <= s.right && a.y + a.height <= s.bottom, "a box is outside for " + i);
-                check(h, a.kids.isEmpty() || Math.abs(a.kids.getFirst().x + a.kids.getLast().x - 2 * a.x) <= 1, "a box is not in the middle for " + i);
-                if (a.up != null) check(h, a.y >= a.up.y + a.up.height + Spread.DOWN, "a box is too close under another for " + i);
-                for (var b : s.boxes) if (a != b && a.depth == b.depth) check(h, a.right() + Spread.GAP <= b.left() || b.right() + Spread.GAP <= a.left(), "two boxes touch for " + i);
+                check(h, a.kids.isEmpty() || a.pile >= 0 || a.kids.stream().anyMatch(k -> k.left() <= a.x) && a.kids.stream().anyMatch(k -> k.right() >= a.x), "a box is not over its own for " + i);
+                check(h, a.pile < 0 || a.kids.stream().allMatch(k -> k.pile >= 0 && k.left() == a.left() + Spread.INDENT && k.y > a.y), "something hangs beside its list for " + i);
+                if (a.up != null) check(h, a.y >= a.up.y + a.up.height + (a.isInner() ? Spread.PILE : Spread.DOWN), "a box is too close under another for " + i);
+                for (var b : s.boxes) if (a != b) check(h, a.right() + Spread.GAP <= b.left() || b.right() + Spread.GAP <= a.left() || a.y + a.height + Spread.PILE <= b.y || b.y + b.height + Spread.PILE <= a.y, "two boxes touch for " + i);
+            }
             }
         }
     }

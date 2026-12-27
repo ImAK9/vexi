@@ -63,6 +63,11 @@ public final class Thing {
         return isFluid() || other.isFluid() ? equals(other) : ask().is(other.stack);
     }
 
+    /** Whether it comes out of this slot. */
+    public boolean isMadeBy(Slot slot) {
+        return madeAs(slot.fluid().isEmpty() ? of(slot.items().getFirst()) : of(slot.fluid().getFluid()));
+    }
+
     public Identifier id() {
         return isFluid() ? BuiltInRegistries.FLUID.getKey(fluid) : BuiltInRegistries.ITEM.getKey(stack.getItem());
     }
