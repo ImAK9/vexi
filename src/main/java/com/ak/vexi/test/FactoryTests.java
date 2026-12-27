@@ -1,0 +1,327 @@
+package com.ak.vexi.test;
+
+import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
+import com.ak.vexi.api.Work;
+import com.ak.vexi.tree.Factory;
+import com.ak.vexi.tree.Flow;
+import com.ak.vexi.tree.Sum;
+import com.ak.vexi.tree.Thing;
+import com.ak.vexi.tree.Trees;
+import com.ak.vexi.tree.Ways;
+import com.google.gson.JsonParser;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static com.ak.vexi.test.BookTests.check;
+import static com.ak.vexi.test.BookTests.same;
+
+/** The factory planner's numbers and places. The machines are made up, of things the game has no recipe for. */
+final class FactoryTests {
+    private static final String EU = "EU";
+    private static final Item ELYTRA = Items.ELYTRA, TRIDENT = Items.TRIDENT, SHELL = Items.NAUTILUS_SHELL, SHARD = Items.ECHO_SHARD;
+
+    private FactoryTests() {}
+
+    private static Thing t(Item i) {
+        return Thing.of(new ItemStack(i));
+    }
+
+    private static Kind<Integer> kind(String id, Item station, Page... pages) {
+        return new Kind<>(Identifier.parse(id), Component.literal(id), List.of(new ItemStack(station)), IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
+    }
+
+    private static Slot in(Item i, int n) {
+        return Slot.item(Slot.Role.IN, new ItemStack(i, n));
+    }
+
+    private static Slot out(Item i, int n) {
+        return Slot.item(Slot.Role.OUT, new ItemStack(i, n));
+    }
+
+    private static Slot lava(Slot.Role role, int mb) {
+        return Slot.fluid(role, new FluidStack(Fluids.LAVA, mb));
+    }
+
+    private static Page page(int ticks, List<Slot> in, Slot... out) {
+        return Page.flow(in, List.of(out), ticks, List.of());
+    }
+
+    private static Work work(Item machine, int tier, double ticks, double eu, int lava) {
+        return new Work(new ItemStack(machine), null, tier, ticks, eu, eu == 0 ? "" : EU, lava == 0 ? FluidStack.EMPTY : new FluidStack(Fluids.LAVA, lava), List.of());
+    }
+
+    /**
+     * An elytra of 2 tridents and a rabbit hide, only by power. A trident of a shell, on lava or power, and now and then an echo shard. Power from lava (one a mB),
+     * lava from coal or twice as much from a shard.
+     */
+    private static Ways ways(GameTestHelper h, String shard) {
+        Kind<?> loom = kind("t:loom", Items.LOOM, page(100, List.of(in(TRIDENT, 2), in(Items.RABBIT_HIDE, 1)), out(ELYTRA, 1)));
+        Kind<?> forge = kind("t:forge", Items.ANVIL, page(40, List.of(in(SHELL, 1)), out(TRIDENT, 1), out(SHARD, 1).marked(Component.literal(shard), null)));
+        Kind<?> turbine = kind("t:turbine", Items.OBSERVER, page(0, List.of(lava(Slot.Role.IN, 32))));
+        Kind<?> boiler = kind("t:boiler", Items.CAULDRON, page(0, List.of(in(Items.COAL, 1)), lava(Slot.Role.OUT, 1000)), page(0, List.of(in(SHARD, 1)), lava(Slot.Role.OUT, 2000)));
+        Map<Identifier, Work.Worker> works = Map.of(
+                Identifier.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 200, 0), work(Items.CARTOGRAPHY_TABLE, 4, 12.5, 200, 0)),
+                Identifier.parse("t:forge"), (r, p) -> List.of(work(Items.DAMAGED_ANVIL, 3, 10, 20, 0), work(Items.ANVIL, 1, 40, 0, 80)),
+                Identifier.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
+                Identifier.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, (int) r == 0 ? 100 : 200, 0, 0)));
+        return new Ways(BookTests.make(h, e -> {
+            e.add(loom);
+            e.add(forge);
+        }), (thing, to) -> java.util.Set.of()).working(works, List.of(turbine, boiler));
+    }
+
+    private static Trees trees(Item goal, double rate) {
+        Trees trees = new Trees();
+        Trees.Tree t = new Trees.Tree(t(goal));
+        t.rate = rate;
+        trees.groups.getFirst().trees.add(t);
+        return trees;
+    }
+
+    private static Factory factory(Trees trees, Ways ways) {
+        return trees.factory(trees.active(), ways, true);
+    }
+
+    private static String n(double n) {
+        return String.format(Locale.ROOT, "%.3f", n).replaceAll("\\.?0+$", "");
+    }
+
+    /** "2 anvil 1.25": two of them, as it takes one and a quarter. */
+    private static String lines(Factory f) {
+        return f.lines.stream().map(l -> l.work == null ? "- " + l.thing.id().getPath() : l.count() + " " + BuiltInRegistries.ITEM.getKey(l.work.machine().getItem()).getPath() + " " + n(l.machines())).collect(Collectors.joining(", "));
+    }
+
+    private static String all(Map<Thing, Double> of) {
+        return of.entrySet().stream().map(e -> e.getKey().id().getPath() + " " + n(e.getValue())).collect(Collectors.joining(", "));
+    }
+
+    static void machines(GameTestHelper h) {
+        // 240 elytras: 240 x 25 of 1,200 ticks. 480 tridents x 10. Power 240 x 200 + 480 x 20 = 57,600, as much lava; coal gives 1,000
+        Factory f = factory(trees(ELYTRA, 240), ways(h, ""));
+        same(h, lines(f), "5 loom 5, 4 damaged_anvil 4, 2 observer 1.5, 5 cauldron 4.8", "the machines");
+        same(h, all(f.in), "nautilus_shell 480, rabbit_hide 240", "what goes in");   // a shard comes with every trident: no coal
+        same(h, all(f.over), "echo_shard 451.2", "what is left over");
+        same(h, f.links.stream().filter(l -> l.fuel()).count(), 2L, "what runs on power");
+        // 5 in 100 come with a shard: 24 shards for 48,000 lava, the rest from coal
+        f = factory(trees(ELYTRA, 240), ways(h, "5%"));
+        same(h, all(f.in), "nautilus_shell 480, rabbit_hide 240, coal 9.6", "what goes in with few shards");
+        same(h, all(f.over), "", "what is left over of few shards");
+        Factory.Line boiler = f.of(Thing.of(Fluids.LAVA));
+        check(h, boiler.support && Math.abs(boiler.made - 57600) < 1e-3, "lava " + boiler.made);
+        same(h, f.links.stream().filter(l -> l.to() == boiler && l.from() != null).map(l -> l.what() + " " + n(l.rate())).toList(), List.of("minecraft:echo_shard 24"), "shards into the boiler");
+        // with no machine that needs power the simplest are taken: on lava
+        f = factory(trees(TRIDENT, 60), ways(h, ""));
+        same(h, lines(f), "2 anvil 2, 1 cauldron 0.4", "machines on lava");
+        // the game's own: a furnace takes ten seconds
+        f = factory(trees(Items.GLASS, 9), ways(h, ""));
+        same(h, lines(f), "2 furnace 1.5", "furnaces for glass");
+        check(h, f.lines.getFirst().work.unit() == null, "it is known what a furnace runs on");
+    }
+
+    static void choices(GameTestHelper h) {
+        Ways ways = ways(h, "");
+        Trees trees = trees(ELYTRA, 0);
+        Trees.Tree tree = trees.all().getFirst();
+        Factory f = factory(trees, ways);
+        same(h, n(f.goals.getFirst().rate()), "48", "elytras of one loom");
+        same(h, lines(f), "1 loom 1, 1 damaged_anvil 0.8, 1 observer 0.3, 1 cauldron 0.96", "machines for one loom");
+        // another machine: twice as fast, so twice as many; it takes the same power for each
+        trees.machines.put("t:loom", "minecraft:cartography_table|4");
+        same(h, n(factory(trees, ways).goals.getFirst().rate()), "96", "elytras of one better loom");
+        tree.rate = 100;
+        f = factory(trees, ways);
+        Factory.Line loom = f.of(t(ELYTRA));
+        same(h, loom.count() + " or " + loom.count(loom.way.works().getFirst()), "2 or 3", "looms for 100");
+        // only one forge: 120 tridents, 60 elytras
+        tree.have.put(f.of(t(TRIDENT)).key(), 1);
+        f = factory(trees, ways);
+        same(h, n(f.goals.getFirst().rate()) + " " + f.held.thing + " " + f.held.count() + " of " + f.full.of(t(TRIDENT)).count(), "60 minecraft:trident 1 of 2", "held back");
+        tree.have.put(f.held.key(), 5);
+        check(h, factory(trees, ways).held == null, "five forges hold it back");
+        // two trees share what they need
+        Trees.Tree second = new Trees.Tree(t(TRIDENT));
+        second.rate = 40;
+        trees.groups.getFirst().trees.add(second);
+        f = factory(trees, ways);
+        same(h, lines(f), "2 cartography_table 1.042, 2 damaged_anvil 2, 1 observer 0.646, 3 cauldron 2.067", "two trees together");
+        // the machines as trees
+        Trees.Group group = trees.build(f, "Factory");
+        same(h, group.trees.stream().map(t -> t.thing.id().getPath() + " " + t.count).toList(), List.of("cartography_table 2", "damaged_anvil 2", "observer 1", "cauldron 3"), "the machines as trees");
+        check(h, trees.build(f, "Factory") == group && group.trees.size() == 4 && trees.groups.size() == 2, "the same factory twice");
+        trees.groups.remove(group);
+        // nothing is broken down that is gathered
+        trees.choose(null, t(TRIDENT), Trees.NONE);
+        same(h, all(factory(trees, ways).in), "nautilus_shell 240, rabbit_hide 100", "a trident is what a tree is for, so it is made");
+        trees.groups.getFirst().trees.remove(second);
+        same(h, all(factory(trees, ways).in), "trident 200, rabbit_hide 100, coal 20", "tridents from outside");
+    }
+
+    /** It never hangs and never tells nonsense, whatever goes round in a circle. */
+    static void circles(GameTestHelper h) {
+        // it takes power to make the lava that power is made of: half of it, all of it, twice as much
+        Ways ways = ways(h, "");
+        Kind<?> boiler = kind("t:boiler", Items.CAULDRON, page(0, List.of(in(Items.COAL, 1)), lava(Slot.Role.OUT, 1000)));
+        Kind<?> turbine = kind("t:turbine", Items.OBSERVER, page(0, List.of(lava(Slot.Role.IN, 32))));
+        for (int eu : new int[]{500, 1000, 2000}) {
+            Ways round = new Ways(BookTests.make(h, e -> e.add(kind("t:loom", Items.LOOM, page(100, List.of(in(Items.RABBIT_HIDE, 1)), out(ELYTRA, 1))))), (thing, to) -> java.util.Set.of()).working(Map.of(
+                    Identifier.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 100, 0)),
+                    Identifier.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
+                    Identifier.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, 100, eu, 0))), List.of(turbine, boiler));
+            Factory f = factory(trees(ELYTRA, 10), round);
+            if (eu == 500) same(h, all(f.in) + " " + f.wanted, "rabbit_hide 10, coal 2 {}", "half the power goes into making it");
+            else same(h, all(f.in) + " " + f.wanted, "rabbit_hide 10 {EU=1000.0}", "power that can not pay for itself");
+        }
+        // iron from its block and the block from iron, as the player said
+        Trees trees = trees(Items.IRON_INGOT, 9);
+        for (Item i : List.of(Items.IRON_INGOT, Items.IRON_BLOCK)) {
+            Item from = i == Items.IRON_INGOT ? Items.IRON_BLOCK : Items.IRON_INGOT;
+            trees.choose(null, t(i), ways.of(t(i)).stream().filter(w -> w.in().size() == 1 && w.in().getFirst().any().contains(t(from))).findFirst().orElseThrow().id());
+        }
+        same(h, all(factory(trees, ways).in), "iron_ingot 9", "iron from iron");
+    }
+
+    /** Everything in the game: what goes in and is made is what is used and left over, and the lines find their way. */
+    static void everything(GameTestHelper h) {
+        Ways ways = ways(h, "5%");
+        long from = System.nanoTime(), slowest = 0;
+        int n = 0;
+        for (Item i : BuiltInRegistries.ITEM) {
+            if (i == Items.AIR) continue;
+            long now = System.nanoTime();
+            Factory f = factory(trees(i, 0), ways);
+            balanced(h, f, i.toString());
+            placed(h, f, i.toString());
+            slowest = Math.max(slowest, System.nanoTime() - now);
+            n++;
+        }
+        com.ak.vexi.Viewer.LOG.info("{} factories in {} ms, the slowest {} ms", n, (System.nanoTime() - from) / 1_000_000, slowest / 1_000_000);
+    }
+
+    private static void balanced(GameTestHelper h, Factory f, String what) {
+        Map<Object, Double> all = new HashMap<>();
+        for (Factory.Link l : f.links) {
+            check(h, l.rate() >= 0 && Double.isFinite(l.rate()), what + " takes " + l.rate() + " of " + l.what());
+            if (l.from() == null) all.merge(l.what(), l.rate(), Double::sum);
+        }
+        f.in.forEach((t, n) -> check(h, Math.abs(all.getOrDefault(t, 0.0) - n) < 1e-6 * (1 + n), what + ": " + n + " of " + t + " go in, " + all.get(t) + " are taken"));
+        for (Factory.Goal g : f.goals) {
+            double n = f.links.stream().filter(l -> l.to() == null && l.what().equals(g.thing())).mapToDouble(Factory.Link::rate).sum();
+            check(h, Math.abs(n - g.rate()) < 1e-6 * (1 + n), what + ": " + n + " come out, not " + g.rate());
+        }
+    }
+
+    private static Flow<Factory.Line, Factory.Link> flow(Factory f) {
+        return new Flow<>(f.lines, f.links.stream().filter(l -> l.from() != null && l.to() != null && !l.fuel()).toList(), Factory.Link::from, Factory.Link::to, new Flow.Look<>() {
+            @Override
+            public int height(Factory.Line l) {
+                return 24;
+            }
+
+            @Override
+            public int before(Factory.Line l) {
+                return 16;
+            }
+
+            @Override
+            public int column(Factory.Line l) {
+                return l.support ? 1 : 0;
+            }
+
+            @Override
+            public int band(Factory.Line l) {
+                return l.support ? 1 : 0;
+            }
+        }, 100);
+    }
+
+    private static void placed(GameTestHelper h, Factory f, String what) {
+        clear(h, flow(f), what, f.lines.size());
+    }
+
+    private static void clear(GameTestHelper h, Flow<?, ?> flow, String what, int boxes) {
+        same(h, flow.boxes.size(), boxes, what + ": boxes");
+        for (var a : flow.boxes) {
+            check(h, a.x >= 0 && a.y >= 0 && a.x + flow.width <= flow.right && a.y + a.h <= flow.bottom, what + ": a box outside");
+            for (var b : flow.boxes) if (a != b) check(h, a.x + flow.width <= b.x || b.x + flow.width <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, what + ": boxes lie on each other");
+        }
+        for (var w : flow.wires) {
+            int[] p = w.points();
+            for (int i = 2; i < p.length; i += 2) {
+                check(h, p[i] == p[i - 2] || p[i + 1] == p[i - 1], what + ": a line that is not straight");
+                check(h, p[i] >= p[i - 2], what + ": a line that goes back");
+                for (var b : flow.boxes) {
+                    int x0 = Math.min(p[i], p[i - 2]), x1 = Math.max(p[i], p[i - 2]), y0 = Math.min(p[i + 1], p[i - 1]), y1 = Math.max(p[i + 1], p[i - 1]);
+                    check(h, x1 <= b.x || x0 >= b.x + flow.width || y1 < b.y || y0 >= b.y + b.h, what + ": a line goes through a box");
+                }
+            }
+        }
+    }
+
+    /** Lines of anything, circles too. */
+    static void places(GameTestHelper h) {
+        Random random = new Random(7);
+        for (int k = 0; k < 150; k++) {
+            int n = 1 + random.nextInt(k < 140 ? 25 : 120);
+            List<Integer> nodes = IntStream.range(0, n).map(i -> 1000 + i).boxed().toList();
+            List<int[]> edges = new ArrayList<>();
+            for (int i = 0; i < n * 3 / 2; i++) {
+                int a = random.nextInt(n), b = random.nextInt(n);
+                if (a != b) edges.add(new int[]{Math.min(a, b), Math.max(a, b)});
+            }
+            if (k % 3 == 0 && n > 2) edges.add(new int[]{n - 1, 0});
+            Flow<Integer, int[]> flow = new Flow<>(nodes, edges, e -> nodes.get(e[0]), e -> nodes.get(e[1]), new Flow.Look<>() {
+                @Override
+                public int height(Integer i) {
+                    return 20 + i % 3 * 10;
+                }
+
+                @Override
+                public int before(Integer i) {
+                    return i % 4 * 13;
+                }
+
+                @Override
+                public int column(Integer i) {
+                    return 0;
+                }
+
+                @Override
+                public int band(Integer i) {
+                    return i % 5 == 0 ? 1 : 0;
+                }
+            }, 90);
+            clear(h, flow, "random " + k, n);
+            same(h, flow.wires.size() + flow.back.size(), edges.size(), "lines of " + k);
+            check(h, k % 3 == 0 || flow.back.isEmpty(), "a line back without a circle");
+        }
+    }
+
+    static void saved(GameTestHelper h) {
+        Trees trees = trees(ELYTRA, 2.5);
+        trees.all().getFirst().have.put("t:forge>minecraft:trident", 3);
+        trees.machines.put("t:loom", "minecraft:loom|3");
+        trees.power.put(EU, "plan:t:turbine|0");
+        Trees read = Trees.read(JsonParser.parseString(trees.write(h.getLevel().registryAccess()).toString()).getAsJsonObject(), h.getLevel().registryAccess());
+        same(h, read.all().getFirst().rate + " " + read.all().getFirst().have + " " + read.machines + " " + read.power, "2.5 {t:forge>minecraft:trident=3} {t:loom=minecraft:loom|3} {EU=plan:t:turbine|0}", "read again");
+        same(h, Sum.exact("1/4") + " " + Sum.exact("0") + " " + Sum.of("1/4"), "0.25 -1.0 1", "small amounts");
+    }
+}

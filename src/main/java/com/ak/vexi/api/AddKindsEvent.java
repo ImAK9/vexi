@@ -29,6 +29,8 @@ public final class AddKindsEvent extends Event {
     private final Map<Identifier, List<ItemStack>> stations = new HashMap<>();
     private final Set<RecipeType<?>> claimed = new HashSet<>();
     private final Map<Item, List<ItemStack>> builds = new HashMap<>();
+    private final Map<Identifier, Work.Worker> works = new HashMap<>();
+    private final List<Kind<?>> planned = new ArrayList<>();
 
     public AddKindsEvent(RegistryAccess registries, RecipeMap recipes) {
         this.registries = registries;
@@ -61,6 +63,28 @@ public final class AddKindsEvent extends Event {
 
     public Map<Item, List<ItemStack>> builds() {
         return Map.copyOf(builds);
+    }
+
+    /** For the factory planner: how fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it for a kind counts. */
+    public void addWork(Identifier kind, Work.Worker worker) {
+        works.put(kind, worker);
+    }
+
+    public Map<Identifier, Work.Worker> works() {
+        return Map.copyOf(works);
+    }
+
+    /**
+     * Ways only the factory planner knows, without pages in the recipe window: what drips from a tree tap, what a turbine makes of steam. They need
+     * {@link #addWork} too. Of a kind that has pages as well the planner takes these instead. The first way for a thing is the usual one; more of
+     * the same kind are for what is left over, as another fuel.
+     */
+    public void addPlanned(Kind<?> kind) {
+        planned.add(kind);
+    }
+
+    public List<Kind<?>> planned() {
+        return List.copyOf(planned);
     }
 
     /** Says that this mod shows a recipe type itself, so the viewer does not add a plain page for it. */

@@ -3,6 +3,7 @@ package com.ak.vexi.tree;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Book;
 import net.minecraft.core.registries.Registries;
@@ -17,6 +18,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,7 +59,13 @@ public final class Ways {
     /** Kinds only another mod's viewer pages have: what the book has comes first, as more is known about it. */
     private final Set<Identifier> foreign = new HashSet<>();
     private final Map<Thing, String> usual = new HashMap<>();
+    private final Map<Thing, String> machine = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
+    private Map<Identifier, Work.Worker> workers = Map.of();
+    /** What only the planner knows, read. */
+    private List<Way> planned = List.of();
+    /** Of the game's, how many a machine does at once. */
+    private static final Map<String, Integer> AT_ONCE = Map.of("minecraft:brewing", 3, "minecraft:campfire_cooking", 4);
 
     public Ways(Book book, More more) {
         this.book = book;
@@ -68,6 +76,52 @@ public final class Ways {
     public Ways building(Map<Item, List<ItemStack>> builds) {
         this.builds = builds;
         return this;
+    }
+
+    /** How fast machines are, by the kind they do, and ways only the factory planner knows. */
+    public Ways working(Map<Identifier, Work.Worker> workers, List<Kind<?>> planned) {
+        this.workers = workers;
+        List<Way> all = new ArrayList<>();
+        for (Kind<?> k : planned) plan(k, all);
+        this.planned = all;
+        return this;
+    }
+
+    private <R> void plan(Kind<R> k, List<Way> to) {
+        ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
+        int n = 0;
+        for (R recipe : k.recipes()) {
+            try {
+                Page p = k.page().apply(recipe);
+                Way w = Way.readAny(k.id(), k.title(), station, null, p, works(k.id(), station, recipe, p));
+                if (w != null) to.add(w.named("plan:" + k.id() + "|" + n));
+            } catch (RuntimeException | LinkageError e) {
+                Viewer.LOG.warn("A way of {} can not be planned with", k.id(), e);
+            }
+            n++;
+        }
+    }
+
+    private List<Work> works(Identifier kind, ItemStack station, Object recipe, Page page) {
+        Work.Worker worker = workers.get(kind);
+        if (worker == null) return page.ticks() <= 0 || station.isEmpty() ? List.of() : List.of(Work.timed(station, page.ticks() / (double) AT_ONCE.getOrDefault(kind.toString(), 1)));
+        try {
+            List<Work> all = worker.of(recipe, page);
+            return all == null ? List.of() : all.stream().sorted(Comparator.comparingInt(Work::tier)).toList();
+        } catch (RuntimeException | LinkageError e) {
+            Viewer.LOG.warn("The machines of {} can not say how fast they are", kind, e);
+            return List.of();
+        }
+    }
+
+    /** What only the planner knows that makes this, the usual one first. */
+    public List<Way> planned(Thing thing) {
+        return planned.stream().filter(w -> w.average(thing) > 0).toList();
+    }
+
+    /** What makes energy of this unit, the usual one first. */
+    public List<Way> power(String unit) {
+        return planned.stream().filter(w -> w.works().stream().anyMatch(k -> k.energy() < 0 && unit.equals(k.unit()))).toList();
     }
 
     /** The blocks one multiblock takes besides this, its controller; none if it is no controller. */
@@ -86,8 +140,9 @@ public final class Ways {
     private List<Way> find(Thing thing) {
         List<Way> all = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        Object[] recipe = {null};
         Taker to = (kind, title, station, key, page) -> {
-            Way w = Way.read(kind, title, station, key, page);
+            Way w = Way.read(kind, title, station, key, page, works(kind, station, recipe[0] == null ? page : recipe[0], page));
             if (w == null || w.makes(thing) <= 0 || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().allMatch(t -> thing.takes(t) || t.equals(thing)))) return;   // more of it from itself, or mended: no way to have one
             String id = w.id();
             for (int n = 2; !ids.add(id); n++) id = w.id() + "|" + n;   // one recipe may show itself in several ways
@@ -111,6 +166,7 @@ public final class Ways {
                 if (n++ >= MOST) break;
                 Page p = book.page(r);
                 ResourceKey<Recipe<?>> key = book.key(r);
+                recipe[0] = book.recipe(r);
                 if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p);
             }
         }
@@ -142,18 +198,30 @@ public final class Ways {
     public @Nullable Way usual(Thing thing) {
         String id = usual.get(thing);
         if (id == null) {
-            Way w = isGathered(thing) ? null : best(thing);
+            Way w = isGathered(thing) ? null : best(thing, false);
             usual.put(thing, id = w == null ? "" : w.id());
         }
         return id.isEmpty() ? null : byId(thing, id);
     }
 
-    /** New before dyed over, of the book before other mods' pages, from what is gathered before what is made first, without a tool before with one, from few things before many; else the first. */
-    private @Nullable Way best(Thing thing) {
+    /** The same for a factory: a machine comes before the hand, if one makes it as well. */
+    public @Nullable Way machine(Thing thing) {
+        Way usual = usual(thing);
+        if (usual == null || !usual.works().isEmpty()) return usual;
+        String id = machine.get(thing);
+        if (id == null) {
+            Way w = best(thing, true);
+            machine.put(thing, id = w == null ? usual.id() : w.id());
+        }
+        return byId(thing, id);
+    }
+
+    /** New before dyed over, of the book before other mods' pages, from what is gathered before what is made first, without a tool before with one, from few things before many; else the first. timed: only a machine of the book that is there to make it. */
+    private @Nullable Way best(Thing thing, boolean timed) {
         Way best = null;
-        int least = Integer.MAX_VALUE;
+        int least = timed ? 1000 : Integer.MAX_VALUE;
         for (Way w : of(thing)) {
-            if (!w.isSure(thing) || SELDOM.contains(w.kind().toString()) || circles(thing, w)) continue;
+            if (!w.isSure(thing) || SELDOM.contains(w.kind().toString()) || timed && (w.works().isEmpty() || foreign.contains(w.kind())) || circles(thing, w)) continue;
             int parts = 0, made = 0, kept = 0;
             for (Way.Part p : w.in()) {
                 if (p.kept()) kept = 1;

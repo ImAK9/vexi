@@ -12,10 +12,16 @@ public final class Sum {
 
     /** From 1 to a million, rounded up; -1 if it is no number. */
     public static long of(String text) {
+        double n = exact(text);
+        return n < 0 ? -1 : (long) Math.ceil(n - 1e-9);
+    }
+
+    /** Up to a million, 0.5 too; -1 if it is no number. */
+    public static double exact(String text) {
         Sum s = new Sum(text.replace(" ", "").replace('x', '*').replace('X', '*').replace(',', '.'));
         try {
             double n = s.sum();
-            return s.at < s.text.length() || Double.isNaN(n) || n <= 0 ? -1 : (long) Math.min(MOST, Math.ceil(n - 1e-9));
+            return s.at < s.text.length() || Double.isNaN(n) || n <= 0 ? -1 : Math.min(MOST, n);
         } catch (RuntimeException e) {
             return -1;
         }

@@ -67,6 +67,12 @@ public final class Tests {
         add("trees_are_saved", TreeTests::saved);
         add("tree_amounts", TreeTests::sums);
         add("tree_places", TreeTests::spread);
+        add("factory_machines", FactoryTests::machines);
+        add("factory_choices", FactoryTests::choices);
+        add("factory_circles", FactoryTests::circles);
+        add("factory_of_everything", FactoryTests::everything);
+        add("factory_places", FactoryTests::places);
+        add("factory_is_saved", FactoryTests::saved);
     }
 
     private Tests() {}

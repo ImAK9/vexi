@@ -2,6 +2,7 @@ package com.ak.vexi.tree;
 
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.api.Work;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -18,8 +19,9 @@ import java.util.Set;
  * @param id      the same after the game starts again, to be saved by
  * @param station the machine, or empty
  * @param out     the recipe's own first, then what a bucket leaves behind
+ * @param works   the machines that do it and how fast, the simplest first; none if nobody knows
  */
-public record Way(String id, Identifier kind, Component title, ItemStack station, List<Part> in, List<Gives> out) {
+public record Way(String id, Identifier kind, Component title, ItemStack station, List<Part> in, List<Gives> out, List<Work> works) {
     /** any: what does for it, at least one. kept: needed once, however often it is made. */
     public record Part(List<Thing> any, long count, boolean kept) {}
 
@@ -29,7 +31,13 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
     private static final Identifier CRAFTING = Identifier.withDefaultNamespace("crafting");
 
     /** null for a page that is no making: where a thing is found, what burns, or a machine that takes nothing. key: the recipe's own name, or null. */
-    static @Nullable Way read(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page) {
+    static @Nullable Way read(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, List<Work> works) {
+        Way w = readAny(kind, title, station, key, page, works);
+        return w == null || w.out.isEmpty() || w.in.stream().allMatch(Part::kept) ? null : w;
+    }
+
+    /** The same, also what comes from nothing and what makes nothing but power. */
+    static @Nullable Way readAny(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, List<Work> works) {
         if (page.extra().from() != null) return null;
         List<Part> in = new ArrayList<>();
         List<Gives> out = new ArrayList<>(), left = new ArrayList<>();
@@ -51,9 +59,8 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
             }
             add(in, any, count, kept);
         }
-        if (out.isEmpty() || in.stream().allMatch(Part::kept)) return null;
         out.addAll(left);
-        return new Way(kind + "|" + (key != null ? key : sign(in, out)), kind, title, station, List.copyOf(in), List.copyOf(out));
+        return new Way(kind + "|" + (key != null ? key : sign(in, out)), kind, title, station, List.copyOf(in), List.copyOf(out), works);
     }
 
     /** What is left of it in the grid. */
@@ -105,7 +112,7 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
     }
 
     Way named(String id) {
-        return new Way(id, kind, title, station, in, out);
+        return new Way(id, kind, title, station, in, out, works);
     }
 
     /** How many of it one run makes; an average if it does not always come. 0 if it makes none. */
@@ -117,6 +124,13 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
             else maybe += g.count * g.chance;
         }
         return sure > 0 ? sure : maybe;
+    }
+
+    /** How many of it one run makes on average, all of it. */
+    double average(Thing thing) {
+        double n = 0;
+        for (Gives g : out) if (thing.madeAs(g.thing)) n += g.count * (double) g.chance;
+        return n;
     }
 
     boolean isSure(Thing thing) {

@@ -156,6 +156,11 @@ public final class Book {
         return k >= 0 ? k : -k - 2;
     }
 
+    /** The recipe itself, as its kind knows it. */
+    public Object recipe(int recipe) {
+        return recipes[recipe];
+    }
+
     /** One recipe as it is drawn, or null if it can no longer say. */
     public @Nullable Page page(int recipe) {
         return page(kinds.get(kindOf(recipe)), recipes[recipe]);

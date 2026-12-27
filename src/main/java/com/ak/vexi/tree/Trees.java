@@ -21,13 +21,16 @@ import java.util.Map;
 
 /** The trees a player keeps, in groups, and the recipes they chose. What can not be read, as its mod is gone, stays in the file as it is. */
 public final class Trees {
-    /** name: empty for the thing's own. aside: not counted. alone: a multiblock's controller without the other blocks. ways: recipes chosen for this tree only. */
+    /** name: empty for the thing's own. aside: not counted. alone: a multiblock's controller without the other blocks. ways: recipes chosen for this tree only.
+     *  rate: how many the factory is to make each minute, 0 if nobody said. have: how many machines there are of what the factory would take more of, by {@link Factory.Line#key()}. */
     public static final class Tree {
         public final Thing thing;
         public String name = "";
         public long count = 1;
         public boolean aside, alone;
         public final Map<Thing, String> ways = new LinkedHashMap<>();
+        public double rate;
+        public final Map<String, Integer> have = new LinkedHashMap<>();
         private final List<JsonElement> unread = new ArrayList<>();
 
         public Tree(Thing thing) {
@@ -41,6 +44,8 @@ public final class Trees {
             t.aside = aside;
             t.alone = alone;
             t.ways.putAll(ways);
+            t.rate = rate;
+            t.have.putAll(have);
             t.unread.addAll(unread);
             return t;
         }
@@ -74,6 +79,8 @@ public final class Trees {
     public final Map<Thing, String> ways = new LinkedHashMap<>();
     /** Things chosen where several do, the newest last. */
     public final List<Thing> picks = new ArrayList<>();
+    /** The machine chosen for a kind ({@link com.ak.vexi.api.Work#id()}), and what makes the energy of a unit. */
+    public final Map<String, String> machines = new LinkedHashMap<>(), power = new LinkedHashMap<>();
     private final List<JsonElement> unreadWays = new ArrayList<>(), unreadPicks = new ArrayList<>();
 
     public List<Tree> all() {
@@ -157,6 +164,88 @@ public final class Trees {
         };
     }
 
+    // ---- the factory ----
+
+    /** With the recipes of the trees: of the first that has its own for a thing. What the planner alone knows comes before what is usual. */
+    private @Nullable Way planned(List<Tree> trees, Thing thing, Ways ways) {
+        String id = null;
+        for (Tree t : trees) if (id == null) id = t.ways.get(thing);
+        if (id == null) id = this.ways.get(thing);
+        if (NONE.equals(id)) {
+            if (trees.stream().noneMatch(t -> t.thing.equals(thing))) return null;
+            id = null;   // what a tree is for is made
+        }
+        List<Way> planned = ways.planned(thing);
+        Way way = id == null ? null : ways.byId(thing, id);
+        if (way != null) return planned.stream().filter(p -> p.kind().equals(way.kind())).findFirst().orElse(way);
+        return planned.isEmpty() ? ways.machine(thing) : planned.getFirst();
+    }
+
+    public Factory.Choices factory(List<Tree> trees, Ways ways) {
+        return new Factory.Choices() {
+            @Override
+            public @Nullable Way way(Thing thing) {
+                return planned(trees, thing, ways);
+            }
+
+            @Override
+            public Thing pick(Way.Part part, Thing made) {
+                return Trees.this.pick(part, made);
+            }
+
+            @Override
+            public @Nullable String machine(Way way) {
+                return machines.get(way.kind().toString());
+            }
+
+            @Override
+            public List<Way> beside(Way way, Thing thing) {
+                return ways.planned(thing).stream().filter(w -> w != way && w.kind().equals(way.kind())).toList();
+            }
+
+            @Override
+            public @Nullable Way power(String unit) {
+                List<Way> all = ways.power(unit);
+                String id = power.get(unit);
+                return all.stream().filter(w -> w.id().equals(id)).findFirst().orElse(all.isEmpty() ? null : all.getFirst());
+            }
+        };
+    }
+
+    /** What the player has of machines holds it back. In several trees each is held back by itself. */
+    public Factory factory(List<Tree> trees, Ways ways, boolean held) {
+        Factory.Choices choices = factory(trees, ways);
+        List<Factory.Goal> goals = new ArrayList<>();
+        for (Tree t : trees) {
+            double rate = t.rate > 0 ? t.rate : Factory.usual(t.thing, choices);
+            Factory all = new Factory(List.of(new Factory.Goal(t.thing, rate)), choices);
+            if (held && !t.have.isEmpty()) all = all.with(t.have);
+            if (trees.size() == 1) return all;
+            goals.add(all.goals.getFirst());
+        }
+        return new Factory(goals, choices);
+    }
+
+    /** The machines as a group of trees, so that Materials tells what they cost. The same factory again takes the place of the last. */
+    public Group build(Factory factory, String name) {
+        Group group = groups.stream().skip(1).filter(g -> g.name.equals(name)).findFirst().orElse(null);
+        if (group == null) groups.add(group = new Group(name));
+        group.trees.clear();
+        group.folded = false;
+        Map<Thing, Long> all = new LinkedHashMap<>();
+        for (Factory.Line l : factory.lines) {
+            if (l.work == null) continue;
+            List<ItemStack> build = l.work.build().isEmpty() ? List.of(l.work.machine()) : l.work.build();
+            for (ItemStack s : build) all.merge(Thing.of(s), (long) s.getCount() * l.count(), Long::sum);
+        }
+        for (var e : all.entrySet()) {
+            Tree t = new Tree(e.getKey());
+            t.count = Math.clamp(e.getValue(), 1, Sum.MOST);
+            group.trees.add(t);
+        }
+        return group;
+    }
+
     // ---- the file ----
 
     private static JsonElement write(Thing t, DynamicOps<JsonElement> ops) {
@@ -197,6 +286,12 @@ public final class Trees {
         }
     }
 
+    private static JsonObject words(Map<String, String> of) {
+        JsonObject j = new JsonObject();
+        of.forEach(j::addProperty);
+        return j;
+    }
+
     public JsonObject write(HolderLookup.Provider registries) {
         var ops = registries.createSerializationContext(JsonOps.INSTANCE);
         JsonObject j = new JsonObject();
@@ -214,6 +309,12 @@ public final class Trees {
                 if (!t.name.isEmpty()) tj.addProperty("name", t.name);
                 if (t.aside) tj.addProperty("aside", true);
                 if (t.alone) tj.addProperty("alone", true);
+                if (t.rate > 0) tj.addProperty("rate", t.rate);
+                if (!t.have.isEmpty()) {
+                    JsonObject have = new JsonObject();
+                    t.have.forEach(have::addProperty);
+                    tj.add("have", have);
+                }
                 if (!t.ways.isEmpty() || !t.unread.isEmpty()) tj.add("recipes", write(t.ways, t.unread, ops));
                 ts.add(tj);
             }
@@ -223,6 +324,8 @@ public final class Trees {
         }
         j.add("groups", gs);
         j.add("recipes", write(ways, unreadWays, ops));
+        j.add("machines", words(machines));
+        j.add("power", words(power));
         JsonArray ps = new JsonArray();
         for (Thing t : picks) ps.add(write(t, ops));
         unreadPicks.forEach(ps::add);
@@ -253,6 +356,8 @@ public final class Trees {
                     if (tj.has("name")) t.name = tj.get("name").getAsString();
                     t.aside = tj.has("aside") && tj.get("aside").getAsBoolean();
                     t.alone = tj.has("alone") && tj.get("alone").getAsBoolean();
+                    if (tj.has("rate")) t.rate = Math.clamp(tj.get("rate").getAsDouble(), 0, Sum.MOST);
+                    if (tj.has("have")) tj.getAsJsonObject("have").entrySet().forEach(e -> t.have.put(e.getKey(), Math.max(1, e.getValue().getAsInt())));
                     read(tj.get("recipes"), t.ways, t.unread, ops);
                     g.trees.add(t);
                 }
@@ -261,6 +366,8 @@ public final class Trees {
             if (all.groups.isEmpty() || !all.groups.getFirst().name.isEmpty()) all.groups.addFirst(new Group(""));
         }
         read(j.get("recipes"), all.ways, all.unreadWays, ops);
+        if (j.has("machines")) j.getAsJsonObject("machines").entrySet().forEach(e -> all.machines.put(e.getKey(), e.getValue().getAsString()));
+        if (j.has("power")) j.getAsJsonObject("power").entrySet().forEach(e -> all.power.put(e.getKey(), e.getValue().getAsString()));
         if (j.has("picks")) for (JsonElement e : j.getAsJsonArray("picks")) {
             Thing t = readThing(e, ops);
             if (t == null) all.unreadPicks.add(e);

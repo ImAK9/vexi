@@ -3,6 +3,7 @@ package com.ak.vexi.client;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddKindsEvent;
 import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
@@ -49,6 +50,8 @@ public final class ClientBook {
     /** Mods that add their recipes to the viewer themselves: what a source has of theirs is not needed. */
     private static Set<String> direct = Set.of();
     private static Map<Item, List<ItemStack>> builds = Map.of();
+    private static Map<Identifier, Work.Worker> works = Map.of();
+    private static List<Kind<?>> planned = List.of();
     /** Which making is the newest: one from before the player left is thrown away. */
     private static int making;
 
@@ -94,6 +97,16 @@ public final class ClientBook {
         return builds;
     }
 
+    /** How fast machines are, by the kind they do. */
+    static Map<Identifier, Work.Worker> works() {
+        return works;
+    }
+
+    /** Ways only the factory planner knows. */
+    static List<Kind<?>> planned() {
+        return planned;
+    }
+
     /** The recipes as the server sent them. */
     static @Nullable RecipeMap recipes() {
         return recipes;
@@ -136,6 +149,8 @@ public final class ClientBook {
                 book = made;
                 direct = mods;
                 builds = event.builds();
+                works = event.works();
+                planned = event.planned();
                 MyTrees.bookChanged();
                 ViewerClient.OVERLAY.bookChanged();
             }
