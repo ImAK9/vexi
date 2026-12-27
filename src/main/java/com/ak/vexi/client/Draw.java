@@ -189,7 +189,7 @@ final class Draw {
         return s + "B";
     }
 
-    private static void fluid(GuiGraphicsExtractor g, FluidStack stack, int x, int y) {
+    static void fluid(GuiGraphicsExtractor g, FluidStack stack, int x, int y) {
         Fluid f = stack.getFluid();
         try {
             var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(f.defaultFluidState());

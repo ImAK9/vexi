@@ -6,6 +6,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.tree.Thing;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -187,6 +188,8 @@ final class RecipeScreen extends Screen {
     }
 
     private final @Nullable Screen parent;
+    /** The trees, if a thing in them was looked up. */
+    private final @Nullable TreeScreen from;
     private final Deque<Look> back = new ArrayDeque<>();
     private Look look;
     private List<Tab> tabs = List.of();
@@ -207,9 +210,10 @@ final class RecipeScreen extends Screen {
     private boolean[] mixed = {};
     private int ticks;
 
-    private RecipeScreen(@Nullable Screen parent, Look look) {
+    private RecipeScreen(@Nullable Screen parent, @Nullable TreeScreen from, Look look) {
         super(Component.translatable("vexi.recipes"));
         this.parent = parent;
+        this.from = from;
         this.look = look;
     }
 
@@ -229,6 +233,10 @@ final class RecipeScreen extends Screen {
         return parent;
     }
 
+    @Nullable TreeScreen from() {
+        return from;
+    }
+
     /** R or U on something of a page that is neither item nor liquid. */
     boolean look(double mx, double my, boolean uses) {
         Source.Live live = liveAt(mx, my);
@@ -242,13 +250,17 @@ final class RecipeScreen extends Screen {
             r.back.push(r.look);
             r.look = look;
             r.answer();
-        } else {
-            // closing the inventory's screen clears the result of its small grid on this side only; the menu stays open, so it is put back
-            var menu = mc.screen instanceof AbstractContainerScreen<?> c && c.getMenu() instanceof InventoryMenu m ? m : null;
-            ItemStack result = menu == null ? ItemStack.EMPTY : menu.getResultSlot().getItem().copy();
-            mc.setScreen(new RecipeScreen(mc.screen, look));
-            if (!result.isEmpty()) menu.getResultSlot().set(result);
-        }
+        } else if (mc.screen instanceof TreeScreen t) mc.setScreen(new RecipeScreen(t.parent(), t, look));
+        else over(new RecipeScreen(mc.screen, null, look));
+    }
+
+    /** Opens a screen over a container's. Closing the inventory's clears the result of its small grid on this side only; the menu stays open, so it is put back. */
+    static void over(Screen screen) {
+        Minecraft mc = Minecraft.getInstance();
+        var menu = mc.screen instanceof AbstractContainerScreen<?> c && c.getMenu() instanceof InventoryMenu m ? m : null;
+        ItemStack result = menu == null ? ItemStack.EMPTY : menu.getResultSlot().getItem().copy();
+        mc.setScreen(screen);
+        if (!result.isEmpty()) menu.getResultSlot().set(result);
     }
 
     @Override
@@ -673,8 +685,8 @@ final class RecipeScreen extends Screen {
     private void foot(GuiGraphicsExtractor g, int mx, int my) {
         g.fill(left + 7, top + high - FOOT, left + wide - 7, top + high - FOOT + 1, Draw.LINE);
         int y = top + high - 15;
-        if (look.both()) for (int i = 0; i < 2; i++) {
-            boolean on = look.uses == (i == 1), any = i == 0 ? hasRecipes : hasUses;
+        if (look.both()) for (int i = 0; i < words(); i++) {
+            boolean on = i < 2 && look.uses == (i == 1), any = i == 1 ? hasUses : hasRecipes;
             Component word = word(i);
             int x = wordX(i), w = font.width(word);
             g.text(font, word, x, y, on ? Draw.TEXT : !any ? 0xFFABABAB : wordAt(mx, my) == i ? 0xFF606060 : Draw.MID, false);
@@ -692,15 +704,25 @@ final class RecipeScreen extends Screen {
 
     private String pager() {
         int from = look.first + 1;
-        return "<  " + (from == last ? from : from + "-" + last) + " / " + tabs.get(look.tab).count() + "  >";
+        int all = tabs.get(look.tab).count(), room = wide - 20 - (look.both() ? wordX(words() - 1) + font.width(word(words() - 1)) + 6 - left - 10 : 0);
+        String text = "<  " + (from == last ? from : from + "-" + last) + " / " + all + "  >";
+        if (font.width(text) > room) text = "< " + from + " / " + all + " >";   // beside three words there is less room
+        return font.width(text) > room ? "< " + from + " >" : text;
     }
 
     private static Component word(int i) {
-        return Component.translatable(i == 0 ? "vexi.recipes" : "vexi.uses");
+        return Component.translatable(i == 0 ? "vexi.recipes" : i == 1 ? "vexi.uses" : "vexi.tree");
+    }
+
+    /** Recipes, Uses, and Tree for an item or a liquid. */
+    private int words() {
+        return look.topic == null ? 3 : 2;
     }
 
     private int wordX(int i) {
-        return left + 10 + (i == 0 ? 0 : font.width(word(0)) + 10);
+        int x = left + 10;
+        for (int n = 0; n < i; n++) x += font.width(word(n)) + (words() > 2 ? 8 : 10);
+        return x;
     }
 
     // ---- listening ----
@@ -722,7 +744,7 @@ final class RecipeScreen extends Screen {
 
     private int wordAt(double mx, double my) {
         if (!look.both() || my < top + high - 18 || my >= top + high - 3) return -1;
-        for (int i = 0; i < 2; i++) if (mx >= wordX(i) - 3 && mx < wordX(i) + font.width(word(i)) + 3) return i;
+        for (int i = 0; i < words(); i++) if (mx >= wordX(i) - 3 && mx < wordX(i) + font.width(word(i)) + 3) return i;
         return -1;
     }
 
@@ -760,6 +782,13 @@ final class RecipeScreen extends Screen {
         if (arrow != 0) {
             firstTab = Math.clamp(firstTab + arrow * TABS, 0, Math.max(0, tabs.size() - TABS));
             click();
+            return true;
+        }
+        if (word == 2) {
+            if (hasRecipes) {
+                click();
+                TreeScreen.open(Thing.of(look.ask));
+            }
             return true;
         }
         if (word >= 0) {
@@ -861,7 +890,8 @@ final class RecipeScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent e) {
         if (e.key() == InputConstants.KEY_BACKSPACE) {
-            if (back.isEmpty()) onClose();
+            if (back.isEmpty() && from != null) minecraft.setScreen(from);
+            else if (back.isEmpty()) onClose();
             else {
                 look = back.pop();
                 answer();

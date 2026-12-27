@@ -4,6 +4,7 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.book.Ask;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
+import com.ak.vexi.tree.Thing;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -78,6 +79,7 @@ final class Overlay {
         });
         bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
             saved().open(e.getPlayer().registryAccess());
+            MyTrees.open(e.getPlayer().registryAccess());
             favourites();
         });
         boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");   // JEI with its own screens and keys, which our bridge switches off
@@ -247,7 +249,9 @@ final class Overlay {
     /** A new book of recipes: search it again, and show it if the recipe window is open. */
     void bookChanged() {
         find();
-        if (Minecraft.getInstance().screen instanceof RecipeScreen r) r.bookChanged();
+        Screen now = Minecraft.getInstance().screen;
+        if (now instanceof RecipeScreen r) r.bookChanged();
+        else if (now instanceof TreeScreen t) t.bookChanged();
     }
 
     private void find() {
@@ -590,9 +594,13 @@ final class Overlay {
             search.setFocused(true);
             return true;
         }
-        boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), favourite = ViewerClient.FAVOURITE.isActiveAndMatches(key);
-        if (!recipes && !uses && !favourite) return false;
+        boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), favourite = ViewerClient.FAVOURITE.isActiveAndMatches(key), tree = ViewerClient.TREE.isActiveAndMatches(key);
+        if (!recipes && !uses && !favourite && !tree) return false;
         Ask under = under(s);
+        if (tree) {
+            TreeScreen.open(under == null || under.isEmpty() ? null : Thing.of(under));
+            return true;
+        }
         if (under == null || under.isEmpty()) {
             Minecraft mc = Minecraft.getInstance();
             double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());

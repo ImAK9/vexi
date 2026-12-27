@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * What a player set, in config/vexi.json: the favourites and whether the list shows. A favourite whose mod is gone, or
@@ -36,15 +37,21 @@ final class Saved {
     private final List<JsonElement> unread = new ArrayList<>();
 
     Saved() {
-        if (!Files.exists(FILE)) return;
-        try {
-            JsonObject j = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
+        read(FILE, j -> {
             if (j.has("shown")) shown = j.get("shown").getAsBoolean();
             if (j.has("favourites")) written = j.getAsJsonArray("favourites");
+        });
+    }
+
+    /** Reads a file if there is one. One that can not be read is kept beside it, as the next save writes over it. */
+    static void read(Path file, Consumer<JsonObject> to) {
+        if (!Files.exists(file)) return;
+        try {
+            to.accept(JsonParser.parseString(Files.readString(file)).getAsJsonObject());
         } catch (IOException | RuntimeException e) {
-            Viewer.LOG.error("{} can not be read; it is kept as {}.old", FILE, FILE.getFileName(), e);
+            Viewer.LOG.error("{} can not be read; it is kept as {}.old", file, file.getFileName(), e);
             try {
-                Files.copy(FILE, FILE.resolveSibling(FILE.getFileName() + ".old"), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(file, file.resolveSibling(file.getFileName() + ".old"), StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException again) {
                 Viewer.LOG.error("nor copied", again);
             }
@@ -81,12 +88,16 @@ final class Saved {
         JsonObject j = new JsonObject();
         j.addProperty("shown", shown);
         j.add("favourites", written);
+        write(FILE, j);
+    }
+
+    static void write(Path file, JsonObject j) {
         try {
-            Path to = FILE.resolveSibling(FILE.getFileName() + ".new");   // whole or not at all
+            Path to = file.resolveSibling(file.getFileName() + ".new");   // whole or not at all
             Files.writeString(to, GSON.toJson(j));
-            Files.move(to, FILE, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(to, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            Viewer.LOG.error("{} can not be written", FILE, e);
+            Viewer.LOG.error("{} can not be written", file, e);
         }
     }
 }

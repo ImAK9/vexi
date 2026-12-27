@@ -41,7 +41,7 @@ import java.util.function.Supplier;
 @Mod(value = Viewer.ID, dist = Dist.CLIENT)
 public final class ViewerClient {
     private static final KeyMapping.Category KEYS = new KeyMapping.Category(Viewer.id("keys"));
-    static final KeyMapping RECIPES = key("recipes", KeyModifier.NONE, GLFW.GLFW_KEY_R), USES = key("uses", KeyModifier.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", KeyModifier.NONE, GLFW.GLFW_KEY_A),
+    static final KeyMapping RECIPES = key("recipes", KeyModifier.NONE, GLFW.GLFW_KEY_R), USES = key("uses", KeyModifier.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", KeyModifier.NONE, GLFW.GLFW_KEY_A), TREE = key("tree", KeyModifier.NONE, GLFW.GLFW_KEY_T),
             SEARCH = key("search", KeyModifier.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", KeyModifier.CONTROL, GLFW.GLFW_KEY_O);
     static final Overlay OVERLAY = new Overlay();
     static final List<Filler> FILLERS = new CopyOnWriteArrayList<>();   // these four: mods add to them while they load, several at once
@@ -60,7 +60,7 @@ public final class ViewerClient {
     public ViewerClient(IEventBus modBus) {
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.registerCategory(KEYS);
-            for (KeyMapping k : List.of(RECIPES, USES, FAVOURITE, SEARCH, TOGGLE)) e.register(k);
+            for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE)) e.register(k);
         });
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
         ClientBook.register();
@@ -250,9 +250,10 @@ public final class ViewerClient {
         RecipeScreen.open(topic, uses);
     }
 
-    /** The screen the recipe window was opened from, or null if it is not open. */
+    /** The screen the recipe window or the trees were opened from, or null if neither is open. */
     public static @Nullable Screen behind() {
-        return Minecraft.getInstance().screen instanceof RecipeScreen r ? r.parent() : null;
+        Screen now = Minecraft.getInstance().screen;
+        return now instanceof RecipeScreen r ? r.parent() : now instanceof TreeScreen t ? t.parent() : null;
     }
 
     /** What the mouse is on in the recipe window or the item list, or null. */

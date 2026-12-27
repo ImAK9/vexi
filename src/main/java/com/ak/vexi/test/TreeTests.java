@@ -279,14 +279,14 @@ final class TreeTests {
             List<String> steps = p.makes.stream().map(m -> m.thing + "|" + m.way.id()).toList();
             for (Plan.Node n : all(p.roots.getFirst())) for (Plan.Node k : n.kids)
                 if (n.way != null && k.way != null) check(h, steps.contains(k.thing + "|" + k.way.id()) && steps.indexOf(k.thing + "|" + k.way.id()) < steps.indexOf(n.thing + "|" + n.way.id()), k.thing + " is made after " + n.thing + " for " + i);
-            for (int lists : new int[]{99, 2, 1, 0}) {
-            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), lists, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
+            for (boolean piles : new boolean[]{true, false}) {
+            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), piles, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
             same(h, s.boxes.getFirst().x, 0, "the top box");
             for (var a : s.boxes) {
                 check(h, a.left() >= s.left && a.right() <= s.right && a.y + a.height <= s.bottom, "a box is outside for " + i);
                 check(h, a.kids.isEmpty() || a.pile >= 0 || a.kids.stream().anyMatch(k -> k.left() <= a.x) && a.kids.stream().anyMatch(k -> k.right() >= a.x), "a box is not over its own for " + i);
-                check(h, a.pile < 0 || a.kids.stream().allMatch(k -> k.pile >= 0 && k.left() == a.left() + Spread.INDENT && k.y > a.y), "something hangs beside its list for " + i);
-                if (a.up != null) check(h, a.y >= a.up.y + a.up.height + (a.isInner() ? Spread.PILE : Spread.DOWN), "a box is too close under another for " + i);
+                check(h, a.pile < 0 || piles && a.kids.isEmpty(), "something hangs on a pile for " + i);
+                if (a.up != null) check(h, a.y >= a.up.y + a.up.height + Spread.DOWN, "a box is too close under another for " + i);
                 for (var b : s.boxes) if (a != b) check(h, a.right() + Spread.GAP <= b.left() || b.right() + Spread.GAP <= a.left() || a.y + a.height + Spread.PILE <= b.y || b.y + b.height + Spread.PILE <= a.y, "two boxes touch for " + i);
                 if (a.pile < 0) continue;
                 int top = a.up.kids.stream().filter(k -> k.pile == 0).findFirst().orElseThrow().y, x = a.line();

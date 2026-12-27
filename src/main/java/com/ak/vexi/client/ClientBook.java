@@ -125,6 +125,7 @@ public final class ClientBook {
             else {
                 book = made;
                 direct = mods;
+                MyTrees.bookChanged();
                 ViewerClient.OVERLAY.bookChanged();
             }
         }, mc);
