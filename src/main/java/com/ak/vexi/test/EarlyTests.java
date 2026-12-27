@@ -28,7 +28,7 @@ final class EarlyTests {
         }
         for (var scan : ModList.get().getAllScanData()) for (var c : scan.getClasses()) {
             String name = c.clazz().getClassName();
-            if (!name.startsWith("com.ak.vexi.") || name.contains(".test.") || name.contains(".jei.")) continue;   // the bridge's tests have classes that need the pack
+            if (!name.startsWith("com.ak.vexi.") || name.contains(".test.") || name.contains(".jei.") || name.contains(".mixin.")) continue;   // the bridge's tests have classes that need the pack
             try {
                 Class.forName(name, true, EarlyTests.class.getClassLoader());
                 loaded++;

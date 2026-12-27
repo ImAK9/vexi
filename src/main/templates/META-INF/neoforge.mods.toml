@@ -10,6 +10,9 @@ description='''
 Every item and how it is made, in one clean window. Works with any mod.
 '''
 
+[[mixins]]
+config="${mod_id}.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

@@ -573,7 +573,7 @@ final class RecipeScreen extends Screen {
         if (broken.contains(s.live)) return;
         Matrix3x2f before = new Matrix3x2f(g.pose());
         try {
-            s.live.draw(g, mx, my);
+            Fit.within(left + 6, left + wide - 6, () -> s.live.draw(g, mx, my));
             if (s.on(mx, my)) s.live.tip(g, mx, my);
         } catch (RuntimeException | LinkageError e) {
             g.pose().set(before);

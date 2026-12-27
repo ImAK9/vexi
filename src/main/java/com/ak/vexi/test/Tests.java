@@ -29,6 +29,8 @@ public final class Tests {
 
     static {
         add("loads_before_a_world", EarlyTests::classes);
+        add("long_lines_fit", FitTests::fits);
+        add("long_lines_are_caught", FitTests::caught);
         add("every_recipe_has_a_page", BookTests::everyPage);
         add("recipes_of_an_item", BookTests::recipes);
         add("uses_of_an_item", BookTests::uses);
