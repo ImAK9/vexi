@@ -13,6 +13,8 @@ import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.book.Places;
+import com.ak.vexi.api.Work;
+import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
@@ -26,15 +28,18 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.datafixers.util.Either;
 import org.joml.Matrix3x2f;
 import org.jspecify.annotations.Nullable;
 
@@ -97,6 +102,7 @@ final class RecipeScreen extends Screen {
         /** The room all its recipes leave at their left. */
         private int empty;
         private int highFor;
+        private @Nullable Boolean powered;
         private final List<Source.Found> more = new ArrayList<>();
         private final Map<Integer, Source.Made> made = new LinkedHashMap<>(16, 0.75F, true) {
             @Override
@@ -165,6 +171,18 @@ final class RecipeScreen extends Screen {
         }
 
         /** The recipe as its kind knows it, or null for a source's. */
+        /** How fast its machines make one of its recipes. */
+        Pace pace(int i) {
+            Work.Worker worker = i < own.length ? ClientBook.works().get(kind.id()) : null;
+            return worker == null || page(i).ticks() <= 0 ? Pace.NONE : Pace.of(page(i), Ways.ask(worker, kind.id(), ClientBook.book().recipe(own[i]), page(i)));
+        }
+
+        /** What one of the viewer's own pages of this height needs below it for the power under the time; if the first recipe says its power, all do. */
+        int under(int high) {
+            if (powered == null) powered = own.length > 0 && pace(0).power() != null;
+            return powered ? Math.max(0, (high + Page.ARROW_H) / 2 + 2 * line() - high) : 0;
+        }
+
         @Nullable Object own(int i) {
             return i < own.length ? ClientBook.book().recipe(own[i]) : null;
         }
@@ -215,7 +233,7 @@ final class RecipeScreen extends Screen {
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
-    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way) {
+    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way, Pace pace, int under) {
         int plusX() {
             return x + page.width() + 8;
         }
@@ -380,7 +398,7 @@ final class RecipeScreen extends Screen {
         for (Tab t : tabs) if (t.count() > 0) widest = Math.max(widest, needs(t.page(0)));
         for (Tab t : tabs) {
             if (!t.more.isEmpty()) higher(tall(t.page(t.own.length), lines(t.page(t.own.length), false)));
-            for (int r : t.own) higher(ClientBook.book().height(r) + (ClientBook.book().texts(r) == 0 ? 0 : 3 + ClientBook.book().texts(r) * line()));
+            for (int r : t.own) higher(ClientBook.book().height(r) + t.under(ClientBook.book().height(r)) + (ClientBook.book().texts(r) == 0 ? 0 : 3 + ClientBook.book().texts(r) * line()));
         }
     }
 
@@ -390,7 +408,7 @@ final class RecipeScreen extends Screen {
         Book book = ClientBook.book();
         for (Tab t : tabs) {   // without making a page: most things have a tab that fills it
             long all = 0;
-            for (int n = 0; n < t.own.length && all <= room; n++) all += book.height(t.own[n]) + (n == 0 ? 0 : book.isListed(t.own[n]) ? 1 : GAP);
+            for (int n = 0; n < t.own.length && all <= room; n++) all += book.height(t.own[n]) + t.under(book.height(t.own[n])) + (n == 0 ? 0 : book.isListed(t.own[n]) ? 1 : GAP);
             if (all > room) return;
         }
         for (int i = 0; i < tabs.size() && used < room; i++) {
@@ -473,7 +491,7 @@ final class RecipeScreen extends Screen {
             Page p = tab.page(i);
             pages.add(p);
             lines.add(lines(p));
-            used += tall(p, lines.getLast()) + (i > look.first ? gap(p) : 0);
+            used += tall(p, lines.getLast()) + (i < tab.own.length ? tab.under(p.height()) : 0) + (i > look.first ? gap(p) : 0);
         }
         for (int n = 0; n < pages.size(); n++) {
             Filler.Offer offer = parent instanceof AbstractContainerScreen<?> c ? ViewerClient.offer(c, tab.kind, tab.key(look.first + n), tab.recipe(look.first + n)) : null;
@@ -506,8 +524,9 @@ final class RecipeScreen extends Screen {
             Source.Live live = tab.recipe(look.first + n).live();
             if (live != null) live.place(x, y);
             Object own = tab.own(look.first + n);
-            all.add(new Shown(p, live, own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines.get(n), offer, ways.get(n)));
-            y += tall(p, lines.get(n)) + gap(p);
+            int under = own == null ? 0 : tab.under(p.height());
+            all.add(new Shown(p, live, own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines.get(n), offer, ways.get(n), tab.pace(look.first + n), under));
+            y += tall(p, lines.get(n)) + under + gap(p);
         }
         shown = all;
     }
@@ -524,7 +543,7 @@ final class RecipeScreen extends Screen {
         for (int n = 0; n < own; n++) {
             int texts = book.texts(tab.own[n]);
             boolean look = mixed || texts > 0 && own <= 500;   // a text may take several lines; of very many, one is assumed
-            tab.high[n] = look ? tall(page(tab.own[n]), lines(page(tab.own[n]), mixed)) : book.height(tab.own[n]) + (texts == 0 ? 0 : 3 + texts * line());
+            tab.high[n] = tab.under(book.height(tab.own[n])) + (look ? tall(page(tab.own[n]), lines(page(tab.own[n]), mixed)) : book.height(tab.own[n]) + (texts == 0 ? 0 : 3 + texts * line()));
             tab.gap[n] = book.isListed(tab.own[n]) ? 1 : GAP;
             tab.empty = Math.min(tab.empty, book.empty(tab.own[n]));
         }
@@ -683,12 +702,23 @@ final class RecipeScreen extends Screen {
             int x = s.x + p.arrowX(), y = s.y + p.arrowY();
             Draw.arrow(g, x, y);
             if (p.ticks() > 0) {
-                var time = seconds(p.ticks()).getVisualOrderText();
+                var time = Pace.time(p.ticks()).getVisualOrderText();
                 Draw.smallText(g, font, time, x + (Page.ARROW_W - font.width(time) * Draw.small()) / 2, y + Page.ARROW_H + 1, 0xFF6A6A6A, false);
+            }
+            if (s.pace.power() != null) {
+                var power = s.pace.power().getVisualOrderText();
+                Draw.smallText(g, font, power, x + (Page.ARROW_W - font.width(power) * Draw.small()) / 2, y + Page.ARROW_H + 1 + line(), 0xFF6A6A6A, false);
+            }
+            if (!s.pace.rows().isEmpty() && mx >= x && my >= y && mx < x + Page.ARROW_W && my < y + Page.ARROW_H + 1 + (s.pace.power() == null ? 1 : 2) * line()) {
+                List<Either<FormattedText, TooltipComponent>> tip = new ArrayList<>();
+                if (p.arrowNote() != null) tip.add(Either.left(p.arrowNote()));
+                tip.add(Either.left(Component.translatable("vexi.pace").withStyle(ChatFormatting.GRAY)));
+                tip.add(Either.right(new PaceTip.Of(s.pace.rows())));
+                g.setComponentTooltipFromElementsForNextFrame(font, tip, mx, my, ItemStack.EMPTY);
             }
             float note = p.arrowNote() == GameKinds.ANY_ORDER ? font.width(p.arrowNote()) * Draw.small() : 99;
             if (note <= 35) Draw.smallText(g, font, p.arrowNote().getVisualOrderText(), x + (Page.ARROW_W - note) / 2, y + Page.ARROW_H + 1, 0xFF6A6A6A, false);   // between the grid and what it makes
-            else if (p.arrowNote() != null && mx >= x && my >= y && mx < x + Page.ARROW_W && my < y + Page.ARROW_H) g.setTooltipForNextFrame(font, p.arrowNote(), mx, my);
+            else if (p.arrowNote() != null && s.pace.rows().isEmpty() && mx >= x && my >= y && mx < x + Page.ARROW_W && my < y + Page.ARROW_H) g.setTooltipForNextFrame(font, p.arrowNote(), mx, my);
         }
         boolean onPlus = s.offer != null && over(mx, my, s.plusX(), s.plusY(), 13);
         boolean[] missing = onPlus && !s.offer.can() && s.offer.own() == null ? wrong(p, s.offer) : null;
@@ -710,7 +740,7 @@ final class RecipeScreen extends Screen {
         paint(g, s, (painter, page) -> painter.over(g, page), mx, my);
         for (int i = 0; i < s.lines.size(); i++) {
             float w = font.width(s.lines.get(i)) * Draw.small();
-            Draw.smallText(g, font, s.lines.get(i), left + (wide - w) / 2, s.y + p.height() + 4 + i * line(), 0xFF6A6A6A, false);
+            Draw.smallText(g, font, s.lines.get(i), left + (wide - w) / 2, s.y + p.height() + s.under + 4 + i * line(), 0xFF6A6A6A, false);
         }
         if (s.way != null) {
             boolean on = over(mx, my, s.plusX(), s.treeY(), 13);
@@ -838,11 +868,6 @@ final class RecipeScreen extends Screen {
             g.text(font, r.value(), right - font.width(r.value()), y, Draw.TEXT, false);
             if (r.count() != null) g.text(font, r.count(), right - 34 - font.width(r.count()), y, Draw.SOFT, false);
         }
-    }
-
-    private static Component seconds(int ticks) {
-        return ticks < 2400 ? Component.translatable("vexi.seconds", ticks % 20 == 0 ? String.valueOf(ticks / 20) : String.format(java.util.Locale.ROOT, "%.1f", ticks / 20.0))
-                : Component.translatable("vexi.minutes", ticks % 1200 == 0 ? String.valueOf(ticks / 1200) : String.format(java.util.Locale.ROOT, "%.1f", ticks / 1200.0));
     }
 
     /** What stands in a slot now: the thing asked for if it can, else its choices one after another. */

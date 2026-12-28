@@ -66,6 +66,8 @@ public final class Ways {
     private final Map<Thing, String> usual = new HashMap<>();
     private final Map<Thing, String> machine = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
+    /** Kinds whose machines failed to say it, told once. */
+    private static final Set<Identifier> SILENT = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private Map<Identifier, Work.Worker> workers = Map.of();
     /** What only the planner knows, read. */
     private List<Way> planned = List.of();
@@ -110,11 +112,16 @@ public final class Ways {
     private List<Work> works(Identifier kind, ItemStack station, Object recipe, Page page) {
         Work.Worker worker = workers.get(kind);
         if (worker == null) return page.ticks() <= 0 || station.isEmpty() ? List.of() : List.of(Work.timed(station, page.ticks() / (double) AT_ONCE.getOrDefault(kind.toString(), 1)));
+        return ask(worker, kind, recipe, page);
+    }
+
+    /** What a mod says about its machines, the first a player has first; none if it can not say. */
+    public static List<Work> ask(Work.Worker worker, Identifier kind, Object recipe, Page page) {
         try {
             List<Work> all = worker.of(recipe, page);
             return all == null ? List.of() : all.stream().sorted(Comparator.comparingInt(Work::tier)).toList();
         } catch (RuntimeException | LinkageError e) {
-            Viewer.LOG.warn("The machines of {} can not say how fast they are", kind, e);
+            if (SILENT.add(kind)) Viewer.LOG.warn("The machines of {} can not say how fast they are", kind, e);
             return List.of();
         }
     }

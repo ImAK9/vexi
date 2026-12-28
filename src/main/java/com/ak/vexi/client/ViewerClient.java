@@ -30,6 +30,7 @@ import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
@@ -112,6 +113,7 @@ public final class ViewerClient {
             for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, PIN)) e.register(k);
         });
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
+        modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> e.register(PaceTip.Of.class, t -> new PaceTip(t.rows())));
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
         modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(Plugins::load));

@@ -82,6 +82,7 @@ public final class Tests {
         add("chests_are_kept", StoreTests::kept);
         add("chests_count", StoreTests::count);
         add("factory_machines", FactoryTests::machines);
+        add("factory_pace", FactoryTests::pace);
         add("factory_choices", FactoryTests::choices);
         add("factory_circles", FactoryTests::circles);
         add("factory_of_everything", FactoryTests::everything);

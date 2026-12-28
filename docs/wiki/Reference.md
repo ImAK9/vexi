@@ -275,7 +275,7 @@ What is said here about a kind goes for any kind VEXI holds: the game's, named a
   - `thing`: what it is about: also a liquid or `Stuff`
 - **`void addAbout(ItemLike item, Component... text)`**
 - **`void addAbout(List<Ask> things, Component... text)`**<br>One text about several things.
-- **`void addWork(Identifier kind, Work.Worker worker)`**<br>How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it for a kind counts.
+- **`void addWork(Identifier kind, Work.Worker worker)`**<br>How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it for a kind counts. The recipe window shows it too: the power under the time if all machines run on the same, and each machine's speed over the arrow.
 - **`void addPlanned(Kind<?> kind)`**<br>Ways only the factory planner knows, without pages in the recipe window: what drips from a tree tap, what a turbine makes of steam. They need `addWork` too. Of a kind that has pages as well the planner takes these instead. The first way for a thing is the usual one; more of the same kind are for what is left over, as another fuel.
 - **`void claim(RecipeType<?> type)`**<br>Says that this mod shows a recipe type itself, so the viewer does not add a plain page for it. A kind with the type's id says so already.
 - **`void hideKind(Identifier kind)`**<br>Leaves out a whole kind.

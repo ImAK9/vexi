@@ -6,6 +6,7 @@ import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Flow;
+import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Sum;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
@@ -176,6 +177,25 @@ final class FactoryTests {
     }
 
     /** It never hangs and never tells nonsense, whatever goes round in a circle. */
+    /** What a page says of its machines. */
+    static void pace(GameTestHelper h) {
+        Page page = Page.flow(List.of(), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.STICK))), 200, List.of());
+        ItemStack piston = new ItemStack(Items.PISTON), sticky = new ItemStack(Items.STICKY_PISTON);
+        Work slow = new Work(piston, null, 1, 50, 1600, "EU", FluidStack.EMPTY, List.of()), fast = new Work(sticky, null, 2, 25, 1600, "EU", FluidStack.EMPTY, List.of());
+        Work steam = new Work(piston, null, 1, 200, 0, "", new FluidStack(Fluids.WATER, 3200), List.of());
+        same(h, said(page, slow, fast), "8 EU/t [Piston|2.5 s|32 EU/t, Sticky Piston|1.3 s|64 EU/t]", "two machines on power");
+        same(h, said(page, steam, fast), "- [Piston|10 s|16 water/t, Sticky Piston|1.3 s|64 EU/t]", "one on steam, one on power");
+        same(h, said(page, new Work(piston, null, 1, 200, 500, "FE", FluidStack.EMPTY, List.of())), "2.5 FE/t []", "a machine as fast as the page says");
+        same(h, said(page, new Work(piston, null, 1, 7, 108, "EU", FluidStack.EMPTY, List.of())), "0.5 EU/t [Piston|0.4 s|15 EU/t]", "a part of one a tick, and rounded");
+        same(h, said(page, Work.timed(piston, 200)) + said(page) + said(page.taking(0), slow), "- []- []- []", "nothing more to say");
+        same(h, said(page, Work.timed(piston, 200), Work.free(sticky, 1, 6000)), "- [Piston|10 s|, Sticky Piston|5 min|]", "machines without power");
+    }
+
+    private static String said(Page page, Work... works) {
+        Pace p = Pace.of(page, List.of(works));
+        return (p.power() == null ? "-" : p.power().getString()) + " " + p.rows().stream().map(r -> r.name().getString() + "|" + r.time().getString() + "|" + r.takes().getString()).toList();
+    }
+
     static void circles(GameTestHelper h) {
         // it takes power to make the lava that power is made of: half of it, all of it, twice as much
         Ways ways = ways(h, "");

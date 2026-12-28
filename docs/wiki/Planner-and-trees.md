@@ -25,6 +25,8 @@ One `Work` for each machine that does the recipe:
 
 `Work.timed(machine, ticks)` is for one whose power nobody knows, `Work.free(machine, tier, ticks)` for one that runs on nothing. Return `null` for a recipe done by hand or by strikes, so that nobody guesses.
 
+The recipe window shows it too. If all machines run on the same power, it stands under the time, for the time the page says. Over the arrow a tooltip lists what each machine gets to.
+
 You can say it about other mods' kinds and the game's too. The last one counts.
 
 ## Ways without a page

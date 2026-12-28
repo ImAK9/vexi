@@ -125,6 +125,8 @@
   "vexi.any_order": "Any order",
   "vexi.seconds": "%s s",
   "vexi.minutes": "%s min",
+  "vexi.pace": "At full speed",
+  "vexi.pace.power": "%s %s/t",
   "vexi.amount": "%s mB",
   "vexi.have": "You have %s",
   "vexi.have_none": "You have none",

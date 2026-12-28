@@ -102,7 +102,7 @@ public final class AddRecipes {
 
     /**
      * How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it
-     * for a kind counts.
+     * for a kind counts. The recipe window shows it too: the power under the time if all machines run on the same, and each machine's speed over the arrow.
      */
     public void addWork(Identifier kind, Work.Worker worker) {
         works.put(kind, worker);
