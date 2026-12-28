@@ -3,6 +3,6 @@
   "package": "com.ak.vexi.mixin",
   "compatibilityLevel": "JAVA_25",
   "minVersion": "0.8",
-  "mixins": ["GuiTextMixin"],
+  "client": ["GuiTextMixin"],
   "injectors": {"defaultRequire": 0}
 }
