@@ -89,7 +89,7 @@ final class SettingsScreen extends Screen {
                 number("favourite_columns", 1, 9, () -> saved.favouriteColumns, v -> saved.favouriteColumns = v, usual.favouriteColumns);
             }
             case LIST -> {
-                either("alike", "together", "apart", () -> saved.alike, v -> saved.alike = v, usual.alike);
+                either("alike", "on", "off", () -> saved.alike, v -> saved.alike = v, usual.alike);
                 either("search", "kept", "cleared", () -> saved.keepSearch, v -> saved.keepSearch = v, usual.keepSearch);
                 either("cheat", "on", "off", () -> saved.cheat, v -> saved.cheat = v, usual.cheat);
                 either("mod_names", "shown", "hidden", () -> saved.modNames, v -> saved.modNames = v, usual.modNames);
@@ -138,7 +138,7 @@ final class SettingsScreen extends Screen {
             rows(t);
             for (Row r : rows) names = Math.max(names, font.width(r.name));
         }
-        for (String s : List.of("shown", "hidden", "together", "apart", "kept", "cleared", "on", "off", "as_needed", "always_large", "moving", "still", "counted", "not_counted", "first_row", "whole", "right", "left", "press", "pick", "pin_back.0", "pin_back.1", "pin_back.2", "height.2", "height.3", "height.4", "search_bar.0", "search_bar.1", "search_bar.2"))
+        for (String s : List.of("shown", "hidden", "kept", "cleared", "on", "off", "as_needed", "always_large", "moving", "still", "counted", "not_counted", "first_row", "whole", "right", "left", "press", "pick", "pin_back.0", "pin_back.1", "pin_back.2", "height.2", "height.3", "height.4", "search_bar.0", "search_bar.1", "search_bar.2"))
             button = Math.max(button, font.width(word(s)) + 12);
         for (KeyMapping k : keys) button = Math.max(button, font.width(k.getTranslatedKeyMessage()) + 12);
         int heads = 14;

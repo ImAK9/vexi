@@ -134,7 +134,8 @@ public final class ClientBook {
         AddItems told = new AddItems(mc.level.registryAccess(), items(mc));
         Plugins.each("items", p -> p.items(told));
         List<ItemStack> items = ViewerClient.listed(told.finish());
-        ViewerClient.OVERLAY.saved().own.tell(groups(mc));
+        java.util.Set<String> off = new java.util.HashSet<>();
+        ViewerClient.OVERLAY.saved().own.tell(groups(mc, off), off);
         AddRecipes event = new AddRecipes(mc.level.registryAccess(), map);
         Plugins.each("recipes", p -> p.recipes(event));
         Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(ResourceLocation.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
@@ -169,13 +170,15 @@ public final class ClientBook {
         }, mc);
     }
 
-    /** The groups of the item list that packs and mods have in their resources: vexi_groups/anything.json. */
-    private static List<Own.Group> groups(Minecraft mc) {
+    /** The groups of the item list that packs and mods have in their resources: vexi_groups/anything.json. off: takes the names of those they turn off. */
+    private static List<Own.Group> groups(Minecraft mc, java.util.Set<String> off) {
         List<Own.Group> all = new ArrayList<>();
         var ops = mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
         mc.getResourceManager().listResources(Viewer.ID + "_groups", id -> id.getPath().endsWith(".json")).forEach((id, file) -> {
             try (var in = file.openAsReader()) {
-                all.addAll(Own.read(JsonParser.parseReader(in).getAsJsonObject(), id.toString(), ops));
+                var read = JsonParser.parseReader(in).getAsJsonObject();
+                all.addAll(Own.read(read, id.toString(), ops));
+                off.addAll(Own.names(read, "off"));
             } catch (java.io.IOException | RuntimeException e) {
                 Viewer.LOG.error("The groups in {} of {} can not be read", id, file.sourcePackId(), e);
             }

@@ -106,6 +106,11 @@ public final class Shelf {
         return items[i];
     }
 
+    /** The groups as VEXI makes them. */
+    public Groups groups() {
+        return groups;
+    }
+
     /** All that share a cell with this one, itself too. */
     public int[] alike(int i) {
         int[] of = groups.of();
@@ -183,24 +188,22 @@ public final class Shelf {
 
     /** These items as cells, no group open. together: those that belong together share the cell of the first one. */
     public List<Cell> cells(int[] found, boolean together) {
-        return cells(found, together, null, Set.of());
+        return cells(found, together ? groups : null, Set.of());
     }
 
     /**
      * These items as cells.
      *
-     * @param together whether VEXI's own groups are made
-     * @param own      the groups of the player and the pack, which come first; null for none
-     * @param open     the groups that are open: all they hold follows their first cell
+     * @param in   which group each item of the list is in, null for no groups
+     * @param open the groups that are open: all they hold follows their first cell
      */
-    public List<Cell> cells(int[] found, boolean together, Own.@Nullable In own, Set<String> open) {
+    public List<Cell> cells(int[] found, @Nullable Groups in, Set<String> open) {
         List<Cell> cells = new ArrayList<>(found.length);
         Int2IntOpenHashMap at = new Int2IntOpenHashMap();
         at.defaultReturnValue(-1);
         List<IntArrayList> members = new ArrayList<>(found.length);
-        int more = own == null ? 0 : own.ids().size();
         for (int i : found) {
-            int mine = own == null ? -1 : own.of()[i], g = mine >= 0 ? mine : together && groups.of()[i] >= 0 ? more + groups.of()[i] : -1, c = g < 0 ? -1 : at.get(g);
+            int g = in == null ? -1 : in.of()[i], c = g < 0 ? -1 : at.get(g);
             if (c < 0) {
                 if (g >= 0) at.put(g, members.size());
                 members.add(IntArrayList.of(g, i));   // which group, then who
@@ -213,7 +216,7 @@ public final class Shelf {
                 cells.add(new Cell(all, null, Part.ONE));
                 continue;
             }
-            String id = g < more ? own.ids().get(g) : groups.ids().get(g - more);
+            String id = in.ids().get(g);
             boolean is = open.contains(id);
             cells.add(new Cell(all, id, is ? Part.HEAD : Part.CLOSED));
             if (is) for (int i : all) cells.add(new Cell(new int[]{i}, id, Part.INSIDE));

@@ -114,6 +114,10 @@ public final class Hidden {
         if (mods.add(mod)) changes++;
     }
 
+    boolean isEmpty() {
+        return mods.isEmpty() && rules.isEmpty() && plain.isEmpty() && special.isEmpty() && unread.isEmpty();
+    }
+
     /** Whether nothing was picked at all, or only one thing, which makes no group. */
     boolean isAlone() {
         return mods.isEmpty() && rules.isEmpty() && plain.size() + special.size() + unread.size() < 2;

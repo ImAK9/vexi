@@ -45,6 +45,7 @@ public final class Tests {
         add("looks_of_a_block_share_a_cell", ShelfTests::looks);
         add("open_groups", ShelfTests::open);
         add("own_groups", ShelfTests::own);
+        add("preset_groups", ShelfTests::preset);
         add("border_of_a_group", ShelfTests::border);
         add("list_places", ShelfTests::places);
         add("machines_at_the_side", ShelfTests::side);

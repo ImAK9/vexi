@@ -119,15 +119,15 @@ final class ShelfTests {
         int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.IRON_PICKAXE, Items.CHERRY_PLANKS, Items.APPLE, Items.DIAMOND_PICKAXE, Items.CHERRY_LOG);
         String planks = "#minecraft:planks";
         same(h, parts(shelf, shelf.cells(found, true)), "stick oak_planks+2 iron_pickaxe+2 apple cherry_log", "closed");
-        List<Shelf.Cell> cells = shelf.cells(found, true, null, Set.of(planks, "gone:group"));
+        List<Shelf.Cell> cells = shelf.cells(found, shelf.groups(), Set.of(planks, "gone:group"));
         same(h, parts(shelf, cells), "stick oak_planks-2 oak_planks. cherry_planks. iron_pickaxe+2 apple cherry_log", "planks open");
         same(h, cells.stream().map(Shelf.Cell::group).toList(), Arrays.asList(null, planks, planks, planks, "#minecraft:pickaxes", null, null), "names of groups");
-        same(h, parts(shelf, shelf.cells(found, false, null, Set.of(planks))), "stick oak_planks iron_pickaxe cherry_planks apple diamond_pickaxe cherry_log", "one by one");
+        same(h, parts(shelf, shelf.cells(found, null, Set.of(planks))), "stick oak_planks iron_pickaxe cherry_planks apple diamond_pickaxe cherry_log", "one by one");
         List<Shelf.Cell> all = shelf.cells(shelf.find(""), true);
         check(h, all.stream().filter(c -> c.part() == Shelf.Part.CLOSED).allMatch(c -> c.group() != null && c.members().length > 1), "a group without a name");
         same(h, all.stream().filter(c -> c.group() != null).map(Shelf.Cell::group).distinct().count(), all.stream().filter(c -> c.group() != null).count(), "a name for each group");
         Set<String> every = all.stream().filter(c -> c.group() != null).map(Shelf.Cell::group).collect(java.util.stream.Collectors.toSet());
-        same(h, (long) shelf.cells(shelf.find(""), true, null, every).stream().filter(c -> c.part() != Shelf.Part.HEAD).count(), (long) shelf.size(), "everything once with all open");
+        same(h, (long) shelf.cells(shelf.find(""), shelf.groups(), every).stream().filter(c -> c.part() != Shelf.Part.HEAD).count(), (long) shelf.size(), "everything once with all open");
     }
 
     /** Groups the player makes and those of a pack. */
@@ -136,20 +136,19 @@ final class ShelfTests {
         var ops = h.getLevel().registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
         int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.APPLE, Items.CHERRY_PLANKS, Items.BIRCH_PLANKS, Items.IRON_INGOT, Items.GOLD_INGOT);
         Own own = new Own();
-        same(h, parts(shelf, shelf.cells(found, true, own.in(shelf), Set.of())), "stick oak_planks+3 apple iron_ingot gold_ingot", "no own groups");
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, false), Set.of())), "stick oak_planks+3 apple iron_ingot gold_ingot", "no own groups");
         own.edit(null);
         Own.Group one = own.editing();
-        one.things().toggle(shelf, numbers(shelf, Items.STICK, Items.CHERRY_PLANKS));
-        own.changed();
-        same(h, parts(shelf, shelf.cells(found, false, own.in(shelf), Set.of())), "stick oak_planks apple cherry_planks birch_planks iron_ingot gold_ingot", "while picking");
+        own.pick(shelf, numbers(shelf, Items.STICK, Items.CHERRY_PLANKS));
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, false, true), Set.of())), "stick oak_planks apple cherry_planks birch_planks iron_ingot gold_ingot", "while picking");
         own.edit(null);
         Own.Group two = own.editing();
         check(h, !two.id().equals(one.id()), "two groups of one name");
-        same(h, parts(shelf, shelf.cells(found, false, own.in(shelf), Set.of())), "stick+2 oak_planks apple birch_planks iron_ingot gold_ingot", "the first while picking the second");
-        two.things().toggle(shelf, numbers(shelf, Items.APPLE));
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, false, true), Set.of())), "stick+2 oak_planks apple birch_planks iron_ingot gold_ingot", "the first while picking the second");
+        own.pick(shelf, numbers(shelf, Items.APPLE));
         own.stop();   // one thing makes no group
         check(h, own.get(two.id()) == null && own.get(one.id()) == one, "a group of one thing is kept");
-        same(h, parts(shelf, shelf.cells(found, true, own.in(shelf), Set.of(one.id()))), "stick-2 stick. cherry_planks. oak_planks+2 apple iron_ingot gold_ingot", "an own group open");
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, false), Set.of(one.id()))), "stick-2 stick. cherry_planks. oak_planks+2 apple iron_ingot gold_ingot", "an own group open");
 
         // a pack's file: rules, a name, and what is not there any more
         JsonObject file = JsonParser.parseString("""
@@ -157,16 +156,16 @@ final class ShelfTests {
                     {"name": "Metal", "items": ["minecraft:*_ingot", "gone:cake"]},
                     {"items": ["#minecraft:planks", "minecraft:apple"]}
                 ]}""").getAsJsonObject();
-        own.tell(Own.read(file, "pack:a.json", ops));
-        same(h, parts(shelf, shelf.cells(found, true, own.in(shelf), Set.of())), "stick+2 oak_planks+3 iron_ingot+2", "with a pack's groups, after the player's");
+        own.tell(Own.read(file, "pack:a.json", ops), Set.of());
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, false), Set.of())), "stick+2 oak_planks+3 iron_ingot+2", "with a pack's groups, after the player's");
         same(h, own.get("pack:a.json:Metal").name(), "Metal", "a name");
         Own again = new Own();
         again.read(file, ops);
         same(h, again.write(ops), file, "a file read and written");
-        again.edit(again.get("own:1"));
-        again.editing().things().toggle(shelf, numbers(shelf, Items.OAK_PLANKS));   // one of a rule taken out: the others stay
+        again.edit("own:1");
+        again.pick(shelf, numbers(shelf, Items.OAK_PLANKS));   // one of a rule taken out: the others stay
         again.stop();
-        same(h, parts(shelf, shelf.cells(found, false, again.in(shelf), Set.of())), "stick oak_planks apple+3 iron_ingot+2", "a rule taken apart");
+        same(h, parts(shelf, shelf.cells(found, again.in(shelf, false, false), Set.of())), "stick oak_planks apple+3 iron_ingot+2", "a rule taken apart");
         check(h, again.write(ops).toString().contains("gone:cake"), "what is gone was lost");
         for (String bad : List.of("{}", "{\"groups\": [1]}", "{\"groups\": [{}]}")) {
             boolean thrown = false;
@@ -177,6 +176,97 @@ final class ShelfTests {
             }
             check(h, thrown, "read: " + bad);
         }
+    }
+
+    /** VEXI's groups are a preset: each can be changed and turned off, for good. */
+    static void preset(GameTestHelper h) {
+        Shelf shelf = BookTests.game(h).shelf;
+        var ops = h.getLevel().registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.APPLE, Items.CHERRY_PLANKS, Items.BIRCH_PLANKS, Items.IRON_PICKAXE, Items.DIAMOND_PICKAXE);
+        String planks = "#minecraft:planks", picks = "#minecraft:pickaxes", all = "stick oak_planks+3 apple iron_pickaxe+2";
+        Own own = new Own();
+        java.util.function.Function<Own, String> list = o -> parts(shelf, shelf.cells(found, o.in(shelf, true, false), Set.of()));
+        java.util.function.Supplier<Own> again = () -> {
+            Own o = new Own();
+            o.read(own.write(ops), ops);
+            return o;
+        };
+        own.flip(picks);
+        same(h, list.apply(own), "stick oak_planks+3 apple iron_pickaxe diamond_pickaxe", "pickaxes off");
+        same(h, list.apply(again.get()), list.apply(own), "off after a restart");
+        check(h, own.isOff(picks) && !own.isOff(planks), "which one is off");
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, true), Set.of())), all, "one that is off, while picking");
+
+        own.edit(planks);
+        own.stop();
+        check(h, !own.isChanged(planks) && own.get(planks) == null, "changed by looking at it");
+        own.edit(null);
+        String before = parts(shelf, shelf.cells(found, own.in(shelf, true, true), Set.of(planks)));
+        own.pick(shelf, numbers(shelf, Items.OAK_PLANKS, Items.APPLE));
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, true), Set.of(planks))), before, "nothing moves while things are picked");
+        same(h, own.picked(shelf).cardinality(), 2, "what is picked");
+        own.pick(shelf, numbers(shelf, Items.OAK_PLANKS));
+        own.stop();
+        own.edit(planks);
+        same(h, own.picked(shelf).cardinality(), shelf.alike(number(shelf, new ItemStack(Items.OAK_PLANKS))).length, "all planks are in it");
+        own.pick(shelf, numbers(shelf, Items.CHERRY_PLANKS));
+        own.pick(shelf, numbers(shelf, Items.BIRCH_PLANKS));
+        own.pick(shelf, numbers(shelf, Items.STICK));
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, true), Set.of())), "stick oak_planks apple cherry_planks birch_planks iron_pickaxe+2", "while changing it");
+        own.stop();
+        String changed = "stick+2 apple cherry_planks birch_planks iron_pickaxe diamond_pickaxe";
+        same(h, list.apply(own), changed, "two out, which stay apart, and one in");
+        same(h, list.apply(again.get()), changed, "changed after a restart");
+        same(h, own.write(ops).toString(), "{\"groups\":[{\"preset\":\"#minecraft:planks\",\"items\":[\"minecraft:stick\"],\"without\":[\"minecraft:cherry_planks\",\"minecraft:birch_planks\"]}],\"off\":[\"#minecraft:pickaxes\"]}", "only the changes are kept, so new planks come in");
+        same(h, parts(shelf, shelf.cells(found, own.in(shelf, false, false), Set.of())), changed, "without the preset the player's are there");
+        own.edit(planks);
+        own.pick(shelf, numbers(shelf, Items.CHERRY_PLANKS));   // and in again
+        own.pick(shelf, numbers(shelf, Items.STICK));
+        own.stop();
+        same(h, list.apply(own), "stick oak_planks+2 apple birch_planks iron_pickaxe diamond_pickaxe", "in and out again");
+        own.reset(planks);
+        own.flip(picks);
+        same(h, list.apply(own), all, "as it came");
+        same(h, own.write(ops).toString(), "{\"groups\":[]}", "nothing is left of it in the file");
+        own.edit(planks);
+        own.pick(shelf, "minecraft");
+        own.pick(shelf, "minecraft");   // all in, all out
+        own.in(shelf, true, true);
+        own.stop();
+        check(h, own.isOff(planks) && !own.isChanged(planks), "one with nothing left is off");
+        own.edit(planks);
+        check(h, !own.isOff(planks), "a click on one that is off");
+        own.stop();
+        same(h, list.apply(own), all, "on again by a click");
+
+        // a pack changes one of ours, turns one off, and has one of its own, which the player changes
+        JsonObject file = JsonParser.parseString("""
+                {"groups": [
+                    {"preset": "#minecraft:planks", "without": ["minecraft:oak_planks"]},
+                    {"name": "Food", "items": ["minecraft:apple", "minecraft:stick"]}
+                ], "off": ["#minecraft:pickaxes"]}""").getAsJsonObject();
+        List<Own.Group> pack = Own.read(file, "pack:a.json", ops);
+        own.tell(pack, Own.names(file, "off"));
+        String packs = "stick+2 oak_planks cherry_planks+2 iron_pickaxe diamond_pickaxe";
+        same(h, list.apply(own), packs, "a pack's changes");
+        own.flip(picks);
+        own.edit("pack:a.json:Food");
+        own.pick(shelf, numbers(shelf, Items.OAK_PLANKS));
+        own.stop();
+        same(h, list.apply(own), "stick+3 cherry_planks+2 iron_pickaxe+2", "the player's changes of a pack's");
+        same(h, own.get("pack:a.json:Food").name(), "Food", "its name");
+        Own fresh = again.get();
+        fresh.tell(pack, Own.names(file, "off"));
+        same(h, list.apply(fresh), list.apply(own), "a pack's after a restart");
+        own.reset("pack:a.json:Food");
+        own.flip(picks);
+        same(h, list.apply(own), packs, "the pack's own is as it was");
+        own.flip("pack:a.json:Food");
+        own.flip("pack:a.json:0");
+        same(h, list.apply(own), "stick oak_planks apple cherry_planks birch_planks iron_pickaxe diamond_pickaxe", "a pack's groups off");
+        same(h, Own.read(JsonParser.parseString("{\"off\": [\"a\"]}").getAsJsonObject(), "b", ops).size(), 0, "a file that only turns off");
+        own.tell(Own.read(JsonParser.parseString("{\"groups\": [{\"name\": \"a\", \"preset\": \"c:a\"}]}").getAsJsonObject(), "c", ops), Set.of());
+        own.in(shelf, true, false);   // one that is a change of itself
     }
 
     /** All around a group, also over the end of a page and beside cells that are not there. */
