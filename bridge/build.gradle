@@ -102,6 +102,11 @@ tasks.named('processResources') {
     from(rootProject.file('docs/curseforge/bridge/images')) { include 'logo.png'; rename { 'vexi_jei_icon.png' } }
 }
 
+// The licence lies in every jar.
+tasks.withType(Jar).configureEach {
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }

@@ -68,6 +68,11 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// The licence lies in every jar.
+tasks.withType(Jar).configureEach {
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}
+
 // The game test floor is for gradlew runGameTestServer only, not for players.
 tasks.named('jar') {
     exclude 'data/*/structure/test/**', 'com/ak/vexi/test/**'
