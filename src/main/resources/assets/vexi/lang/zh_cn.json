@@ -254,6 +254,8 @@
   "vexi.between": "Y %s 至 %s",
   "vexi.most_bottom": "最底部最多",
   "vexi.most_bottom_and": "最底部和 Y %s 处最多",
+  "vexi.also_mountains": "山地中 Y %s 处也多",
+  "vexi.only_mountains": "只有山地才有这么高",
   "vexi.height": "Y %s",
   "vexi.veins": "每区块最多 %s 个矿脉",
   "vexi.vein_in": "每 %s 个区块 1 个矿脉",

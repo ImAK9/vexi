@@ -254,6 +254,8 @@
   "vexi.between": "Y %s～%s",
   "vexi.most_bottom": "最下部が最多",
   "vexi.most_bottom_and": "最下部と Y %s が最多",
+  "vexi.also_mountains": "山では Y %s にも多い",
+  "vexi.only_mountains": "この高さは山だけ",
   "vexi.height": "Y %s",
   "vexi.veins": "1チャンクに最大%s鉱脈",
   "vexi.vein_in": "%sチャンクに1鉱脈",

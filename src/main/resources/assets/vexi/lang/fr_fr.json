@@ -254,6 +254,8 @@
   "vexi.between": "Y %s à %s",
   "vexi.most_bottom": "Surtout tout en bas",
   "vexi.most_bottom_and": "Surtout tout en bas et à Y %s",
+  "vexi.also_mountains": "Dans les montagnes aussi à Y %s",
+  "vexi.only_mountains": "Seules les montagnes sont si hautes",
   "vexi.height": "Y %s",
   "vexi.veins": "Jusqu'à %s filons par chunk",
   "vexi.vein_in": "1 filon tous les %s chunks",

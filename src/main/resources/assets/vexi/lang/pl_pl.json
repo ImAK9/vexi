@@ -254,6 +254,8 @@
   "vexi.between": "Y od %s do %s",
   "vexi.most_bottom": "Najwięcej na samym dole",
   "vexi.most_bottom_and": "Najwięcej na samym dole i na Y %s",
+  "vexi.also_mountains": "W górach także na Y %s",
+  "vexi.only_mountains": "Tak wysoko są tylko góry",
   "vexi.height": "Y %s",
   "vexi.veins": "Do %s żył na chunk",
   "vexi.vein_in": "1 żyła na %s chunków",

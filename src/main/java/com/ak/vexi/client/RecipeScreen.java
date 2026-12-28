@@ -1264,7 +1264,7 @@ final class RecipeScreen extends Screen {
             if (look.uses != (word == 1)) {
                 click();
                 look.uses = word == 1;
-                look.tab = look.first = 0;
+                look.tab = look.first = firstTab = 0;
                 answer();
             }
             return true;

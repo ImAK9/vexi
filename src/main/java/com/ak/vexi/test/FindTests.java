@@ -201,9 +201,12 @@ final class FindTests {
     static void ores(GameTestHelper h) {
         List<Finds.Ore> iron = ores(h, Items.IRON_ORE);
         same(h, iron.size(), 1, "pages for iron ore");
-        same(h, caption(h, Items.RAW_IRON), "Most at Y 16 and Y 232", "raw iron");
-        same(h, pages(h, Items.RAW_IRON, "ores").getFirst().lines().getFirst().getString(), "About 6 blocks a vein", "iron, most of whose tries are in the air");
+        same(h, caption(h, Items.RAW_IRON), "Most at Y 16", "raw iron");
+        same(h, under(h, Items.RAW_IRON), List.of("In mountains also at Y 232", "About 6 blocks a vein"), "iron, most of whose tries are in the air");
+        same(h, caption(h, Items.COAL) + ", " + under(h, Items.COAL).getFirst(), "Most at Y 96, In mountains also at Y 136", "coal");
         same(h, caption(h, Items.EMERALD), "Most at Y 232", "emeralds");
+        same(h, under(h, Items.EMERALD).getFirst(), "Only mountains are that high", "emeralds");
+        check(h, under(h, Items.DIAMOND).stream().noneMatch(l -> l.contains("ountain")), "diamonds are in mountains");
         same(h, caption(h, Items.DIAMOND), "Most at the bottom", "diamonds");
         same(h, caption(h, Items.LAPIS_LAZULI), "Most at Y 0", "lapis");
         same(h, caption(h, Items.QUARTZ), "Y 10 to 117", "quartz");
@@ -222,6 +225,10 @@ final class FindTests {
 
     private static String caption(GameTestHelper h, Item item) {
         return pages(h, item, "ores").getFirst().extra().chart().caption().getString();
+    }
+
+    private static List<String> under(GameTestHelper h, Item item) {
+        return pages(h, item, "ores").getFirst().lines().stream().map(net.minecraft.network.chat.Component::getString).toList();
     }
 
     private static List<Page> pages(GameTestHelper h, Item item, String kind) {

@@ -254,6 +254,8 @@
   "vexi.between": "Y %s~%s",
   "vexi.most_bottom": "맨 아래에 가장 많음",
   "vexi.most_bottom_and": "맨 아래와 Y %s에 가장 많음",
+  "vexi.also_mountains": "산에서는 Y %s에도 많음",
+  "vexi.only_mountains": "이 높이는 산에만 있음",
   "vexi.height": "Y %s",
   "vexi.veins": "청크당 최대 %s개 광맥",
   "vexi.vein_in": "%s청크마다 광맥 1개",

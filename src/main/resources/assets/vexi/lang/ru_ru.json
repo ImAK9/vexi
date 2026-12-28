@@ -254,6 +254,8 @@
   "vexi.between": "Y от %s до %s",
   "vexi.most_bottom": "Больше всего на самом дне",
   "vexi.most_bottom_and": "Больше всего на самом дне и на Y %s",
+  "vexi.also_mountains": "В горах также на Y %s",
+  "vexi.only_mountains": "Так высоко только в горах",
   "vexi.height": "Y %s",
   "vexi.veins": "До %s жил на чанк",
   "vexi.vein_in": "1 жила на %s чанков",

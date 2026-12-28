@@ -30,6 +30,9 @@ public final class FindKinds {
         }
     }
 
+    /** Above this height the overworld is only mountains. */
+    private static final int PLAINS = 128;
+
     private FindKinds() {}
 
     /** Whether a tab says where a thing is found, not how it is made. Two other mods have such tabs too. */
@@ -74,6 +77,14 @@ public final class FindKinds {
         for (int i = 0; i < amounts.length; i++) amounts[i] = o.amounts().get(i) / 65535F;
 
         List<Component> lines = new ArrayList<>(), tip = new ArrayList<>();
+        List<int[]> tops = tops(amounts);
+        if (o.dimension().getPath().equals("overworld") && o.from() + tops.getLast()[0] > PLAINS) {   // the game tries there everywhere, but there is stone only in mountains
+            if (tops.size() == 1) lines.add(Component.translatable("vexi.only_mountains"));
+            else {
+                lines.add(Component.translatable("vexi.also_mountains", mid(o, tops.getLast())));
+                tops = List.of(tops.getFirst());
+            }
+        }
         if (o.veins() > 0) {
             Component veins = o.veins() < 0.95F ? Component.translatable("vexi.vein_in", String.valueOf(Math.round(1 / o.veins()))) : Component.translatable("vexi.veins", o.veins() < 10 ? number(o.veins()) : String.valueOf(Math.round(o.veins())));
             lines.add(o.size() < 1 ? veins : Component.translatable("vexi.vein_size", veins, String.valueOf(Math.round(o.size()))));
@@ -87,12 +98,11 @@ public final class FindKinds {
         // the picture goes to round heights around the ore
         int end = o.from() + amounts.length, step = end - o.from() > 96 || o.top() - o.bottom() > 256 ? 64 : 32;
         int bottom = Math.max(o.bottom(), Math.floorDiv(o.from(), step) * step), top = Math.min(o.top(), -Math.floorDiv(-end, step) * step);
-        return Page.charted(new Page.Chart(bottom, top, o.from(), amounts, most(o, amounts), tip), new Page.From(dimension(o.dimension(), true), dimension(o.dimension(), false)), unseen, lines);
+        return Page.charted(new Page.Chart(bottom, top, o.from(), amounts, most(o, amounts, tops), tip), new Page.From(dimension(o.dimension(), true), dimension(o.dimension(), false)), unseen, lines);
     }
 
     /** Where to dig: "Most at Y 48", two heights if there are two good ones, or from where to where if it is all the same. */
-    private static Component most(Finds.Ore o, float[] amounts) {
-        List<int[]> tops = tops(amounts);
+    private static Component most(Finds.Ore o, float[] amounts, List<int[]> tops) {
         int[] first = tops.getFirst();
         int from = o.from() + first[0], to = o.from() + first[1];
         if (tops.size() == 1 && to - from > 2) return Component.translatable(to - from + 1 >= amounts.length * 0.9 ? "vexi.between" : "vexi.most_between", from, to);
