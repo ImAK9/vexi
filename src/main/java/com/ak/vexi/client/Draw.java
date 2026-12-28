@@ -258,14 +258,17 @@ final class Draw {
         g.fill(x + w - 1, y + 1, x + w, y + h - 1, LIGHT);
     }
 
+    /** The rows of {@link #star}, light on top. */
+    private static final int[] GOLD = {0xFFFFF3A0, 0xFFFFEC82, 0xFFFFE25C, 0xFFFFD638, 0xFFFAC426, 0xFFECAA18, 0xFFDE9610};
+
     /** The small star on a recipe that is a favourite, in the corner the + of {@link #many} is not in. */
     static void star(GuiGraphicsExtractor g, int x, int y) {
         int[][] rows = {{3, 0, 4}, {3, 1, 4}, {0, 2, 7}, {1, 3, 6}, {2, 4, 5}, {1, 5, 3}, {4, 5, 6}, {1, 6, 2}, {5, 6, 6}};
-        for (int[] r : rows) {   // a dark edge all around
-            g.fill(x + r[0], y + r[1] + 1, x + r[2] + 2, y + r[1] + 2, 0xFF202020);
-            g.fill(x + r[0] + 1, y + r[1], x + r[2] + 1, y + r[1] + 3, 0xFF202020);
+        for (int[] r : rows) {   // a brown edge all around
+            g.fill(x + r[0], y + r[1] + 1, x + r[2] + 2, y + r[1] + 2, 0xFF6B4200);
+            g.fill(x + r[0] + 1, y + r[1], x + r[2] + 1, y + r[1] + 3, 0xFF6B4200);
         }
-        for (int[] r : rows) g.fill(x + r[0] + 1, y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, 0xFFFFD83D);
+        for (int[] r : rows) g.fill(x + r[0] + 1, y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, GOLD[r[1]]);
     }
 
     /** A scale at which text is smaller but its pixels stay whole. */
