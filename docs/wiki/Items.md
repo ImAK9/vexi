@@ -38,6 +38,28 @@ items.alone(stack -> stack.is(ItemTags.PICKAXES));
 - `addFamily` makes one cell of all that fit. `addFamily(tag)` takes a tag.
 - `alone` gives each a cell of its own, though VEXI would put them together.
 - The first one that has an item takes it, and all of them come before VEXI's own.
+- The many looks a chisel mod gives a block get a group each by themselves, if there is a tag of your mod named like the block: `yourmod:oak_planks` with at least four of your items.
+
+A click on a group opens it in the list, another click on its first cell closes it.
+
+### Groups of a pack
+
+A pack needs no plugin. Any resource pack can have files with groups, as `assets/<any name>/vexi_groups/<any name>.json` (with KubeJS under `kubejs/assets`):
+
+```json
+{
+  "groups": [
+    {"name": "Metal", "items": ["#c:ingots", "#c:nuggets"]},
+    {"items": ["create:*_casing", "minecraft:stone", "@chisel"]}
+  ]
+}
+```
+
+- `items` takes ids, `#` with a tag, `@` with a mod, and ids with `*` for any text.
+- `name` stands in the tooltip. It may be the key of a translation. Without it the first item's name does.
+- Of two groups with the same item the first takes it. They come before those of mods and of VEXI.
+
+Players make their own under Settings, List, Own groups. Those are kept in `config/vexi_groups.json` in the same form, so you can make groups in the game and copy that file into your pack. A player's own groups come before the pack's.
 
 ## Variants
 
