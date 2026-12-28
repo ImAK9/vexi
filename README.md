@@ -1,0 +1,50 @@
+![VEXI](docs/curseforge/images/00_title.png)
+
+**VEXI** is a clean recipe viewer for Minecraft: how to make it, where to find it and everything it takes.
+
+For NeoForge on Minecraft 26.1.2. The first beta comes to CurseForge soon.
+
+## What it does
+
+- **Look up anything.** <kbd>R</kbd> shows how to make an item, <kbd>U</kbd> what it is for.
+- **Know where to find it.** Ores by height, and what chests, mobs and blocks give.
+- **See what goes into it.** <kbd>T</kbd> opens an item's tree, with what to gather and every step in order.
+- **Plan a factory.** How many machines you need for so many a minute.
+- **Keep it in sight.** Pin a tree and see what is still missing while you play.
+
+| | |
+|---|---|
+| ![The recipe window](docs/curseforge/images/01_look_up.png) | ![Where to find things](docs/curseforge/images/02_found.png) |
+| ![An item's tree](docs/curseforge/images/03_tree.png) | ![The factory planner](docs/curseforge/images/06_factory.png) |
+
+## Install
+
+Put VEXI into the `mods` folder of the client and the server. Without it on the server, crafting recipes, ores and loot are missing.
+
+**VEXI JEI Bridge** is a mod of its own. It shows the recipes of mods made for JEI, and takes JEI's place.
+
+## For mod makers
+
+Add your recipes, items, screens and + buttons with one class.
+
+- [Getting started](docs/wiki/Getting-started.md): from an empty class to a recipe on screen
+- [The whole wiki](docs/wiki/Home.md)
+- [An example mod](src/main/java/com/ak/vexi/test/example) that uses all of it
+
+## Build it
+
+With a Java 25 JDK:
+
+```
+gradlew build
+```
+
+VEXI lands in `build/libs`, the bridge in `bridge/build/libs`. `gradlew runGameTestServer` runs the tests.
+
+## Found a problem?
+
+[Tell us](https://github.com/ImAK9/vexi/issues) which item you looked up, and add a screenshot.
+
+## Licence
+
+[MIT](LICENSE). The bridge contains parts of JEI, which is [MIT](standin/src/main/resources/META-INF/LICENSE-JEI.txt) too.
