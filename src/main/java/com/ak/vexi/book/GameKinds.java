@@ -46,7 +46,7 @@ public final class GameKinds {
     public static final Component ANY_ORDER = Component.translatable("vexi.any_order");
 
     /** A recipe and one of the ways it says it looks. */
-    private record Shown(RecipeHolder<?> holder, RecipeDisplay display) {}
+    record Shown(RecipeHolder<?> holder, RecipeDisplay display) {}
 
     private static final Map<RecipeType<?>, ItemLike[]> STATIONS = new LinkedHashMap<>();
 

@@ -7,6 +7,7 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
@@ -20,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,9 +54,14 @@ public final class Book implements Known {
     /** The kinds an item is a station of. */
     private final Reference2ObjectOpenHashMap<Item, int[]> works;
     private final Set<ResourceKey<Recipe<?>>> keys;
+    /** The names of recipes that are left out because this one is the same, by its number. */
+    private final Int2ObjectOpenHashMap<List<ResourceKey<Recipe<?>>>> twins;
+    /** What they are kept by, to what the one shown is kept by. */
+    private final Map<String, String> shown;
 
     private Book(Shelf shelf, List<Kind<?>> kinds, Object[] recipes, int[] start, int[] size, Even[] even, Reference2ObjectOpenHashMap<Object, int[]> makes,
-                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works, Set<ResourceKey<Recipe<?>>> keys) {
+                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works, Set<ResourceKey<Recipe<?>>> keys,
+                 Int2ObjectOpenHashMap<List<ResourceKey<Recipe<?>>>> twins, Map<String, String> shown) {
         this.shelf = shelf;
         this.kinds = kinds;
         this.recipes = recipes;
@@ -65,10 +72,12 @@ public final class Book implements Known {
         this.uses = uses;
         this.works = works;
         this.keys = keys;
+        this.twins = twins;
+        this.shown = shown;
     }
 
     /** What one recipe holds, until its number is known. */
-    private record Entry(Object recipe, Object[] in, Object[] out, int order, int size, boolean flows) {}
+    private record Entry(Object recipe, Object[] in, Object[] out, int order, int size, boolean flows, List<ResourceKey<Recipe<?>>> twins) {}
 
     /** items: everything in the item list, in order. modName: a mod's id to its name. */
     public static Book make(List<ItemStack> items, List<Kind<?>> kinds, UnaryOperator<String> modName) {
@@ -93,6 +102,8 @@ public final class Book implements Known {
         Reference2ObjectOpenHashMap<Object, IntArrayList> makes = new Reference2ObjectOpenHashMap<>(), uses = new Reference2ObjectOpenHashMap<>();
         Reference2ObjectOpenHashMap<Item, IntArrayList> works = new Reference2ObjectOpenHashMap<>();
         Set<ResourceKey<Recipe<?>>> keys = new HashSet<>();
+        Int2ObjectOpenHashMap<List<ResourceKey<Recipe<?>>>> twins = new Int2ObjectOpenHashMap<>();
+        Map<String, String> shown = new HashMap<>();
         for (Kind<?> k : kinds) {
             Even.Count slots = new Even.Count();
             List<Entry> entries = read(k, place, slots);
@@ -106,6 +117,11 @@ public final class Book implements Known {
                 size.add(e.flows && !same.equals(Even.NONE) ? same.height() | e.size & 0xFF0000 | same.empty() << 24 : e.size);
                 ResourceKey<Recipe<?>> key = key(k, e.recipe);
                 if (key != null) keys.add(key);
+                if (!e.twins.isEmpty()) {
+                    keys.addAll(e.twins);
+                    twins.put(number, List.copyOf(e.twins));
+                    for (ResourceKey<Recipe<?>> t : e.twins) shown.put(k.id() + "|" + t.identifier(), k.id() + "|" + key.identifier());
+                }
                 for (Object o : e.in) put(uses, o, number);
                 for (Object o : e.out) put(makes, o, number);
             }
@@ -113,7 +129,7 @@ public final class Book implements Known {
             kept.add(k);
             start.add(all.size());
         }
-        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), size.toIntArray(), even.toArray(Even[]::new), pack(makes), pack(uses), pack(works), keys);
+        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), size.toIntArray(), even.toArray(Even[]::new), pack(makes), pack(uses), pack(works), keys, twins, shown);
     }
 
     /** A recipe that is shown in a way only its own mod knows. */
@@ -125,6 +141,7 @@ public final class Book implements Known {
 
     private static <R> List<Entry> read(Kind<R> kind, Reference2IntOpenHashMap<Item> place, Even.Count slots) {
         List<Entry> entries = new ArrayList<>(kind.recipes().size());
+        Int2ObjectOpenHashMap<IntArrayList> looks = new Int2ObjectOpenHashMap<>();
         int bad = 0;
         Map<String, Integer> unknown = new TreeMap<>();
         for (R recipe : kind.recipes()) {
@@ -133,6 +150,7 @@ public final class Book implements Known {
                 int order = Integer.MAX_VALUE;
                 Page page = kind.page().apply(recipe);
                 if (page == null) continue;   // left out on purpose
+                if (recipe instanceof GameKinds.Shown && isTwin(kind, recipe, page, entries, looks)) continue;   // of a mod's own kind only the mod knows what else there is to a recipe
                 for (Slot s : all(page)) {
                     if (s.role() == Slot.Role.SHOWN || s.isEmpty()) continue;
                     List<Object> to = s.role() == Slot.Role.OUT ? out : in;
@@ -142,7 +160,7 @@ public final class Book implements Known {
                     for (ItemStack stack : s.items()) if (stack.getItem() != last) to.add(last = stack.getItem());
                     if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().getFirst().getItem());
                 }
-                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Math.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17 | Math.min(Places.empty(page), 127) << 24, slots.add(page)));
+                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Math.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17 | Math.min(Places.empty(page), 127) << 24, slots.add(page), new ArrayList<>(0)));
             } catch (NoPage e) {
                 unknown.merge(e.getMessage(), 1, Integer::sum);
             } catch (RuntimeException | LinkageError e) {
@@ -152,6 +170,24 @@ public final class Book implements Known {
         if (bad > 1) Viewer.LOG.warn("{} recipes of {} can not be shown", bad, kind.id());
         if (!unknown.isEmpty()) Viewer.LOG.info("Recipes of {} only their own mod can show: {}", kind.id(), unknown);
         return entries;
+    }
+
+    /** Whether a recipe with this page is there already, which then stands for both. */
+    private static <R> boolean isTwin(Kind<R> kind, R recipe, Page page, List<Entry> entries, Int2ObjectOpenHashMap<IntArrayList> looks) {
+        ResourceKey<Recipe<?>> key = key(kind, recipe);
+        if (key == null) return false;
+        IntArrayList alike = looks.computeIfAbsent(Twins.hash(page), h -> new IntArrayList(1));
+        for (int i : alike) {
+            Entry e = entries.get(i);
+            if (!(page(kind, e.recipe) instanceof Page there) || !Twins.same(page, there)) continue;
+            ResourceKey<Recipe<?>> old = key(kind, e.recipe);
+            boolean first = Twins.FIRST.compare(key.identifier(), old.identifier()) < 0;
+            if (!key.equals(old)) e.twins.add(first ? old : key);
+            if (first) entries.set(i, new Entry(recipe, e.in, e.out, e.order, e.size, e.flows, e.twins));
+            return true;
+        }
+        alike.add(entries.size());   // where it is put now
+        return false;
     }
 
     /** What a recipe is found by: its slots, and what it has no slot for. */
@@ -246,7 +282,17 @@ public final class Book implements Known {
 
     /** These without those of these names. Many have no name, and most sets do not like to be asked for none. */
     public int[] without(int[] recipes, Set<ResourceKey<Recipe<?>>> gone) {
-        return gone.isEmpty() ? recipes : java.util.Arrays.stream(recipes).filter(i -> !(key(i) instanceof ResourceKey<Recipe<?>> key) || !gone.contains(key)).toArray();
+        return gone.isEmpty() ? recipes : java.util.Arrays.stream(recipes).filter(i -> !isGone(i, gone)).toArray();
+    }
+
+    /** Whether it and all that are the same are among these. */
+    public boolean isGone(int recipe, Set<ResourceKey<Recipe<?>>> gone) {
+        return key(recipe) instanceof ResourceKey<Recipe<?>> key && gone.contains(key) && gone.containsAll(twins.getOrDefault(recipe, List.of()));
+    }
+
+    /** What a recipe is kept by, in favourites and trees: if it is left out as another is the same, then that one's. */
+    public String shown(String id) {
+        return shown.getOrDefault(id, id);
     }
 
     /** {@link Places#empty} of a recipe's page. */
