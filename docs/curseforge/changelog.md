@@ -1,7 +1,13 @@
 ## 0.2.2
 
+**Changed**
+- Cleaner recipe window, recipes start at the top
+- Tree and Factory have a border
+- New favourite star
+
 **Fixed**
 - Works with older versions of NeoForge and Fabric API
+- Uneven space around tab icons
 
 ## 0.2.1
 

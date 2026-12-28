@@ -1,7 +1,8 @@
-## 0.2.2
+## 0.1.1
 
 **Fixed**
 - Works with older versions of NeoForge
+- Sponge had two pages
 
 ## 0.1.0
 
