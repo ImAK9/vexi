@@ -67,6 +67,7 @@ public final class Tests {
         add("finds_are_sent", FindTests::sent);
         add("fill_the_grid", FillTests::fills);
         add("fill_as_many_as_fit", FillTests::fillsAll);
+        add("fill_as_many_as_fit_other", FillTests::fillsOther);
         add("fill_so_many", FillTests::fillsSome);
         add("fill_refuses", FillTests::refuses);
         add("fill_never_loses_items", FillTests::losesNothing);
