@@ -113,12 +113,12 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // gradlew :bridge:publishMods: the tests, then a rehearsal that lays into build/publishMods what CurseForge would get.
-// With -Psend it is uploaded, as a beta. Needs CURSEFORGE_TOKEN and curseforge_bridge in gradle.properties.
+// With -Psend it is uploaded. Needs CURSEFORGE_TOKEN and curseforge_bridge in gradle.properties.
 var send = providers.gradleProperty('send').present
 var curseforgeId = curseforge_bridge
 publishMods {
     file = tasks.named('jar', Jar).flatMap { it.archiveFile }
-    type = BETA
+    type = STABLE
     displayName = "${bridge_name} ${mod_version}"
     changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/bridge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
     modLoaders.add('neoforge')

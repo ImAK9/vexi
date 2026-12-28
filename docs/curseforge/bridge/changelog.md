@@ -1,4 +1,4 @@
-## 0.1.0 (beta)
+## 0.1.0
 
 The first version. Another mod's page looks wrong? Tell us which mod and which item, and add a screenshot.
 
