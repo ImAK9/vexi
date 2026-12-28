@@ -65,7 +65,7 @@ import java.util.Set;
  */
 final class RecipeScreen extends Screen {
     static final int WIDTH = 190;
-    private static final int TABS = 7, TAB = 26, MOST = 270, LEAST = 110, FOOT = 21, GAP = 15, HEAD = 32, PAGER = 13, SIDE = 4, PLUS = 21, FRAME = 5, AROUND = 12;   // the buttons beside a recipe with the room before them; FRAME: from a recipe to the line around it; AROUND: above and below all of them, with that; MOST: three crafting recipes
+    private static final int TABS = 7, TAB = 26, MOST = 257, LEAST = 90, FOOT = 21, GAP = 15, HEAD = 19, NAMED = 32, PAGER = 13, SIDE = 4, PLUS = 21, FRAME = 5, AROUND = 12;   // the buttons beside a recipe with the room before them; HEAD: the line with the machine; NAMED: with the thing's name too; FRAME: from a recipe to the line around it; AROUND: above and below all of them, with that; MOST: three crafting recipes
 
     private static final Ask NOTHING = new Ask(ItemStack.EMPTY, net.minecraft.world.level.material.Fluids.EMPTY);
 
@@ -347,6 +347,10 @@ final class RecipeScreen extends Screen {
     private boolean marksFailed;
     /** What each tab says under the thing's name, if it is not its kind; and whether its pages are from different places, so each must say from which. */
     private Component[] tabFrom = {};
+    /** Whether no slot of a tab shows the thing, so its name has to. */
+    private boolean[] named = {};
+    /** How high the head of the open tab is. */
+    private int head = HEAD;
     private boolean[] mixed = {};
     private int ticks;
 
@@ -524,7 +528,9 @@ final class RecipeScreen extends Screen {
         held = null;
         tabFrom = new Component[tabs.size()];
         mixed = new boolean[tabs.size()];
+        named = new boolean[tabs.size()];
         for (int i = 0; i < tabFrom.length; i++) {
+            named[i] = named(tabs.get(i));
             int[] recipes = tabs.get(i).own;
             if (recipes.length == 0) continue;
             Page.From from = page(recipes[0]).extra().from();
@@ -540,6 +546,11 @@ final class RecipeScreen extends Screen {
         look.tab = Math.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
         fit();
         lay();
+    }
+
+    private boolean named(Tab tab) {
+        if (look.kind != null || look.topic != null || tab.count() == 0 || tab.recipe(0).live() != null) return false;
+        return tab.stations.stream().noneMatch(look.ask::is) && tab.page(0).slots().stream().noneMatch(look.ask::in);
     }
 
     /** Makes the window large enough for the recipes of each of these tabs, so it keeps its size when another is opened. */
@@ -565,7 +576,7 @@ final class RecipeScreen extends Screen {
             Tab t = tabs.get(i);
             if (t.count() * 9L > room) return;
             measure(t, mixed[i]);
-            used = Math.max(used, Places.together(t.high, t.gap, room));
+            used = Math.max(used, Places.together(t.high, t.gap, room) + (named[i] ? NAMED - HEAD : 0));
             machines = Math.max(machines, t.stations.size());
         }
         highest = Math.min(highest, Math.max(Math.max(LEAST, used + HEAD + FOOT + AROUND), machines < 2 ? 0 : machines * Places.CELL + 16));   // the machines in one column
@@ -578,7 +589,7 @@ final class RecipeScreen extends Screen {
 
     /** A single recipe that is higher than usual. */
     private void higher(int used) {
-        if (used > highest - HEAD - PAGER - FOOT - AROUND) highest = Math.max(highest, Math.min(height - 30, used + HEAD + PAGER + FOOT + AROUND + 2));
+        if (used > highest - NAMED - PAGER - FOOT - AROUND) highest = Math.max(highest, Math.min(height - 30, used + NAMED + PAGER + FOOT + AROUND + 2));
     }
 
     /** Ways to make it, in each tab the usual one first. */
@@ -610,6 +621,7 @@ final class RecipeScreen extends Screen {
             slid = 0;
         }
         over = 0;
+        head = tabs.isEmpty() || named[look.tab] ? NAMED : HEAD;
         if (onLook != look || onTab != look.tab) firstTab = Math.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);   // else the player may have turned to other tabs
         onLook = look;
         onTab = look.tab;
@@ -631,7 +643,7 @@ final class RecipeScreen extends Screen {
         Tab tab = tabs.get(look.tab);
         stations = tab.stations.stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
         look.first = Math.clamp(look.first, 0, Math.max(0, tab.count() - 1));
-        int room = highest - HEAD - FOOT - AROUND;
+        int room = highest - head - FOOT - AROUND;
         List<Page> pages = new ArrayList<>();
         List<Filler.Offer> offers = new ArrayList<>();
         List<Way> ways = new ArrayList<>();
@@ -664,11 +676,11 @@ final class RecipeScreen extends Screen {
         left = (width - wide) / 2;
         top = (height - high) / 2 + 12;
         side = stations.length < 2 ? Places.Side.NONE : Places.Side.of(stations.length, left, high);
-        int usual = HEAD + (paged ? PAGER : 0) + FRAME + 1, lowest = high - FOOT - 2 - FRAME - used, broad = 0;
-        int y = top + Math.max(HEAD + (paged ? PAGER : 0) + (pages.getFirst().isListed() ? 2 : FRAME), Math.min(usual, lowest));   // from the top, on every tab
-        over = Math.max(0, used + 2 * FRAME - (high - FOOT - 2 - (paged ? HEAD + PAGER : HEAD)));
+        int usual = head + (paged ? PAGER : 0) + FRAME + 1, lowest = high - FOOT - 2 - FRAME - used, broad = 0;
+        int y = top + Math.max(head + (paged ? PAGER : 0) + (pages.getFirst().isListed() ? 2 : FRAME), Math.min(usual, lowest));   // from the top, on every tab
+        over = Math.max(0, used + 2 * FRAME - (high - FOOT - 2 - (paged ? head + PAGER : head)));
         slid = Math.min(slid, over);
-        if (over > 0) y = top + (paged ? HEAD + PAGER : HEAD) + FRAME - slid;
+        if (over > 0) y = top + (paged ? head + PAGER : head) + FRAME - slid;
         for (Page p : pages) broad = Math.max(broad, p.width());
         int x = left + (wide - broad - tab.empty - (buttons ? PLUS : 0)) / 2;   // what is really there stands in the middle, arrow under arrow
         List<Shown> all = new ArrayList<>();
@@ -814,7 +826,14 @@ final class RecipeScreen extends Screen {
     }
 
     private void head(GuiGraphicsExtractor g, int mx, int my, long now) {
-        g.fill(left + 7, top + HEAD - 3, left + wide - 7, top + HEAD - 2, Draw.LINE);   // sets the thing apart from its recipes
+        if (head == HEAD) {
+            Tab on = tabs.get(look.tab);
+            Component name = look.kind != null ? look.kind.title() : look.topic != null && !look.topic.both() && look.topic.title() != null ? look.topic.title() : tabFrom[look.tab] != null ? tabFrom[look.tab]
+                    : on.kind != null || on.stations.isEmpty() ? on.title : on.stations.getFirst().getHoverName();
+            line(g, name, Math.max(left + 8, left + (wide - font.width(plain(name))) / 2), top + 7, Draw.TEXT);
+            return;
+        }
+        g.fill(left + 7, top + NAMED - 3, left + wide - 7, top + NAMED - 2, Draw.LINE);   // sets the thing apart from its recipes
         Tab on = tabs.isEmpty() ? null : tabs.get(look.tab);
         if (look.topic != null) {
             if (look.topic.picture() != null) look.topic.picture().draw(g, left + 8, top + 7);
@@ -1043,7 +1062,7 @@ final class RecipeScreen extends Screen {
 
     /** Where the recipes begin if they are cut. */
     private int first() {
-        return top + HEAD + (paged ? PAGER : -1);
+        return top + head + (paged ? PAGER : -1);
     }
 
     /** Whether what is at this height is not hidden by the head or the foot. */
@@ -1175,7 +1194,7 @@ final class RecipeScreen extends Screen {
     /** Which page this is, between two arrows that stay where they are. */
     private void pager(GuiGraphicsExtractor g, int mx, int my) {
         if (!paged) return;
-        int on = pagerAt(mx, my), y = top + HEAD + 2;
+        int on = pagerAt(mx, my), y = top + head + 2;
         boolean before = page > 0, after = page + 1 < starts.length;
         Draw.turn(g, left + 7, y - 3, false, before, on < 0);
         Draw.turn(g, left + wide - 20, y - 3, true, after, on > 0);
@@ -1185,7 +1204,7 @@ final class RecipeScreen extends Screen {
 
     /** -1 on the arrow back, 1 on the one forward, else 0. */
     private int pagerAt(double mx, double my) {
-        if (!paged || my < top + HEAD - 1 || my >= top + HEAD + 12) return 0;
+        if (!paged || my < top + head - 1 || my >= top + head + 12) return 0;
         return mx >= left + 7 && mx < left + 20 ? -1 : mx >= left + wide - 20 && mx < left + wide - 7 ? 1 : 0;
     }
 
@@ -1247,7 +1266,7 @@ final class RecipeScreen extends Screen {
         if (machine >= 0) return machine < side.shown() ? Ask.of(stations[machine].stack) : null;
         int t = tabAt(mx, my);
         if (t >= 0 && !tabs.get(t).stations.isEmpty()) return Ask.of(tabs.get(t).stations.getFirst());
-        return over(mx, my, left + 8, top + 7, 16) && look.kind == null && look.topic == null ? look.ask : null;
+        return head == NAMED && over(mx, my, left + 8, top + 7, 16) && look.kind == null && look.topic == null ? look.ask : null;
     }
 
     @Override
