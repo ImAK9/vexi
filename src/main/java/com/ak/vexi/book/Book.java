@@ -242,6 +242,11 @@ public final class Book implements Known {
         return size[recipe] >> 17 & 127;
     }
 
+    /** These without those of these names. Many have no name, and most sets do not like to be asked for none. */
+    public int[] without(int[] recipes, Set<ResourceLocation> gone) {
+        return gone.isEmpty() ? recipes : java.util.Arrays.stream(recipes).filter(i -> !(key(i) instanceof ResourceLocation key) || !gone.contains(key)).toArray();
+    }
+
     /** {@link Places#empty} of a recipe's page. */
     public int empty(int recipe) {
         return size[recipe] >> 24;

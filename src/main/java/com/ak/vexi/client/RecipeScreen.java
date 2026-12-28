@@ -261,7 +261,7 @@ final class RecipeScreen extends Screen {
         Map<ResourceLocation, Tab> all = new LinkedHashMap<>();
         for (Book.Tab t : own) {
             int[] recipes = t.recipes();
-            for (Source.Found f : found) if (f.id().equals(t.kind().id()) && !f.hidden().isEmpty()) recipes = Arrays.stream(recipes).filter(i -> !f.hidden().contains(ClientBook.book().key(i))).toArray();
+            for (Source.Found f : found) if (f.id().equals(t.kind().id()) && !f.hidden().isEmpty()) recipes = ClientBook.book().without(recipes, f.hidden());
             all.put(t.kind().id(), new Tab(t.kind(), recipes));
         }
         for (Source.Found f : found) {

@@ -205,4 +205,15 @@ final class BookTests {
         same(h, book.recipes(ask(Items.BEDROCK)).getFirst().recipes().length, 2, "recipes that work");
         check(h, book.recipes(ask(Items.IRON_INGOT)).size() == 3, "a broken recipe hides others");
     }
+
+    /** A source hides one recipe of a kind that also has some without a name. */
+    static void without(GameTestHelper h) {
+        Book book = game(h);
+        int[] all = java.util.stream.IntStream.range(0, book.size()).toArray();
+        int named = java.util.Arrays.stream(all).filter(i -> book.key(i) != null).findFirst().orElseThrow();
+        check(h, java.util.Arrays.stream(all).anyMatch(i -> book.key(i) == null), "all have names");
+        int[] left = book.without(all, java.util.Set.of(book.key(named)));
+        same(h, left.length, all.length - 1, "all but one");
+        check(h, java.util.Arrays.stream(left).noneMatch(i -> i == named), "the hidden one is there");
+    }
 }
