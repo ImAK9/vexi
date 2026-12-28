@@ -30,6 +30,7 @@ final class Tests {
         add("a_station_shows_what_it_makes", BookTests::stations);
         add("another_mods_kind", BookTests::otherKind);
         add("a_broken_recipe_is_left_out", BookTests::broken);
+        add("the_same_recipe_of_two_mods_is_shown_once", BookTests::twins);
         add("hidden_recipes_beside_nameless_ones", BookTests::without);
         add("search_ranks", ShelfTests::ranks);
         add("search_words", ShelfTests::words);
