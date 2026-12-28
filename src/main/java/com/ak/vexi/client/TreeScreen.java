@@ -901,8 +901,7 @@ final class TreeScreen extends Screen {
             g.fill(s.x - 1, s.y - 1, s.x + s.w + 1, s.y + s.h + 1, n.left == 0 ? GREEN : 0xFF404040);
             g.fill(s.x, s.y, s.x + s.w, s.y + s.h, Draw.LIGHT);
         } else {
-            g.fill(s.x, s.y, s.x + s.w, s.y + s.h, hot ? 0xFFEDEDED : CARD);
-            g.outline(s.x, s.y, s.w, s.h, state(n.left, n.need));
+            Draw.box(g, s.x, s.y, s.w, s.h, state(n.left, n.need), hot ? 0xFFEDEDED : CARD);
         }
         icon(n.isBuild ? n.kids.getFirst().thing : n.thing, g, s.x + 4, s.y + (s.h - 16) / 2, now);
         int y = s.y + (s.h - c.name.size() * 10 - (c.under == null ? 0 : 10)) / 2 + 1;

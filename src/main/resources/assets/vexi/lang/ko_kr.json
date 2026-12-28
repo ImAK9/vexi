@@ -211,6 +211,7 @@
   "vexi.factory.of": "공장: %s",
   "vexi.no_recipes": "이것을 만드는 제작법이 없음",
   "vexi.no_uses": "이것으로 만드는 것이 없음",
+  "vexi.no_server": "이 서버에는 VEXI가 없어 일부 제작법이 없습니다",
   "vexi.made_in": "제작: %s",
   "vexi.used_in": "사용: %s",
   "vexi.makes": "만드는 것",

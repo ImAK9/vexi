@@ -607,10 +607,10 @@ final class RecipeScreen extends Screen {
             slid = 0;
         }
         over = 0;
+        if (onLook != look || onTab != look.tab) firstTab = Math.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);   // else the player may have turned to other tabs
         onLook = look;
         onTab = look.tab;
         onFirst = look.first;
-        firstTab = Math.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);
         firstTab = Math.min(firstTab, Math.max(0, tabs.size() - TABS));
         wide = widest;
         if (tabs.isEmpty()) {
@@ -766,7 +766,7 @@ final class RecipeScreen extends Screen {
         for (int i = firstTab; i < Math.min(tabs.size(), firstTab + TABS); i++) if (i != look.tab) tab(g, i, false, now);
         side(g, mx, my, now);
         Draw.panel(g, left, top, wide, high);
-        if (!tabs.isEmpty()) tab(g, look.tab, true, now);
+        if (look.tab >= firstTab && look.tab < Math.min(tabs.size(), firstTab + TABS)) tab(g, look.tab, true, now);
         if (firstTab > 0) g.text(font, "<", left - 9, top - 13, onTabArrow(mx, my) < 0 ? Draw.WHITE : 0xFFA8A8A8);
         if (firstTab + TABS < tabs.size()) g.text(font, ">", left + wide + 4, top - 13, onTabArrow(mx, my) > 0 ? Draw.WHITE : 0xFFA8A8A8);
 
@@ -785,11 +785,16 @@ final class RecipeScreen extends Screen {
         }
         if (over > 0) g.disableScissor();
         if (tabs.isEmpty() && look.both()) {
-            Component none = Component.translatable(look.uses ? "vexi.no_uses" : "vexi.no_recipes");
-            g.text(font, none, left + (wide - font.width(none)) / 2, top + 50, 0xFF6A6A6A, false);
+            var none = font.split(Component.translatable(unsent() ? "vexi.no_server" : look.uses ? "vexi.no_uses" : "vexi.no_recipes"), wide - 20);
+            for (int i = 0; i < none.size(); i++) g.text(font, none.get(i), left + (wide - font.width(none.get(i))) / 2, top + 55 - none.size() * 5 + i * 10, 0xFF6A6A6A, false);
         }
         foot(g, mx, my);
         if (tabAt(mx, my) >= 0) g.setTooltipForNextFrame(font, tabs.get(tabAt(mx, my)).title, mx, my);
+    }
+
+    /** Whether the server has no VEXI: it only sends the recipes some mod asks for. */
+    private boolean unsent() {
+        return minecraft.player != null && !minecraft.player.connection.hasChannel(com.ak.vexi.net.FillGrid.TYPE);
     }
 
     private void tab(GuiGraphicsExtractor g, int i, boolean on, long now) {

@@ -307,8 +307,7 @@ final class FactoryView {
         Factory.Line l = b.of;
         int x = b.x, y = b.y, w = flow.width;
         boolean goal = isGoal(l), held = factory.held == l;
-        g.fill(x, y, x + w, y + b.h, goal ? Draw.LIGHT : hot ? 0xFFEDEDED : TreeScreen.CARD);
-        g.outline(x, y, w, b.h, held ? TreeScreen.AMBER : goal || hot ? Draw.TEXT : Draw.MID);
+        Draw.box(g, x, y, w, b.h, held ? TreeScreen.AMBER : goal || hot ? Draw.TEXT : Draw.MID, goal ? Draw.LIGHT : hot ? 0xFFEDEDED : TreeScreen.CARD);
         if (l.work != null || !l.way.station().isEmpty()) icon(l.way, l.work).draw(g, x + 4, y + (b.h - 18) / 2, now);
         int text = y + (b.h - 22) / 2;
         g.text(font, title(l), x + 24, text, held ? TreeScreen.AMBER_TEXT : Draw.TEXT, false);

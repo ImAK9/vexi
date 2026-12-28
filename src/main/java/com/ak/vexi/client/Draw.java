@@ -73,12 +73,26 @@ final class Draw {
                     mc.getItemModelResolver().updateForTopItem(look, stack, ItemDisplayContext.GUI, mc.level, null, 0);
                     until = now + KEEP + (System.identityHashCode(this) & 127);   // not all in the same frame
                 }
-                g.guiRenderState.addItem(new GuiItemRenderState(new Matrix3x2f(g.pose()), look, x, y, g.peekScissorStack()));
+                g.guiRenderState.addItem(new GuiItemRenderState(whole(new Matrix3x2f(g.pose()), x, y), look, x, y, g.peekScissorStack()));
                 if (stack.isBarVisible()) g.itemDecorations(Minecraft.getInstance().font, stack, x, y, "");
             } catch (RuntimeException | LinkageError e) {
                 broken(stack, e);
             }
         }
+    }
+
+    /** Moved by less than a pixel of the screen, to start at a whole one: else a made smaller item has an edge of the one kept beside it. */
+    private static Matrix3x2f whole(Matrix3x2f pose, int x, int y) {
+        float k = Minecraft.getInstance().getWindow().getGuiScale(), left = (pose.m00 * x + pose.m10 * y + pose.m20) * k, top = (pose.m01 * x + pose.m11 * y + pose.m21) * k;
+        pose.m20 += (Math.round(left) - left) / k;
+        pose.m21 += (Math.round(top) - top) / k;
+        return pose;
+    }
+
+    /** A box with a thin edge. Where things are made smaller an outline drawn over it can lose a side: the game rounds where a shape ends and puts what seems beside it below. */
+    static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int edge, int inside) {
+        g.fill(x, y, x + w, y + h, edge);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, inside);
     }
 
     /** Nine pixels large. */
