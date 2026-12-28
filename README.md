@@ -27,7 +27,7 @@ Put VEXI into the `mods` folder of the client and the server. On Fabric it needs
 
 Add your recipes, items, screens and + buttons with one class.
 
-- [Getting started](https://github.com/ImAK9/vexi/wiki/Getting-started): from an empty class to a recipe on screen
+- [Getting started](https://github.com/ImAK9/vexi/wiki/Getting-started): add your first recipe tab
 - [The whole wiki](https://github.com/ImAK9/vexi/wiki)
 - [An example mod](src/main/java/com/ak/vexi/test/example) that uses all of it
 
