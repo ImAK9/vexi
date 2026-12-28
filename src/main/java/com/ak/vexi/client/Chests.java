@@ -6,6 +6,9 @@ import com.ak.vexi.tree.Stores;
 import com.ak.vexi.tree.Stores.Store;
 import com.ak.vexi.tree.Stores.Where;
 import com.ak.vexi.tree.Thing;
+import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.loader.ScreenListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -14,14 +17,11 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -58,20 +58,29 @@ final class Chests {
     private Chests() {}
 
     static void register() {
-        var bus = NeoForge.EVENT_BUS;
-        bus.addListener((PlayerInteractEvent.RightClickBlock e) -> {   // sneaking with something in the hand opens nothing
-            if (!e.getLevel().isClientSide()) return;
-            if (e.getEntity().isSecondaryUseActive() && !(e.getEntity().getMainHandItem().isEmpty() && e.getEntity().getOffhandItem().isEmpty())) clicked = null;
-            else guarded(() -> click(e.getLevel(), e.getPos()));
+        ClientLoader.clicks(new ClientLoader.Clicks() {
+            @Override
+            public void block(Player player, Level level, BlockPos pos) {
+                if (player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) clicked = null;   // sneaking with something in the hand opens nothing
+                else guarded(() -> click(level, pos));
+            }
+
+            @Override
+            public void other() {   // a chest that moves, a backpack
+                clicked = null;
+            }
         });
-        bus.addListener((PlayerInteractEvent.EntityInteract e) -> {   // a chest that moves
-            if (e.getLevel().isClientSide()) clicked = null;
+        ClientLoader.screens(new ScreenListener() {
+            @Override
+            public void opening(@Nullable Screen screen) {
+                guarded(() -> opens(screen));
+            }
+
+            @Override
+            public void closing(Screen screen) {
+                guarded(() -> closes(screen));
+            }
         });
-        bus.addListener((PlayerInteractEvent.RightClickItem e) -> {   // a backpack
-            if (e.getLevel().isClientSide()) clicked = null;
-        });
-        bus.addListener((ScreenEvent.Opening e) -> guarded(() -> opens(e.getNewScreen())));
-        bus.addListener((ScreenEvent.Closing e) -> guarded(() -> closes(e.getScreen())));
     }
 
     /** It must never keep a chest from opening. */
@@ -214,7 +223,7 @@ final class Chests {
         else if (mc.getCurrentServer() != null) id = mc.getCurrentServer().ip;
         else return null;
         String plain = id.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9.-]+", "_");   // two names may become one
-        return FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + "_chests").resolve(plain + "_" + Integer.toHexString(id.hashCode()) + ".json");
+        return Loader.config().resolve(Viewer.ID + "_chests").resolve(plain + "_" + Integer.toHexString(id.hashCode()) + ".json");
     }
 
     private static void save(boolean beside) {

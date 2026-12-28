@@ -43,6 +43,9 @@ neoForge {
     }
 }
 
+// What only NeoForge has. All else is the same for every loader.
+sourceSets.main.java.srcDir 'src/neoforge/java'
+
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version      : minecraft_version,

@@ -19,6 +19,7 @@ import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
+import com.ak.vexi.loader.Keys;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -1372,7 +1373,7 @@ final class RecipeScreen extends Screen {
             }
             return true;
         }
-        if (minecraft.options.keyInventory.isActiveAndMatches(InputConstants.getKey(e))) {
+        if (Keys.is(minecraft.options.keyInventory, InputConstants.getKey(e))) {
             onClose();
             return true;
         }

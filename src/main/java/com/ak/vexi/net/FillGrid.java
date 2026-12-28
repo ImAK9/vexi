@@ -27,7 +27,6 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,8 +79,8 @@ public record FillGrid(int menu, ResourceKey<Recipe<?>> recipe, int times) imple
         return grid.stream().filter(Slot::hasItem).mapToInt(s -> s.getItem().getCount()).min().orElse(0);
     }
 
-    public static void receive(FillGrid f, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player) f.apply(player);
+    public static void receive(FillGrid f, ServerPlayer player) {
+        f.apply(player);
     }
 
     /** False if nothing was done: another screen by now, no such recipe, or one that does not go in it. */

@@ -4,6 +4,7 @@ import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.net.FillGrid;
+import com.ak.vexi.loader.ClientLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -11,7 +12,6 @@ import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.item.crafting.Recipe;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jspecify.annotations.Nullable;
 
 /** The + for the game's crafting grids and furnaces, and any mod's that are made like them. */
@@ -27,7 +27,7 @@ final class GridFiller implements Filler {
         mc.player.getInventory().fillStackedContents(have);
         grid.fillCraftSlotsStackedContents(have);
         boolean can = have.canCraft(holder.value(), null);
-        return new Offer(can, Component.translatable(can ? "vexi.fill" : "vexi.fill.missing"), max -> ClientPacketDistributor.sendToServer(new FillGrid(menu.containerId, key, max)), null, null,
-                new Times(can ? FillGrid.most(holder.value(), have) : 0, times -> ClientPacketDistributor.sendToServer(new FillGrid(menu.containerId, key, times))));
+        return new Offer(can, Component.translatable(can ? "vexi.fill" : "vexi.fill.missing"), max -> ClientLoader.send(new FillGrid(menu.containerId, key, max)), null, null,
+                new Times(can ? FillGrid.most(holder.value(), have) : 0, times -> ClientLoader.send(new FillGrid(menu.containerId, key, times))));
     }
 }

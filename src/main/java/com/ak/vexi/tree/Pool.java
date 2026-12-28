@@ -1,8 +1,8 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.loader.Loader;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -23,7 +23,7 @@ public final class Pool {
         if (stack.isEmpty()) return;
         add(Thing.of(stack), stack.getCount());
         try {
-            FluidStack held = FluidUtil.getFirstStackContained(stack.copyWithCount(1));
+            FluidStack held = Loader.held(stack.copyWithCount(1));
             if (!held.isEmpty()) add(Thing.of(held.getFluid()), (long) held.getAmount() * stack.getCount());
         } catch (RuntimeException e) {
             // another mod's container that can not say

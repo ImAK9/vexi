@@ -4,13 +4,13 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.net.FillSlots;
+import com.ak.vexi.loader.ClientLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.crafting.Recipe;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -27,6 +27,6 @@ record SlotFiller(Class<?> menu, Identifier of, int[] slots) implements Filler {
 
     private void send(AbstractContainerMenu open, Page page, int times) {
         List<FillSlots.Put> puts = FillSlots.plan(open, Minecraft.getInstance().player, slots, page, times);
-        if (puts != null) ClientPacketDistributor.sendToServer(new FillSlots(open.containerId, puts));
+        if (puts != null) ClientLoader.send(new FillSlots(open.containerId, puts));
     }
 }

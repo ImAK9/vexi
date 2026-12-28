@@ -1,12 +1,12 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.net.TakeItem;
+import com.ak.vexi.loader.ClientLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jspecify.annotations.Nullable;
 
 /** Things straight from the item list, in creative mode or by cheating. */
@@ -35,7 +35,7 @@ final class Creative {
         if (screen instanceof CreativeModeInventoryScreen) menu.setCarried(stack);   // the server knows nothing of this window
         else if (player.connection.hasChannel(TakeItem.TYPE)) {
             menu.setCarried(stack);
-            ClientPacketDistributor.sendToServer(new TakeItem(stack));
+            ClientLoader.send(new TakeItem(stack));
         } else {   // a server without the viewer: into a free slot, which the game can do itself
             int free = player.getInventory().getFreeSlot();
             if (free >= 0) put(stack, free);

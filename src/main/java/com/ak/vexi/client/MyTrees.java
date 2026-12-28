@@ -6,6 +6,7 @@ import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Ways;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -13,7 +14,6 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
-import net.neoforged.fml.loading.FMLPaths;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -21,7 +21,7 @@ import java.util.List;
 
 /** The player's trees, in config/vexi_trees.json, and what they are worked out with. */
 final class MyTrees {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + "_trees.json");
+    private static final Path FILE = Loader.config().resolve(Viewer.ID + "_trees.json");
 
     private static final Pool NOTHING = new Pool();
 

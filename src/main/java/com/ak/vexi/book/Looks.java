@@ -1,14 +1,11 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.loader.Loader;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
-import net.neoforged.fml.ModList;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -24,15 +21,7 @@ public final class Looks {
         if (known != null) return known;
         Map<String, String> all = new HashMap<>();
         try {
-            var mod = ModList.get().getModFileById(MOD);
-            if (mod != null) mod.getFile().getContents().visitContent(FOLDER, (path, file) -> {
-                if (!path.endsWith(".json")) return;
-                try (Reader in = file.bufferedReader()) {
-                    read(JsonParser.parseReader(in).getAsJsonObject(), all);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            });
+            Loader.files(MOD, FOLDER, in -> read(JsonParser.parseReader(in).getAsJsonObject(), all));
         } catch (RuntimeException e) {
             LogUtils.getLogger().warn("The looks of Chisel's blocks can not be read, they stay on their own", e);
             all.clear();
