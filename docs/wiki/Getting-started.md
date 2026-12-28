@@ -2,7 +2,7 @@
 
 ## 1. Add VEXI to your build
 
-VEXI is in no public Maven repository yet. Put these jars into a folder `libs` of your project:
+VEXI is in no public Maven repository yet. Download [its code](https://github.com/ImAK9/vexi), run `gradlew build` there, and put these jars from `build/libs` into a folder `libs` of your project:
 
 - `vexi-0.1.0-api.jar`: what you compile against. Only the API is in it, so you can not use anything else by mistake.
 - `vexi-0.1.0.jar`: the mod, to run the game with it.
