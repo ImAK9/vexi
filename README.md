@@ -27,8 +27,8 @@ Put VEXI into the `mods` folder of the client and the server. Without it on the 
 
 Add your recipes, items, screens and + buttons with one class.
 
-- [Getting started](docs/wiki/Getting-started.md): from an empty class to a recipe on screen
-- [The whole wiki](docs/wiki/Home.md)
+- [Getting started](https://github.com/ImAK9/vexi/wiki/Getting-started): from an empty class to a recipe on screen
+- [The whole wiki](https://github.com/ImAK9/vexi/wiki)
 - [An example mod](src/main/java/com/ak/vexi/test/example) that uses all of it
 
 ## Build it
