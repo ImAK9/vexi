@@ -59,6 +59,7 @@ import mezz.jei.library.recipes.RecipeManagerInternal;
 import mezz.jei.library.transfer.RecipeTransferHandlerHelper;
 import mezz.jei.neoforge.platform.FluidHelper;
 import net.mezzdev.config.api.sorting.ISortingConfig;
+import net.mezzdev.config.api.sorting.ISortingSnapshot;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -248,7 +249,7 @@ final class Core {
             throw new IllegalStateException(e);
         }
         SubtypeInterpreters kinds = new SubtypeInterpreters();
-        for (var potion : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION, Items.TIPPED_ARROW)) kinds.addInterpreter(VanillaTypes.ITEM_STACK, potion, (stack, use) -> stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().orElse(null));
+        for (var potion : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION, Items.TIPPED_ARROW)) kinds.addInterpreter(VanillaTypes.ITEM_STACK, potion, Identifier.withDefaultNamespace("potion"), (stack, use) -> stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().orElse(null));
         SubtypeManager subtypes = new SubtypeManager(kinds);
         IngredientManagerBuilder builder = new IngredientManagerBuilder(subtypes, none(mezz.jei.api.helpers.IColorHelper.class), context);
         builder.registerIngredients(new IModPlugin() {
@@ -321,12 +322,12 @@ final class Core {
         });
         StackHelper stacks = new StackHelper(subtypes);
         transfers = new RecipeTransferRegistration(stacks, new RecipeTransferHandlerHelper(stacks, ingredients, crafting, server), helpers, server);
-        screens = new GuiHandlerRegistration(helpers);
+        screens = new GuiHandlerRegistration(helpers, ingredients);
         ready();
     }
 
     void ready() {
-        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper(ingredients)));
+        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper()));
     }
 
     /** All that JEI itself puts in for the game: crafting with what it takes apart, brewing, and a sponge dried with a bucket. */
@@ -343,7 +344,7 @@ final class Core {
             });
         recipes.addRecipes(RecipeTypes.CRAFTING, parts);
         recipes.addRecipes(RecipeTypes.SMELTING, mezz.jei.library.plugins.vanilla.cooking.FurnaceRecipeMaker.getRecipes(factory, level.recipeAccess().recipeMap()));
-        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.potionBrewing(), context, new BrewingExtensionHelper()));
+        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.recipeAccess().recipeMap().byType(net.minecraft.world.item.crafting.RecipeType.BREWING), context, new BrewingExtensionHelper()));
     }
 
     String anvilWhenAsked(Player player) {
@@ -408,6 +409,26 @@ final class Core {
 
     /** JEI's order of tabs: as they come, all of them shown. */
     private static final class Unsorted implements ISortingConfig<String> {
+        @Override
+        public ISortingSnapshot<String> getSnapshot(java.util.Collection<String> all) {
+            return new ISortingSnapshot<>() {
+                @Override
+                public List<String> getSortedValues() {
+                    return List.copyOf(all);
+                }
+
+                @Override
+                public boolean isVisible(String value) {
+                    return true;
+                }
+
+                @Override
+                public Comparator<String> getComparator() {
+                    return Unsorted.this.getComparator(all);
+                }
+            };
+        }
+
         @Override
         public List<String> getSortedValues(java.util.Collection<String> all) {
             return List.copyOf(all);

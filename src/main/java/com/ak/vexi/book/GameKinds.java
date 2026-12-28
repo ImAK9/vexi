@@ -1,5 +1,10 @@
 package com.ak.vexi.book;
 
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.item.crafting.PotionIngredient;
+import net.minecraft.world.item.crafting.BrewingRecipe;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
@@ -14,7 +19,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -27,7 +31,6 @@ import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.display.SmithingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.StonecutterRecipeDisplay;
 import net.minecraft.world.level.ItemLike;
-import net.minecraft.world.level.block.entity.FuelValues;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -60,7 +63,7 @@ public final class GameKinds {
     private GameKinds() {}
 
     /** Adds them all: the game's before the mods' kinds that are in the event already, other mods' recipes by their displays after. */
-    public static List<Kind<?>> addTo(AddRecipes event, ContextMap context, PotionBrewing brewing, FuelValues fuel, List<ItemStack> items) {
+    public static List<Kind<?>> addTo(AddRecipes event, ContextMap context, Function<Item, Fuels.@Nullable Burn> burns, List<ItemStack> items) {
         Map<RecipeType<?>, List<Shown>> byType = new LinkedHashMap<>();
         for (RecipeType<?> t : STATIONS.keySet()) byType.put(t, new ArrayList<>());
         for (RecipeHolder<?> h : event.recipes().values()) {
@@ -73,8 +76,8 @@ public final class GameKinds {
         }
         AddRecipes mine = new AddRecipes(event.registries(), event.recipes());
         for (RecipeType<?> t : STATIONS.keySet()) mine.add(kind(t, byType.remove(t), context, STATIONS.get(t)));
-        mine.add(brewing(event, brewing, items));
-        mine.add(fuel(fuel));
+        mine.add(brewing(event, items));
+        mine.add(fuel(burns));
         List<Kind<?>> all = new ArrayList<>();
         List<Kind<?>> theirs = event.finish();
         Set<Identifier> taken = new HashSet<>();
@@ -130,35 +133,42 @@ public final class GameKinds {
         return s.contains(".") ? s.replaceAll("\\.?0+$", "") : s;
     }
 
-    private record Brew(ItemStack ingredient, ItemStack from, ItemStack to) {}
+    private record Brew(RecipeHolder<BrewingRecipe> holder, List<ItemStack> from, List<ItemStack> with, ItemStack to) {}
 
-    /** The brewing stand has no recipe files: every bottle is tried with everything that brews. */
-    private static Kind<Brew> brewing(AddRecipes event, PotionBrewing brewing, List<ItemStack> items) {
-        List<ItemStack> ingredients = new ArrayList<>();
-        Set<Item> seen = new HashSet<>();
-        for (ItemStack s : items) if (seen.add(s.getItem()) && brewing.isIngredient(s)) ingredients.add(s);
+    private static Kind<Brew> brewing(AddRecipes event, List<ItemStack> items) {
+        // the bottles as they are in the list, then every potion there is in each
         List<ItemStack> bottles = new ArrayList<>();
         for (Item container : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION))
             event.registries().lookupOrThrow(net.minecraft.core.registries.Registries.POTION).listElements().forEach((Holder.Reference<Potion> p) -> bottles.add(PotionContents.createItemStack(container, p)));
-        for (ItemStack s : items) if (!s.is(Items.POTION) && !s.is(Items.SPLASH_POTION) && !s.is(Items.LINGERING_POTION) && Loader.bottle(brewing, s)) bottles.add(s);
+        Map<Item, List<ItemStack>> looks = new java.util.HashMap<>();
+        for (ItemStack s : bottles) looks.computeIfAbsent(s.getItem(), i -> new ArrayList<>()).add(s);
+        for (ItemStack s : items) if (!looks.containsKey(s.getItem()) || bottles.stream().noneMatch(b -> b.is(s.getItem()))) looks.computeIfAbsent(s.getItem(), i -> new ArrayList<>()).add(s);
         List<Brew> brews = new ArrayList<>();
-        for (ItemStack bottle : bottles)
-            for (ItemStack ingredient : ingredients)
-                if (brewing.hasMix(bottle, ingredient)) {
-                    ItemStack to = brewing.mix(ingredient, bottle);
-                    if (!to.isEmpty() && !ItemStack.isSameItemSameComponents(to, bottle)) brews.add(new Brew(ingredient, bottle, to));
-                }
+        if (!event.isClaimed(RecipeType.BREWING)) for (RecipeHolder<BrewingRecipe> h : event.recipes().byType(RecipeType.BREWING)) {
+            List<ItemStack> from = takes(h.value().getInput(), looks), with = takes(h.value().getReagent(), looks);
+            ItemStack to = h.value().getOutput().create();
+            if (!from.isEmpty() && !with.isEmpty() && !to.isEmpty()) brews.add(new Brew(h, from, with, to));
+        }
         // the first of a chain first: a water bottle before what is brewed from what it makes
-        brews.sort(java.util.Comparator.comparingInt(b -> b.from.getOrDefault(net.minecraft.core.component.DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER) ? 0 : 1));
+        brews.sort(java.util.Comparator.comparingInt((Brew b) -> b.from.getFirst().getOrDefault(net.minecraft.core.component.DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER) ? 0 : 1));
         return new Kind<>(Identifier.withDefaultNamespace("brewing"), new ItemStack(Items.BREWING_STAND).getHoverName(), List.of(new ItemStack(Items.BREWING_STAND)), brews,
-                b -> Page.row(List.of(Slot.item(Slot.Role.IN, b.from), Slot.item(Slot.Role.IN, b.ingredient)), Slot.item(Slot.Role.OUT, b.to)).taking(PotionBrewing.BREWING_TIME_SECONDS * 20), b -> null);
+                b -> Page.row(List.of(Slot.items(Slot.Role.IN, b.from), Slot.items(Slot.Role.IN, b.with)), Slot.item(Slot.Role.OUT, b.to)).taking(BrewingStandBlockEntity.BREWING_TIME_SECONDS * 20), b -> b.holder.id());
     }
 
-    private static Kind<Item> fuel(FuelValues fuel) {
-        return new Kind<>(Identifier.withDefaultNamespace("fuel"), Component.translatable("vexi.fuel"), new ItemStack(Items.COAL), List.of(), List.copyOf(fuel.fuelItems()), item -> {
-            int ticks = fuel.burnDuration(new ItemStack(item));
+    /** All that goes in there, each as it looks in the list. */
+    private static List<ItemStack> takes(PotionIngredient what, Map<Item, List<ItemStack>> looks) {
+        List<ItemStack> all = new ArrayList<>();
+        what.ingredient().items().forEach(i -> {
+            for (ItemStack s : looks.getOrDefault(i.value(), List.of(new ItemStack(i.value())))) if (what.test(s)) all.add(s);
+        });
+        return all;
+    }
+
+    private static Kind<Item> fuel(Function<Item, Fuels.@Nullable Burn> burns) {
+        return new Kind<>(Identifier.withDefaultNamespace("fuel"), Component.translatable("vexi.fuel"), new ItemStack(Items.COAL), List.of(), Fuels.all(), item -> {
+            Fuels.Burn burn = burns.apply(item);
             return Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(item))), List.of(), 0,
-                    List.of(Component.translatable("vexi.burns", number(ticks / 20.0), number(ticks / 200.0))));
+                    burn == null ? List.of() : List.of(Component.translatable("vexi.burns", number(burn.ticks() / 20.0), number(burn.ticks() * burn.speed() / 200.0))));
         }, i -> null);
     }
 }

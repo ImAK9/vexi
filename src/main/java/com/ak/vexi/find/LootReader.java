@@ -4,14 +4,19 @@ import com.ak.vexi.Viewer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.advancements.predicates.BlockPredicate;
 import net.minecraft.advancements.predicates.ItemPredicate;
-import net.minecraft.advancements.predicates.StatePropertiesPredicate;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
@@ -26,7 +31,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -68,7 +75,7 @@ public final class LootReader {
         registries.lookupOrThrow(Registries.LOOT_TABLE).listElements().forEach(h -> {
             Identifier id = h.key().identifier();
             try {
-                JsonObject json = LootTable.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow().getAsJsonObject();
+                JsonObject json = full(LootTable.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow(), 0).getAsJsonObject();
                 tables.put(id, json);
                 if (h.value().getParamSet() == LootContextParamSets.CHEST) chests.add(id);
                 inside(json, id);
@@ -77,6 +84,63 @@ public final class LootReader {
             }
         });
         chests.sort(null);
+    }
+
+    // ---- the file with all that stands elsewhere put in ----
+
+    /** Conditions become a list under "conditions" and modifiers one under "functions", each with its kind under "condition" or "function", so that nothing else is taken for one. */
+    private JsonElement full(JsonElement e, int depth) {
+        if (e instanceof JsonArray a) {
+            JsonArray all = new JsonArray();
+            for (JsonElement x : a) all.add(full(x, depth));
+            return all;
+        }
+        if (!(e instanceof JsonObject o)) return e;
+        JsonObject all = new JsonObject();
+        for (var x : o.entrySet()) switch (x.getKey()) {
+            case "condition" -> all.add("conditions", each(Registries.PREDICATE, LootItemCondition.DIRECT_CODEC, "condition", x.getValue(), depth));
+            case "modifier" -> all.add("functions", each(Registries.ITEM_MODIFIER, LootItemFunctions.DIRECT_CODEC, "function", x.getValue(), depth));
+            default -> all.add(x.getKey(), full(x.getValue(), depth));
+        }
+        return all;
+    }
+
+    /** One condition or modifier or several, written out, named or by a tag. */
+    private <T> JsonArray each(ResourceKey<Registry<T>> from, Codec<T> codec, String kind, JsonElement e, int depth) {
+        JsonArray all = new JsonArray();
+        if (e instanceof JsonArray a) for (JsonElement x : a) all.addAll(each(from, codec, kind, x, depth));
+        else if (e instanceof JsonObject o) {
+            JsonObject one = new JsonObject();
+            for (var x : o.entrySet()) switch (x.getKey()) {
+                case "type" -> one.add(kind, x.getValue());
+                case "term" -> one.add("term", each(from, codec, kind, x.getValue(), depth).get(0));
+                case "terms" -> one.add("terms", each(from, codec, kind, x.getValue(), depth));
+                case "condition" -> one.add("conditions", each(Registries.PREDICATE, LootItemCondition.DIRECT_CODEC, "condition", x.getValue(), depth));
+                case "functions", "on_pass", "on_fail" -> one.add(x.getKey(), each(from, codec, kind, x.getValue(), depth));
+                default -> one.add(x.getKey(), x.getValue());
+            }
+            all.add(one);
+        } else for (Holder<T> h : named(from, e.getAsString())) {
+            if (depth > 12 || !h.isBound()) throw new IllegalStateException(e + " can not be read");
+            all.addAll(each(from, codec, kind, codec.encodeStart(ops, h.value()).getOrThrow(), depth + 1));
+        }
+        return all;
+    }
+
+    private <T> List<Holder<T>> named(ResourceKey<Registry<T>> from, String name) {
+        var all = registries.lookupOrThrow(from);
+        if (name.startsWith("#")) return all.get(TagKey.create(from, Identifier.parse(name.substring(1)))).map(t -> t.stream().toList()).orElse(List.of());
+        return List.of(all.getOrThrow(ResourceKey.create(from, Identifier.parse(name))));
+    }
+
+    /** The tables an entry holds: written out, or by name. */
+    private List<JsonElement> held(JsonObject entry) {
+        List<JsonElement> all = new ArrayList<>();
+        for (JsonElement e : list(entry, "value")) {
+            if (e.isJsonObject() || !e.getAsString().startsWith("#")) all.add(e);
+            else for (Holder<LootTable> h : named(Registries.LOOT_TABLE, e.getAsString())) h.unwrapKey().ifPresent(k -> all.add(new JsonPrimitive(k.identifier().toString())));
+        }
+        return all;
     }
 
     /** How many tables could not be read. */
@@ -88,8 +152,8 @@ public final class LootReader {
         if (e.isJsonArray()) for (JsonElement x : e.getAsJsonArray()) inside(x, outer);
         if (!e.isJsonObject()) return;
         JsonObject o = e.getAsJsonObject();
-        if (Dist.type(o, "").equals("loot_table") && o.has("value") && o.get("value").isJsonPrimitive()) {
-            Identifier in = Identifier.tryParse(o.get("value").getAsString());
+        if (Dist.type(o, "").equals("loot_table")) for (JsonElement held : held(o)) if (held.isJsonPrimitive()) {
+            Identifier in = Identifier.tryParse(held.getAsString());
             if (in != null && in.getNamespace().equals(outer.getNamespace()) && !in.equals(outer)) parts.add(in);
         }
         for (var x : o.entrySet()) inside(x.getValue(), outer);
@@ -329,7 +393,7 @@ public final class LootReader {
         if (o.has("condition")) {
             switch (kind(o, block)) {
                 case KNOWN -> {}
-                case STATE -> asked.states.addAll(o.getAsJsonObject("properties").keySet());
+                case STATE -> asked.states.addAll(o.getAsJsonObject("state").keySet());
                 case TOOL -> asked.tools.add(tool(o, block));
                 case PLAYER -> asked.player = true;
                 case UNKNOWN -> {
@@ -338,8 +402,8 @@ public final class LootReader {
                 }
             }
         }
-        if (Dist.type(o, "").equals("loot_table") && o.has("value") && o.get("value").isJsonPrimitive()) {
-            Identifier in = Identifier.tryParse(o.get("value").getAsString());
+        if (Dist.type(o, "").equals("loot_table")) for (JsonElement held : held(o)) if (held.isJsonPrimitive()) {
+            Identifier in = Identifier.tryParse(held.getAsString());
             if (in != null && asked.seen.add(in) && tables.containsKey(in)) ask(tables.get(in), asked, block, enchantment);
         }
         for (var x : o.entrySet()) ask(x.getValue(), asked, block, enchantment);
@@ -352,7 +416,7 @@ public final class LootReader {
             case "survives_explosion", "inverted", "any_of", "all_of", "random_chance_with_enchanted_bonus", "table_bonus" -> Kind.KNOWN;
             case "random_chance" -> Dist.constant(o.get("chance")) != null ? Kind.KNOWN : Kind.UNKNOWN;
             case "entity_properties" -> !o.has("predicate") || o.get("predicate").isJsonObject() && o.getAsJsonObject("predicate").isEmpty() ? Kind.KNOWN : Kind.UNKNOWN;
-            case "block_state_property" -> block != null && o.has("properties") ? Kind.STATE : Kind.UNKNOWN;
+            case "match_block" -> block == null || o.has("nbt") || o.has("components") || o.has("predicates") ? Kind.UNKNOWN : o.has("state") ? Kind.STATE : Kind.KNOWN;
             case "match_tool", "neoforge:can_item_perform_ability" -> block != null ? Kind.TOOL : Kind.UNKNOWN;
             case "killed_by_player" -> Kind.PLAYER;
             case "location_check" -> block != null && otherHalf(o, block) ? Kind.KNOWN : Kind.UNKNOWN;
@@ -502,10 +566,11 @@ public final class LootReader {
             return all;
         }
 
-        private List<Way> entry(JsonObject e, List<JsonElement> functions, int depth) {
+        private List<Way> entry(JsonObject e, List<JsonElement> outer, int depth) {
             double chance = all(list(e, "conditions"));
             Way not = new Way(1 - chance, List.of(), false);
             if (chance <= 0) return List.of(not);
+            List<JsonElement> functions = around(e, outer);
             List<Way> ways = switch (Dist.type(e, "")) {
                 case "alternatives" -> {
                     List<Way> w = List.of(new Way(1, List.of(), false));
@@ -519,26 +584,25 @@ public final class LootReader {
                 }
                 case "group" -> every(list(e, "children"), functions, depth).stream().map(w -> new Way(w.chance, w.picks, true)).toList();
                 case "tag" -> {
-                    boolean each = e.has("expand") && e.get("expand").getAsBoolean();
-                    List<Pick> picks = new ArrayList<>();
-                    Map<Key, Found> together = new LinkedHashMap<>();
-                    for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, Identifier.parse(e.get("name").getAsString())))) {
-                        if (each) picks.add(new Pick(weight(e), item(item.value(), functions)));   // the game leaves the entry's own functions out here
-                        else item(item.value(), around(e, functions)).forEach((k, f) -> together.merge(k, f, Found::and));
-                    }
-                    yield List.of(new Way(1, each ? picks : List.of(new Pick(weight(e), together)), true));
+                    HolderSet<Item> items = RegistryCodecs.holderSet(Registries.ITEM).parse(ops, e.get("items")).getOrThrow();
+                    yield several(e, items.stream().map(i -> item(i.value(), functions)).toList());
                 }
-                case "item" -> List.of(new Way(1, List.of(new Pick(weight(e), item(BuiltInRegistries.ITEM.getValue(Identifier.parse(e.get("name").getAsString())), around(e, functions)))), true));
-                case "loot_table" -> {
-                    JsonObject in = e.get("value") instanceof JsonObject o ? o : e.has("value") ? tables.get(Identifier.parse(e.get("value").getAsString())) : null;
-                    yield List.of(new Way(1, List.of(new Pick(weight(e), in == null ? Map.of() : table(in, around(e, functions), depth + 1))), true));
-                }
+                case "item" -> List.of(new Way(1, List.of(new Pick(weight(e), item(BuiltInRegistries.ITEM.getValue(Identifier.parse(e.get("name").getAsString())), functions))), true));
+                case "loot_table" -> several(e, held(e).stream().map(in -> in instanceof JsonObject o ? o : tables.get(Identifier.parse(in.getAsString()))).map(in -> in == null ? Map.<Key, Found>of() : table(in, functions, depth + 1)).toList());
                 default -> List.of(new Way(1, List.of(new Pick(weight(e), Map.of())), true));   // nothing, or something we can not name; its share of the rolls is right
             };
             if (chance >= 1) return ways;
             List<Way> all = new ArrayList<>(List.of(not));
             for (Way w : ways) all.add(new Way(w.chance * chance, w.picks, w.worked));
             return all;
+        }
+
+        /** An entry with several things: one of them is picked, or all come together. */
+        private static List<Way> several(JsonObject e, List<Map<Key, Found>> gives) {
+            if (e.has("expand") && e.get("expand").getAsBoolean()) return List.of(new Way(1, gives.stream().map(g -> new Pick(weight(e), g)).toList(), true));
+            Map<Key, Found> together = new LinkedHashMap<>();
+            for (Map<Key, Found> g : gives) g.forEach((k, f) -> together.merge(k, f, Found::and));
+            return List.of(new Way(1, List.of(new Pick(weight(e), together)), true));
         }
 
         private static int weight(JsonObject e) {
@@ -598,6 +662,9 @@ public final class LootReader {
                 case "sequence" -> {
                     if (f.has("functions")) apply(s, f.get("functions"));
                 }
+                case "filtered" -> {
+                    if (s.item != Items.FILLED_MAP) s.unsure = true;   // a map that found no place is thrown away; we say it found one
+                }
                 default -> s.unsure = true;
             }
         }
@@ -652,8 +719,7 @@ public final class LootReader {
                 case UNKNOWN -> now.yes.contains(c.toString()) ? 1 : 0;
                 case PLAYER -> now.player ? 1 : 0;
                 case TOOL -> List.of(now.tool, "plain").contains(tool(c, block)) ? 1 : 0;
-                case STATE -> c.has("block") && !c.get("block").getAsString().equals(BuiltInRegistries.BLOCK.getKey(block).toString()) ? 0
-                        : StatePropertiesPredicate.CODEC.parse(JsonOps.INSTANCE, c.get("properties")).result().filter(p -> p.matches(now.state)).isPresent() ? 1 : 0;
+                case STATE -> BlockPredicate.CODEC.parse(ops, c).getOrThrow().matchesState(now.state) ? 1 : 0;
                 case KNOWN -> switch (Dist.bare(c.get("condition").getAsString())) {
                     case "inverted" -> 1 - chance(c.getAsJsonObject("term"));
                     case "all_of" -> all(list(c, "terms"));
@@ -662,6 +728,7 @@ public final class LootReader {
                         for (JsonElement t : list(c, "terms")) none *= 1 - chance(t.getAsJsonObject());
                         yield 1 - none;
                     }
+                    case "match_block" -> BlockPredicate.CODEC.parse(ops, c).getOrThrow().matchesState(now.state) ? 1 : 0;
                     case "random_chance" -> Math.clamp(Dist.constant(c.get("chance")), 0, 1);
                     case "random_chance_with_enchanted_bonus" -> level(c) == 0 ? Math.clamp(c.get("unenchanted_chance").getAsDouble(), 0, 1)
                             : Math.clamp(LevelBasedValue.CODEC.parse(ops, c.get("enchanted_chance")).getOrThrow().calculate(level(c)), 0, 1);

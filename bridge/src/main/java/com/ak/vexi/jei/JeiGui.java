@@ -1,5 +1,8 @@
 package com.ak.vexi.jei;
 
+import mezz.jei.api.gui.IRecipeLayoutDrawable;
+import mezz.jei.api.gui.buttons.ButtonSnapshot;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.client.Vexi;
@@ -30,6 +33,8 @@ import java.util.Optional;
 
 /** VEXI in the places of JEI's own screens: a mod that asks JEI to show recipes, for the thing under the mouse or for what is typed in the search box gets VEXI's. */
 final class JeiGui implements IRecipesGui, IIngredientFilter {
+    /** JEI's own arrows and buttons are not there. */
+    private static final ButtonSnapshot NO_BUTTON = new ButtonSnapshot(ScreenRectangle.empty(), false, false);
     private final JeiSource source;
     private final IIngredientManager ingredients;
 
@@ -52,6 +57,46 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
             @Override
             public <T> @Nullable T getIngredientUnderMouse(IIngredientType<T> type) {
                 return null;
+            }
+
+            @Override
+            public boolean isListDisplayed() {
+                return false;
+            }
+
+            @Override
+            public boolean hasRoom() {
+                return false;
+            }
+
+            @Override
+            public ScreenRectangle getBounds() {
+                return ScreenRectangle.empty();
+            }
+
+            @Override
+            public ScreenRectangle getGridBounds() {
+                return ScreenRectangle.empty();
+            }
+
+            @Override
+            public int getPageIndex() {
+                return 0;
+            }
+
+            @Override
+            public int getPageCount() {
+                return 1;
+            }
+
+            @Override
+            public ButtonSnapshot getNextButton() {
+                return NO_BUTTON;
+            }
+
+            @Override
+            public ButtonSnapshot getBackButton() {
+                return NO_BUTTON;
             }
         });
         return gui;
@@ -85,6 +130,48 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
         return Optional.ofNullable(Vexi.behind());
     }
 
+    @Override
+    public boolean isOpen() {
+        return Vexi.behind() != null;
+    }
+
+    // VEXI's window has no pages of JEI's to tell of
+
+    @Override
+    public List<IFocus<?>> getFocuses() {
+        return List.of();
+    }
+
+    @Override
+    public List<IRecipeCategory<?>> getRecipeCategories() {
+        return List.of();
+    }
+
+    @Override
+    public Optional<IRecipeCategory<?>> getSelectedRecipeCategory() {
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean setRecipeCategory(IRecipeType<?> type) {
+        return false;
+    }
+
+    @Override
+    public int getPageIndex() {
+        return 0;
+    }
+
+    @Override
+    public int getPageCount() {
+        return 1;
+    }
+
+    @Override
+    public List<IRecipeLayoutDrawable<?>> getVisibleRecipeLayouts() {
+        return List.of();
+    }
+
     /** The item list. A class of its own, as JEI has a method for the thing under the mouse twice, with different answers. */
     private final class Overlay implements IIngredientListOverlay {
         @Override
@@ -106,6 +193,41 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
         @Override
         public boolean hasKeyboardFocus() {
             return Vexi.isTyping();
+        }
+
+        @Override
+        public boolean hasRoom() {
+            return Vexi.isListed();
+        }
+
+        @Override
+        public ScreenRectangle getBounds() {
+            return ScreenRectangle.empty();
+        }
+
+        @Override
+        public ScreenRectangle getGridBounds() {
+            return ScreenRectangle.empty();
+        }
+
+        @Override
+        public int getPageIndex() {
+            return 0;
+        }
+
+        @Override
+        public int getPageCount() {
+            return 1;
+        }
+
+        @Override
+        public ButtonSnapshot getNextButton() {
+            return NO_BUTTON;
+        }
+
+        @Override
+        public ButtonSnapshot getBackButton() {
+            return NO_BUTTON;
         }
 
         @Override

@@ -1,12 +1,14 @@
 package com.ak.vexi.find;
 
 import com.ak.vexi.Viewer;
+import com.ak.vexi.book.Fuels;
 import com.ak.vexi.loader.Loader;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -42,9 +44,10 @@ public final class Finder {
         var registries = server.reloadableRegistries().lookup();
         Map<ResourceKey<LevelStem>, LevelStem> dimensions = new HashMap<>();
         server.registryAccess().lookupOrThrow(Registries.LEVEL_STEM).entrySet().forEach(e -> dimensions.put(e.getKey(), e.getValue()));
+        var burns = Fuels.read(server.overworld());
         finds = CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            Finds found = read(registries, dimensions);
+            Finds found = read(registries, dimensions, burns);
             Viewer.LOG.info("{} ores and {} drops and chests read in {} ms", found.ores().size(), found.size() - found.ores().size(), (System.nanoTime() - from) / 1_000_000);
             return found;
         }, Util.backgroundExecutor()).exceptionally(problem -> {
@@ -54,11 +57,11 @@ public final class Finder {
     }
 
     /** registries: with the loot tables among them. */
-    public static Finds read(net.minecraft.core.HolderLookup.Provider registries, Map<ResourceKey<LevelStem>, LevelStem> dimensions) {
+    public static Finds read(net.minecraft.core.HolderLookup.Provider registries, Map<ResourceKey<LevelStem>, LevelStem> dimensions, Map<Item, Fuels.Burn> burns) {
         LootReader loot = new LootReader(registries);
         List<Finds.Source> sources = loot.all();
         if (loot.unread() > 0) Viewer.LOG.warn("{} loot tables hold something of a mod that can not be read; they are left out", loot.unread());
-        return new Finds(new OreReader(registries, b -> gives(loot, b)).all(dimensions), sources);
+        return new Finds(new OreReader(registries, b -> gives(loot, b)).all(dimensions), sources, burns);
     }
 
     /** What an ore gives. A block that drops itself, as gravel does, is only found as itself. */

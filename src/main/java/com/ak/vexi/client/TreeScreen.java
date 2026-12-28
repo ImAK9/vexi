@@ -1603,12 +1603,12 @@ final class TreeScreen extends Screen {
             else popup = null;
             return true;
         }
-        if (e.button() > 2) return super.mouseClicked(e, twice);
+        if (e.button() > InputConstants.MOUSE_BUTTON_RIGHT) return super.mouseClicked(e, twice);
         pressed = e.button();
         pressX = mx;
         pressY = my;
         far = false;
-        held = pressed == 0 ? row(mx, my) : null;
+        held = pressed == InputConstants.MOUSE_BUTTON_LEFT ? row(mx, my) : null;
         return true;
     }
 
@@ -1654,7 +1654,7 @@ final class TreeScreen extends Screen {
     }
 
     private void click(double mx, double my, int button, boolean shift) {
-        if (button > 1) return;
+        if (button != InputConstants.MOUSE_BUTTON_LEFT && button != InputConstants.MOUSE_BUTTON_RIGHT) return;
         if (onMaterials(mx, my)) {
             sound();
             show(null);
@@ -1682,7 +1682,7 @@ final class TreeScreen extends Screen {
         }
         if (onPin(mx, my)) {
             Trees trees = MyTrees.trees;
-            if (button == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 sound();
                 trees.pin(MyTrees.shown, !trees.isPinned(MyTrees.shown));
                 Pinned.show();
@@ -1717,7 +1717,7 @@ final class TreeScreen extends Screen {
         }
         Row r = row(mx, my);
         if (r != null) {
-            if (button == 1) menu(r, mx, my);
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) menu(r, mx, my);
             else if (r.tree != null) {
                 sound();
                 show(r.tree);
@@ -1728,7 +1728,7 @@ final class TreeScreen extends Screen {
             }
             return;
         }
-        if (button == 0 && onChests(mx, my)) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && onChests(mx, my)) {
             sound();
             MyTrees.trees.chests = !MyTrees.trees.chests;
             owned = MyTrees.owned(parent);
@@ -1737,24 +1737,24 @@ final class TreeScreen extends Screen {
         }
         Spot s = spot(mx, my);
         if (s == null || s.box == null && s.cost == null && s.make == null && s.line == null) return;
-        if (s.line != null && s.raw < 0 && (button == 0 && s.line.work != null || s.line.thing == null)) {
+        if (s.line != null && s.raw < 0 && (button == InputConstants.MOUSE_BUTTON_LEFT && s.line.work != null || s.line.thing == null)) {
             sound();
             popup = factory.new Machines(s.line, MyTrees.shown);
             popup.at(mx, my);
             return;
         }
         if (onPlus(s, mx, my)) {
-            if (button == 0) fill(s.make, shift);
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) fill(s.make, shift);
             return;
         }
         Plan.Node n = s.box == null ? null : s.box.of;
-        if (button == 1 && n != null && n.isBuild) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT && n != null && n.isBuild) {
             Trees.Tree tree = MyTrees.shown;
             popup = new Menu().add("without_build", () -> alone(tree));
             popup.at(mx, my);
             return;
         }
-        if (button == 0 && n != null && !kids(n).isEmpty()) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && n != null && !kids(n).isEmpty()) {
             sound();
             turn(n);
             return;

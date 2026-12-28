@@ -29,7 +29,6 @@ import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,8 +45,8 @@ import java.util.function.Supplier;
 /** The client side, and what other mods may ask of it. */
 public final class ViewerClient {
     public static final KeyMapping.Category KEYS = new KeyMapping.Category(Viewer.id("keys"));
-    static final KeyMapping RECIPES = key("recipes", Keys.Held.NONE, GLFW.GLFW_KEY_R), USES = key("uses", Keys.Held.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", Keys.Held.NONE, GLFW.GLFW_KEY_A), TREE = key("tree", Keys.Held.NONE, GLFW.GLFW_KEY_T),
-            SEARCH = key("search", Keys.Held.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", Keys.Held.CONTROL, GLFW.GLFW_KEY_O),
+    static final KeyMapping RECIPES = key("recipes", Keys.Held.NONE, InputConstants.KEY_R), USES = key("uses", Keys.Held.NONE, InputConstants.KEY_U), FAVOURITE = key("favourite", Keys.Held.NONE, InputConstants.KEY_A), TREE = key("tree", Keys.Held.NONE, InputConstants.KEY_T),
+            SEARCH = key("search", Keys.Held.CONTROL, InputConstants.KEY_F), TOGGLE = key("toggle", Keys.Held.CONTROL, InputConstants.KEY_O),
             CHEAT = Keys.make("key." + Viewer.ID + ".cheat", false, Keys.Held.NONE, InputConstants.UNKNOWN, KEYS), PIN = Keys.make("key." + Viewer.ID + ".pin", true, Keys.Held.NONE, InputConstants.UNKNOWN, KEYS);
     static final Overlay OVERLAY = new Overlay();
     static final List<Filler> FILLERS = new CopyOnWriteArrayList<>();   // these four: mods add to them while they load, several at once
@@ -95,7 +94,7 @@ public final class ViewerClient {
     private static final Set<AddItems.Tip> NO_TIPS = ConcurrentHashMap.newKeySet();
 
     private static KeyMapping key(String name, Keys.Held with, int code) {
-        return Keys.make("key." + Viewer.ID + "." + name, false, with, InputConstants.Type.KEYSYM.getOrCreate(code), KEYS);
+        return Keys.make("key." + Viewer.ID + "." + name, false, with, InputConstants.Type.KEYBOARD.getOrCreate(code), KEYS);
     }
 
     private ViewerClient() {}

@@ -3,7 +3,7 @@
   "package": "com.ak.vexi.mixin.fabric",
   "compatibilityLevel": "JAVA_25",
   "minVersion": "0.8",
-  "mixins": ["RecipeMapMixin"],
+  "mixins": ["RecipeMapMaker", "RecipeMapMixin"],
   "client": ["ContainerScreenMixin", "EffectsMixin", "GuiMixin", "KeyMappingMixin", "KeyboardMixin", "MouseMixin", "ScreenMixin"],
   "injectors": {"defaultRequire": 1}
 }

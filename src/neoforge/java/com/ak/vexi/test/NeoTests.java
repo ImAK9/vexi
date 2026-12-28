@@ -32,7 +32,7 @@ public final class NeoTests {
         bus.addListener((RegisterGameTestsEvent event) -> {
             Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Viewer.id("plain"), new TestEnvironmentDefinition.AllOf(List.of()));
             for (String name : Tests.ALL.keySet()) event.registerTest(Viewer.id(name), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, Viewer.id(name)),
-                    new TestData<>(plain, Viewer.id("test/floor"), 100, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
+                    new TestData<>(plain, net.minecraft.world.level.Level.OVERWORLD, Viewer.id("test/floor"), 100, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
         });
     }
 }

@@ -5,7 +5,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -141,8 +140,8 @@ public final class Keys {
 
     /** Whether it is Ctrl, Shift or Alt. */
     public static boolean isHeld(InputConstants.Key key) {
-        return key.getType() == InputConstants.Type.KEYSYM && switch (key.getValue()) {
-            case GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL, GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT, GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_RIGHT_ALT -> true;
+        return key.getType() == InputConstants.Type.KEYBOARD && switch (key.getValue()) {
+            case InputConstants.KEY_LCONTROL, InputConstants.KEY_RCONTROL, InputConstants.KEY_LSHIFT, InputConstants.KEY_RSHIFT, InputConstants.KEY_LALT, InputConstants.KEY_RALT -> true;
             default -> false;
         };
     }

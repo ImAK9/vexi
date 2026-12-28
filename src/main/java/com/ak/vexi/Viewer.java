@@ -16,7 +16,7 @@ public final class Viewer {
     public static final Logger LOG = LogUtils.getLogger();
 
     /** The recipes the server is to send. Only the game's own types: other mods send the ones their screens need, and whatever is sent is shown. */
-    public static final RecipeType<?>[] SENT = {RecipeType.CRAFTING, RecipeType.SMELTING, RecipeType.BLASTING, RecipeType.SMOKING, RecipeType.CAMPFIRE_COOKING, RecipeType.STONECUTTING, RecipeType.SMITHING};
+    public static final RecipeType<?>[] SENT = {RecipeType.CRAFTING, RecipeType.SMELTING, RecipeType.BLASTING, RecipeType.SMOKING, RecipeType.CAMPFIRE_COOKING, RecipeType.STONECUTTING, RecipeType.SMITHING, RecipeType.BREWING};
 
     private Viewer() {}
 

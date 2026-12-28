@@ -3,6 +3,7 @@ package com.ak.vexi.test.example;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.client.Plugin;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.crafting.RecipeMap;
 
@@ -13,7 +14,7 @@ public final class ExampleMod {
     // <wiki test>
     /** From a game test: makes every page of a plugin and throws if one can not be made. */
     public static void check(ServerLevel level, Plugin plugin) {
-        AddRecipes recipes = new AddRecipes(level.registryAccess(), RecipeMap.create(level.recipeAccess().getRecipes()));
+        AddRecipes recipes = new AddRecipes(level.registryAccess(), RecipeMap.create(level.getServer().reloadableRegistries().lookup().lookupOrThrow(Registries.RECIPE)));
         plugin.recipes(recipes);
         for (Kind<?> kind : recipes.finish()) check(kind);
     }

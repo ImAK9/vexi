@@ -86,7 +86,7 @@ public final class ClientLoader {
         ClientPlayConnectionEvents.JOIN.register((connection, sender, client) -> {
             if (!hears(FillGrid.TYPE)) what.accept(RecipeMap.EMPTY);
         });
-        ClientRecipeSynchronizedEvent.EVENT.register((client, sent) -> what.accept(RecipeMap.create(sent.recipes())));
+        ClientRecipeSynchronizedEvent.EVENT.register((client, sent) -> what.accept(Loader.map(sent.recipes())));
     }
 
     /** The server sent its tags. */

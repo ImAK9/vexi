@@ -149,8 +149,8 @@ final class Overlay implements ScreenListener {
     @Override
     public boolean pressed(Screen s, MouseButtonEvent e, boolean twice) {
         if (!ready(s)) {   // the machines' arrows work without the list too
-            if (jei || s != screen || e.button() != 0 || !carried().isEmpty() || !ViewerClient.arrow(screen, e.x(), e.y())) return false;
-            pressed = 0;
+            if (jei || s != screen || e.button() != InputConstants.MOUSE_BUTTON_LEFT || !carried().isEmpty() || !ViewerClient.arrow(screen, e.x(), e.y())) return false;
+            pressed = InputConstants.MOUSE_BUTTON_LEFT;
             return true;
         }
         if (drag != null) return true;   // another button meanwhile
@@ -488,17 +488,17 @@ final class Overlay implements ScreenListener {
         }
         int at = list.at(mx, my);
         if (at < 0) return false;
-        if (at >= shown.length || e.button() > 1 || !carried().isEmpty()) return true;
+        if (at >= shown.length || e.button() != InputConstants.MOUSE_BUTTON_LEFT && e.button() != InputConstants.MOUSE_BUTTON_RIGHT || !carried().isEmpty()) return true;
         Shelf shelf = ClientBook.book().shelf;
         int thing = shown[at].cell.first();
-        if (!shown[at].cell.folds() || e.button() == 1 || !e.hasShiftDown()) click();   // else fold does
+        if (!shown[at].cell.folds() || e.button() == InputConstants.MOUSE_BUTTON_RIGHT || !e.hasShiftDown()) click();   // else fold does
         if (shown[at].cell.folds()) {
             String group = shown[at].cell.group();
-            if (e.button() == 0 && e.hasShiftDown()) {
+            if (e.button() == InputConstants.MOUSE_BUTTON_LEFT && e.hasShiftDown()) {
                 fold(shown[at].cell);
                 return true;
             }
-            if (e.button() == 0) saved.own.edit(group);
+            if (e.button() == InputConstants.MOUSE_BUTTON_LEFT) saved.own.edit(group);
             else if (saved.own.isChanged(group)) saved.own.reset(group);
             else if (!saved.own.isOwn(group)) saved.own.flip(group);
             keepGroups();
@@ -508,11 +508,11 @@ final class Overlay implements ScreenListener {
         String mod = com.ak.vexi.book.Hidden.mod(shelf.item(thing));
         int[] things = e.hasShiftDown() ? shelf.alike(thing) : new int[]{thing};
         if (saved.own.editing() == null) {
-            if (e.button() == 1) saved.hidden.toggle(shelf, mod);
+            if (e.button() == InputConstants.MOUSE_BUTTON_RIGHT) saved.hidden.toggle(shelf, mod);
             else saved.hidden.toggle(shelf, things);
             saved.hid(Minecraft.getInstance().level.registryAccess());
         } else {
-            if (e.button() == 0) saved.own.pick(shelf, things);
+            if (e.button() == InputConstants.MOUSE_BUTTON_LEFT) saved.own.pick(shelf, things);
             else if (e.hasShiftDown()) saved.own.pick(shelf, mod);   // the right button alone is for groups: one missed must not fill this one
             else return true;
             keepGroups();
@@ -742,21 +742,21 @@ final class Overlay implements ScreenListener {
         boolean carrying = !carried().isEmpty();
         ItemStack wanted = given(mx, my, e);
         if (!wanted.isEmpty()) {
-            Creative.take(screen, wanted, e.button() == 1);
+            Creative.take(screen, wanted, e.button() == InputConstants.MOUSE_BUTTON_RIGHT);
             return true;
         }
         if (list.size() > 0) {
             boolean onSearch = mx >= search.getX() && mx < search.getX() + search.getWidth() && my >= search.getY() && my < search.getY() + search.getHeight();
             search.setFocused(onSearch);
             if (onSearch) {
-                if (e.button() == 1) search.setValue("");
+                if (e.button() == InputConstants.MOUSE_BUTTON_RIGHT) search.setValue("");
                 else search.mouseClicked(e, twice);
                 return true;
             }
             int button = button(mx, my);
             if (button >= 0) {
-                if (e.button() == 0) press(button);
-                else if (e.button() == 1 && button == 1) cheat();
+                if (e.button() == InputConstants.MOUSE_BUTTON_LEFT) press(button);
+                else if (e.button() == InputConstants.MOUSE_BUTTON_RIGHT && button == 1) cheat();
                 return true;
             }
             if (my >= 4 && my < 20 && mx >= list.x() && mx < list.x() + list.width()) {
@@ -769,7 +769,7 @@ final class Overlay implements ScreenListener {
                 if (at < shown.length && !carrying) {
                     Shown s = shown[at];
                     take(s.icon.stack, e, () -> {
-                        if (s.cell.folds() && e.button() == 0) fold(s.cell);
+                        if (s.cell.folds() && e.button() == InputConstants.MOUSE_BUTTON_LEFT) fold(s.cell);
                         else look(s.icon.stack, e.button());
                     });
                 }
@@ -783,10 +783,10 @@ final class Overlay implements ScreenListener {
             return true;
         }
         int at = left.at(mx, my);
-        if (at < 0 || at >= favourites.length) return e.button() == 0 && !carrying && ViewerClient.arrow(screen, mx, my);
+        if (at < 0 || at >= favourites.length) return e.button() == InputConstants.MOUSE_BUTTON_LEFT && !carrying && ViewerClient.arrow(screen, mx, my);
         Saved.Favourite favourite = saved.favourites.get(at);
         if (!carrying) take(favourite.stack(), e, () -> {
-            if (favourite.recipe() != null && e.button() == 0) RecipeScreen.open(favourite);
+            if (favourite.recipe() != null && e.button() == InputConstants.MOUSE_BUTTON_LEFT) RecipeScreen.open(favourite);
             else look(favourite.stack(), e.button());
         });
         return true;
@@ -828,16 +828,16 @@ final class Overlay implements ScreenListener {
 
     /** What a click gives in creative mode: with the middle button, or with any in cheat mode, which works in survival too. A cell of several opens first. */
     private ItemStack given(double mx, double my, MouseButtonEvent e) {
-        if (!Creative.can(screen, saved.cheat) || e.button() != 2 && !(saved.cheat && e.button() < 2 && !e.hasShiftDown())) return ItemStack.EMPTY;
+        if (!Creative.can(screen, saved.cheat) || e.button() != InputConstants.MOUSE_BUTTON_MIDDLE && !(saved.cheat && (e.button() == InputConstants.MOUSE_BUTTON_LEFT || e.button() == InputConstants.MOUSE_BUTTON_RIGHT) && !e.hasShiftDown())) return ItemStack.EMPTY;
         int at = list.at(mx, my);
-        if (at >= 0 && at < shown.length && shown[at].cell.folds() && e.button() != 2) return ItemStack.EMPTY;
+        if (at >= 0 && at < shown.length && shown[at].cell.folds() && e.button() != InputConstants.MOUSE_BUTTON_MIDDLE) return ItemStack.EMPTY;
         Ask mine = mine(mx, my);
         return mine == null ? ItemStack.EMPTY : mine.stack();
     }
 
     /** A press on a thing of the list: on a screen with somewhere to drop it, it is only a click when the button comes up again. */
     private void take(ItemStack stack, MouseButtonEvent e, Runnable click) {
-        if (e.button() == 0 && !(screen instanceof RecipeScreen)) {
+        if (e.button() == InputConstants.MOUSE_BUTTON_LEFT && !(screen instanceof RecipeScreen)) {
             Ask thing = Ask.of(stack);
             if (e.hasShiftDown() && ViewerClient.send(screen, thing)) return;
             Source.Drops drops = ViewerClient.drops(screen, thing);
@@ -851,7 +851,7 @@ final class Overlay implements ScreenListener {
     }
 
     private static void look(ItemStack stack, int button) {
-        if (button == 0 || button == 1) RecipeScreen.open(Ask.of(stack), button == 1);
+        if (button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) RecipeScreen.open(Ask.of(stack), button == InputConstants.MOUSE_BUTTON_RIGHT);
     }
 
     private boolean scroll(double mx, double my, double by) {

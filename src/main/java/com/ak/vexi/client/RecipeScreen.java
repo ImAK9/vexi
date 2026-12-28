@@ -1039,7 +1039,7 @@ final class RecipeScreen extends Screen {
 
     private static boolean painted(Shown s, double mx, double my, int button) {
         for (Painter painter : s.painters) if (!BROKEN.contains(painter)) try {
-            if (painter.click(s.painted(mx, my), button)) return true;
+            if (painter.click(s.painted(mx, my), button == InputConstants.MOUSE_BUTTON_LEFT ? 0 : button == InputConstants.MOUSE_BUTTON_RIGHT ? 1 : button)) return true;
         } catch (RuntimeException | LinkageError e) {
             broken(painter, e);
         }
@@ -1325,11 +1325,11 @@ final class RecipeScreen extends Screen {
         }
         if (seen(my)) for (Shown s : shown) if (s.on(mx, my) && under(mx, my) == null && painted(s, mx, my, e.button())) return true;
         Ask under = under(mx, my);
-        if (under != null && !under.isEmpty() && (e.button() == 0 || e.button() == 1)) {
-            open(under, e.button() == 1);
+        if (under != null && !under.isEmpty() && (e.button() == InputConstants.MOUSE_BUTTON_LEFT || e.button() == InputConstants.MOUSE_BUTTON_RIGHT)) {
+            open(under, e.button() == InputConstants.MOUSE_BUTTON_RIGHT);
             return true;
         }
-        if (live != null && (e.button() == 0 || e.button() == 1) && live.look(mx, my, e.button() == 1)) return true;
+        if (live != null && (e.button() == InputConstants.MOUSE_BUTTON_LEFT || e.button() == InputConstants.MOUSE_BUTTON_RIGHT) && live.look(mx, my, e.button() == InputConstants.MOUSE_BUTTON_RIGHT)) return true;
         return super.mouseClicked(e, twice);
     }
 

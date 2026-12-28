@@ -8,6 +8,7 @@ import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
+import com.ak.vexi.book.Fuels;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Tabs;
@@ -135,13 +136,12 @@ public final class ClientBook {
         Plugins.each("recipes", p -> p.recipes(event));
         Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(Identifier.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
         ContextMap context = SlotDisplayContext.fromLevel(mc.level);
-        var brewing = mc.level.potionBrewing();
-        var fuel = mc.level.fuelValues();
         Finds found = finds;
+        var files = mc.getVanillaPackResources().fullResources();
         busy = true;
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, brewing, fuel, items));
+            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, i -> found.burns().isEmpty() ? Fuels.usual(i, id -> file(files, id)) : found.burns().get(i), items));
             Builds.of(event.builds()).forEach(k -> kinds.add(event.finished(k)));
             FindKinds.of(found).forEach(k -> kinds.add(event.finished(k)));
             kinds.addAll(Abouts.of(event.abouts()));
@@ -164,6 +164,17 @@ public final class ClientBook {
                 Plugins.each("ready", p -> p.ready(made));
             }
         }, mc);
+    }
+
+    /** One of the game's own data files. */
+    private static com.google.gson.@Nullable JsonElement file(net.minecraft.server.packs.PackResources files, Identifier id) {
+        var file = files.getResource(net.minecraft.server.packs.PackType.SERVER_DATA, id);
+        if (file == null) return null;
+        try (var in = new java.io.InputStreamReader(file.get(), java.nio.charset.StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(in);
+        } catch (java.io.IOException | com.google.gson.JsonParseException e) {
+            return null;
+        }
     }
 
     /** The groups of the item list that packs and mods have in their resources: vexi_groups/anything.json. off: takes the names of those they turn off. */

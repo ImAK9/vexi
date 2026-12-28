@@ -202,7 +202,7 @@ final class SettingsScreen extends Screen {
         if (waits == null) return super.keyPressed(e);
         InputConstants.Key key = InputConstants.getKey(e);
         if (e.isEscape()) take(Keys.Held.NONE, InputConstants.UNKNOWN);
-        else if (!Keys.isHeld(key)) take((e.modifiers() & 2) != 0 ? Keys.Held.CONTROL : (e.modifiers() & 1) != 0 ? Keys.Held.SHIFT : (e.modifiers() & 4) != 0 ? Keys.Held.ALT : Keys.Held.NONE, key);
+        else if (!Keys.isHeld(key)) take(e.hasControlDown() ? Keys.Held.CONTROL : e.hasShiftDown() ? Keys.Held.SHIFT : e.hasAltDown() ? Keys.Held.ALT : Keys.Held.NONE, key);
         return true;
     }
 

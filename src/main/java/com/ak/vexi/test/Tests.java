@@ -26,6 +26,7 @@ final class Tests {
         add("recipes_of_an_item", BookTests::recipes);
         add("uses_of_an_item", BookTests::uses);
         add("potions_are_told_apart", BookTests::potions);
+        add("fuels", BookTests::fuels);
         add("buckets_stand_for_their_liquid", BookTests::buckets);
         add("a_station_shows_what_it_makes", BookTests::stations);
         add("another_mods_kind", BookTests::otherKind);

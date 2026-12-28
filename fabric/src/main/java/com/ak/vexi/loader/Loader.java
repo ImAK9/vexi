@@ -1,5 +1,8 @@
 package com.ak.vexi.loader;
 
+import java.util.List;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import com.ak.vexi.api.FluidStack;
 import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -19,7 +22,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
-import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.level.material.Fluid;
 import org.jspecify.annotations.Nullable;
 
@@ -103,8 +105,14 @@ public final class Loader {
         return FakePlayer.get(level, profile);
     }
 
-    /** Whether this goes into a brewing stand's lower slots. */
-    public static boolean bottle(PotionBrewing brewing, ItemStack stack) {
-        return brewing.isContainer(stack);
+    /** These recipes, sorted as the game does it. */
+    public static RecipeMap map(java.util.Collection<RecipeHolder<?>> recipes) {
+        var byType = com.google.common.collect.ImmutableMultimap.<net.minecraft.world.item.crafting.RecipeType<?>, RecipeHolder<?>>builder();
+        var byKey = com.google.common.collect.ImmutableMap.<net.minecraft.resources.ResourceKey<net.minecraft.world.item.crafting.Recipe<?>>, RecipeHolder<?>>builder();
+        for (RecipeHolder<?> r : recipes) {
+            byType.put(r.value().getType(), r);
+            byKey.put(r.id(), r);
+        }
+        return com.ak.vexi.mixin.fabric.RecipeMapMaker.vexi$make(byType.build(), byKey.build());
     }
 }

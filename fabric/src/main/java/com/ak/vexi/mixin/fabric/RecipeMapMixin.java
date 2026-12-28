@@ -2,7 +2,8 @@ package com.ak.vexi.mixin.fabric;
 
 import com.ak.vexi.Viewer;
 import net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeMap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,11 +19,11 @@ import java.util.List;
 @Mixin(value = RecipeMap.class, priority = 900)
 abstract class RecipeMapMixin {
     @Inject(method = "create", at = @At("HEAD"))
-    private static void vexi$send(Iterable<RecipeHolder<?>> recipes, CallbackInfoReturnable<RecipeMap> info) {
+    private static void vexi$send(HolderLookup<Recipe<?>> recipes, CallbackInfoReturnable<RecipeMap> info) {
         var kinds = List.of(Viewer.SENT);
-        for (RecipeHolder<?> recipe : recipes) {
+        recipes.listElements().forEach(recipe -> {
             var form = recipe.value().getSerializer();
             if (kinds.contains(recipe.value().getType()) && form.streamCodec() != null) RecipeSynchronization.synchronizeRecipeSerializer(form);
-        }
+        });
     }
 }

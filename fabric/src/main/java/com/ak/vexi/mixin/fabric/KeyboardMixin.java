@@ -25,7 +25,7 @@ abstract class KeyboardMixin {
         return ClientLoader.took(l -> l.typed(screen, e)) || rest.call(screen, e);
     }
 
-    @WrapOperation(method = "preeditCallback", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyboardHandler;submitPreeditEvent(Lnet/minecraft/client/gui/components/events/GuiEventListener;Lnet/minecraft/client/input/PreeditEvent;)V"))
+    @WrapOperation(method = "textEditing", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyboardHandler;submitPreeditEvent(Lnet/minecraft/client/gui/components/events/GuiEventListener;Lnet/minecraft/client/input/PreeditEvent;)V"))
     private void vexi$composing(GuiEventListener to, PreeditEvent e, Operation<Void> rest) {
         if (!(to instanceof Screen screen) || !ClientLoader.took(l -> l.composing(screen, e))) rest.call(to, e);
     }

@@ -400,7 +400,7 @@ final class ShelfTests {
             items.add(s.getItem());
         }
         StringBuilder all = new StringBuilder();
-        Makeable.of(book, RecipeMap.create(h.getLevel().recipeAccess().getRecipes()), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
+        Makeable.of(book, RecipeMap.create(h.getLevel().getServer().reloadableRegistries().lookup().lookupOrThrow(net.minecraft.core.registries.Registries.RECIPE)), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
         return all.toString();
     }
 

@@ -13,18 +13,16 @@ import java.util.function.Consumer;
 
 /** JEI's keys: none of them does anything, as VEXI has its own, but for the few that never could be changed and that pages of other mods ask for. */
 public final class Keys {
-    private static final int LEFT_SHIFT = 340, ESCAPE = 256, ENTER = 257, TAB = 258;
-
     private Keys() {}
 
     public static IInternalKeyMappings make() {
         Map<String, Key> fixed = Map.of(
-                "getLeftClick", new Key(InputConstants.Type.MOUSE.getOrCreate(0)),
-                "getRightClick", new Key(InputConstants.Type.MOUSE.getOrCreate(1)),
-                "getEscapeKey", new Key(InputConstants.Type.KEYSYM.getOrCreate(ESCAPE)),
-                "getEnterKey", new Key(InputConstants.Type.KEYSYM.getOrCreate(ENTER)),
-                "getTabKey", new Key(InputConstants.Type.KEYSYM.getOrCreate(TAB)),
-                "getPauseRecipeCycling", new Key(InputConstants.Type.KEYSYM.getOrCreate(LEFT_SHIFT)));
+                "getLeftClick", new Key(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_LEFT)),
+                "getRightClick", new Key(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT)),
+                "getEscapeKey", new Key(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_ESCAPE)),
+                "getEnterKey", new Key(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_RETURN)),
+                "getTabKey", new Key(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_TAB)),
+                "getPauseRecipeCycling", new Key(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_LSHIFT)));
         Key none = new Key(InputConstants.UNKNOWN);
         return (IInternalKeyMappings) Proxy.newProxyInstance(Keys.class.getClassLoader(), new Class<?>[]{IInternalKeyMappings.class}, (self, method, args) -> switch (method.getName()) {
             case "equals" -> self == args[0];

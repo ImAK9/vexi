@@ -1,5 +1,6 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.book.Fuels;
 import com.ak.vexi.client.Lookups;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddRecipes;
@@ -106,7 +107,7 @@ public final class BridgeTests {
         bus.addListener((RegisterGameTestsEvent event) -> {
             Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Identifier.fromNamespaceAndPath(Bridge.ID, "plain"), new TestEnvironmentDefinition.AllOf(List.of()));
             for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),
-                    new TestData<>(plain, Viewer.id("test/floor"), 400, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
+                    new TestData<>(plain, net.minecraft.world.level.Level.OVERWORLD, Viewer.id("test/floor"), 400, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
         });
     }
 
@@ -122,7 +123,7 @@ public final class BridgeTests {
     static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
-        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items), id -> id);
     }
 
     @SuppressWarnings("unchecked")
@@ -281,7 +282,7 @@ public final class BridgeTests {
             jei.recipes.addRecipes(Core.SQUASH, List.of(recipe));
             if (round == 1) jei.recipes.hideRecipeCategory(Core.SQUASH);
             if (round == 2) jei.recipes.hideRecipes(Core.SQUASH, List.of(recipe));
-            AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(List.of(recipe)));
+            AddRecipes event = new AddRecipes(level.registryAccess(), com.ak.vexi.loader.Loader.map(List.of(recipe)));
             check(h, kinds(h, event, items).contains("testmod:squash"), "without JEI there is a plain page");
             jei.source.claim(event);
             check(h, event.isClaimed(SQUASHING.get()) && !kinds(h, event, items).contains("testmod:squash"), "with it there is none, round " + round);
@@ -291,7 +292,7 @@ public final class BridgeTests {
 
     private static List<String> kinds(GameTestHelper h, AddRecipes event, List<ItemStack> items) {
         var level = h.getLevel();
-        return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().map(k -> k.id().toString()).toList();
+        return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items).stream().map(k -> k.id().toString()).toList();
     }
 
     private static void brewing(GameTestHelper h) {
@@ -337,7 +338,7 @@ public final class BridgeTests {
         jei.source.claim(event);
         check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
         List<ItemStack> items = all(h);
-        Kind<?> crafting = GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
+        Kind<?> crafting = GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
         check(h, crafting.stations().stream().filter(s -> s.is(Items.CRAFTING_TABLE)).count() == 1 && crafting.stations().stream().anyMatch(s -> s.is(Items.CARTOGRAPHY_TABLE)), "a mod's table is a station too, and none is there twice");
     }
 

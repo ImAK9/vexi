@@ -1,5 +1,8 @@
 package com.ak.vexi.find;
 
+import java.util.HashMap;
+import java.util.Map;
+import com.ak.vexi.book.Fuels;
 import com.ak.vexi.Viewer;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.registries.Registries;
@@ -18,8 +21,8 @@ import java.util.function.Consumer;
  * Where things are found: ores in the ground, what blocks and mobs drop, what lies in chests. Only the server knows it; it sends
  * this summary to each player who has the viewer too.
  */
-public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacketPayload {
-    public static final Finds NONE = new Finds(List.of(), List.of());
+public record Finds(List<Ore> ores, List<Source> sources, Map<Item, Fuels.Burn> burns) implements CustomPacketPayload {
+    public static final Finds NONE = new Finds(List.of(), List.of(), Map.of());
 
     /**
      * One ore in one dimension, or in some of its biomes.
@@ -73,7 +76,8 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
 
     public static final Type<Finds> TYPE = new Type<>(Viewer.id("finds"));
     public static final StreamCodec<RegistryFriendlyByteBuf, Finds> STREAM_CODEC = StreamCodec.composite(
-            Ore.CODEC.apply(ByteBufCodecs.list()), Finds::ores, Source.CODEC.apply(ByteBufCodecs.list()), Finds::sources, Finds::new);
+            Ore.CODEC.apply(ByteBufCodecs.list()), Finds::ores, Source.CODEC.apply(ByteBufCodecs.list()), Finds::sources,
+            ByteBufCodecs.map(HashMap::new, ByteBufCodecs.registry(Registries.ITEM), Fuels.Burn.CODEC), Finds::burns, Finds::new);
 
     /** Who wants it when it comes in; set by the client's side, so a server loads none of that. */
     public static Consumer<Finds> listener = f -> {};

@@ -63,7 +63,7 @@ final class FindTests {
     static Finds finds(GameTestHelper h) {
         if (finds == null) {
             long from = System.nanoTime();
-            finds = Finder.read(h.getLevel().getServer().reloadableRegistries().lookup(), WorldPresets.createNormalWorldDimensions(h.getLevel().registryAccess()).dimensions());
+            finds = Finder.read(h.getLevel().getServer().reloadableRegistries().lookup(), WorldPresets.createNormalWorldDimensions(h.getLevel().registryAccess()).dimensions(), java.util.Map.of());
             Viewer.LOG.info("Finds: {} ores, {} in all, in {} ms", finds.ores().size(), finds.size(), (System.nanoTime() - from) / 1_000_000);
         }
         return finds;
@@ -244,8 +244,8 @@ final class FindTests {
         room.forEach(p -> level.setBlock(p, Blocks.STONE.defaultBlockState(), 2));
         RandomSource random = RandomSource.create(7);
         for (String name : List.of("ore_iron", "ore_coal", "ore_lapis")) {
-            var feature = level.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE).getValue(Identifier.withDefaultNamespace(name));
-            int size = ((net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration) feature.config()).size, times = 250, blocks = 0;
+            var feature = level.registryAccess().lookupOrThrow(Registries.FEATURE).getValue(Identifier.withDefaultNamespace(name));
+            int size = ((net.minecraft.world.level.levelgen.feature.AbstractOreFeature) feature).size(), times = 250, blocks = 0;
             for (int i = 0; i < times; i++) {
                 feature.place(level, level.getChunkSource().getGenerator(), random, at);
                 for (BlockPos p : room) if (!level.getBlockState(p).is(Blocks.STONE)) {

@@ -1,5 +1,6 @@
 package com.ak.vexi.test;
 
+import com.ak.vexi.book.Fuels;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
@@ -40,10 +41,10 @@ final class BookTests {
 
     static Book make(GameTestHelper h, Consumer<AddRecipes> more) {
         var level = h.getLevel();
-        AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(level.recipeAccess().getRecipes()));
+        AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(level.getServer().reloadableRegistries().lookup().lookupOrThrow(net.minecraft.core.registries.Registries.RECIPE)));
         more.accept(event);
         List<ItemStack> items = items(h);
-        return Book.make(items, GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items),
+        return Book.make(items, GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items),
                 Loader::name);
     }
 
@@ -121,6 +122,23 @@ final class BookTests {
         check(h, !kinds(book.recipes(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a trim makes a chestplate");
         check(h, kinds(book.uses(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a chestplate takes no trim");
         same(h, kinds(book.recipes(ask(Items.NETHERITE_CHESTPLATE))), List.of("smithing"), "ways to make a netherite chestplate");
+    }
+
+    /** What the server says, and what we take from the game's files if it says nothing. */
+    static void fuels(GameTestHelper h) {
+        var burns = Fuels.read(h.getLevel());
+        same(h, burns.get(Items.COAL), new Fuels.Burn(1600, 1), "coal");
+        same(h, burns.get(Items.LAVA_BUCKET), new Fuels.Burn(20000, 1), "a lava bucket");
+        var files = h.getLevel().getServer().getResourceManager();
+        burns.forEach((item, burn) -> {
+            if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("minecraft")) same(h, Fuels.usual(item, id -> {
+                try (var in = files.openAsReader(id)) {
+                    return com.google.gson.JsonParser.parseReader(in);
+                } catch (java.io.IOException e) {
+                    return null;
+                }
+            }), burn, item + " without the server");
+        });
     }
 
     static void potions(GameTestHelper h) {

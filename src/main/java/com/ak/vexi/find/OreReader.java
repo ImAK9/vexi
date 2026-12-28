@@ -22,7 +22,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
 import net.minecraft.world.level.levelgen.feature.Feature;
-import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
+import net.minecraft.world.level.levelgen.feature.AbstractOreFeature;
+import net.minecraft.world.level.levelgen.feature.OreFeature;
 import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
@@ -114,7 +115,7 @@ public final class OreReader {
     private Placed read(PlacedFeature feature, WorldGenerationContext context) {
         try {
             var configured = feature.feature().value();
-            if (!(configured.config() instanceof OreConfiguration ore) || ore.targetStates.isEmpty()) return NOT;
+            if (!(configured instanceof AbstractOreFeature ore) || ore.targetStates().isEmpty()) return NOT;
             double veins = 1;
             boolean sure = true;
             Dist y = null;
@@ -129,7 +130,7 @@ public final class OreReader {
                 }
             }
             if (y == null) return NOT;   // on the surface, or somewhere only its mod knows
-            return new Placed(ore.targetStates.stream().map(t -> t.state.getBlock()).distinct().toList(), sure ? veins : 0, configured.feature() == Feature.ORE ? sizes.computeIfAbsent(ore.size, OreReader::size) : 0, y);
+            return new Placed(ore.targetStates().stream().map(t -> t.state().getBlock()).distinct().toList(), sure ? veins : 0, configured.getClass() == OreFeature.class ? sizes.computeIfAbsent(ore.size(), OreReader::size) : 0, y);
         } catch (RuntimeException | LinkageError e) {
             return NOT;
         }

@@ -165,7 +165,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
             ItemStack rest = open.getSlot(p.slot).safeInsert(take(player.getInventory(), loose, p));
             if (!rest.isEmpty()) loose.add(rest);
         }
-        for (ItemStack s : loose) if (!s.isEmpty()) player.getInventory().placeItemBackInInventory(s);
+        for (ItemStack s : loose) if (!s.isEmpty()) player.getInventory().placeItemBackInInventory(s, net.minecraft.util.Prediction.SERVER_ONLY);
         open.broadcastChanges();
         return true;
     }
