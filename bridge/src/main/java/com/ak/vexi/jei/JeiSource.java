@@ -21,7 +21,6 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.ITypedIngredient;
-import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocus;
@@ -349,7 +348,7 @@ final class JeiSource implements Source {
         IIngredientRenderer<T> renderer = jei.ingredients.getIngredientRenderer(thing.getType());
         T is = thing.getIngredient();
         return new Topic(List.of(thing.getType().getUid(), helper.getUid(is, UidContext.Recipe)), Component.literal(helper.getDisplayName(is)),
-                (g, x, y) -> renderer.render(g, is, x, y, IIngredientRenderContext.INGREDIENT), List.of(), true, uses -> jei == null ? List.of()
+                (g, x, y) -> renderer.render(g, is, x, y), List.of(), true, uses -> jei == null ? List.of()
                 : find(roles(uses).stream().<IFocus<?>>map(r -> jei.focuses.createFocus(r, thing)).toList(), Vexi.known()));
     }
 

@@ -364,7 +364,7 @@ final class RecipeScreen extends Screen {
     /** A recipe that is a favourite: the page it is on, or the thing's recipes if it is gone. */
     static void open(Saved.Favourite favourite) {
         open(Ask.of(favourite.stack()), false);
-        if (Minecraft.getInstance().screen instanceof RecipeScreen r && !r.look.uses) r.find(favourite);
+        if (Minecraft.getInstance().gui.screen() instanceof RecipeScreen r && !r.look.uses) r.find(favourite);
     }
 
     private void find(Saved.Favourite favourite) {
@@ -472,21 +472,21 @@ final class RecipeScreen extends Screen {
     private static void open(Look look) {
         Minecraft mc = Minecraft.getInstance();
         ViewerClient.OVERLAY.looked(look.ask.stack());
-        if (mc.screen instanceof RecipeScreen r) {
+        if (mc.gui.screen() instanceof RecipeScreen r) {
             if (r.look.same(look)) return;
             r.back.push(r.look);
             r.look = look;
             r.answer();
-        } else if (mc.screen instanceof TreeScreen t) mc.setScreen(new RecipeScreen(t.parent(), t, look));
-        else over(new RecipeScreen(mc.screen, null, look));
+        } else if (mc.gui.screen() instanceof TreeScreen t) mc.gui.setScreen(new RecipeScreen(t.parent(), t, look));
+        else over(new RecipeScreen(mc.gui.screen(), null, look));
     }
 
     /** Opens a screen over a container's. Closing the inventory's clears the result of its small grid on this side only; the menu stays open, so it is put back. */
     static void over(Screen screen) {
         Minecraft mc = Minecraft.getInstance();
-        var menu = mc.screen instanceof AbstractContainerScreen<?> c && c.getMenu() instanceof InventoryMenu m ? m : null;
+        var menu = mc.gui.screen() instanceof AbstractContainerScreen<?> c && c.getMenu() instanceof InventoryMenu m ? m : null;
         ItemStack result = menu == null ? ItemStack.EMPTY : menu.getResultSlot().getItem().copy();
-        mc.setScreen(screen);
+        mc.gui.setScreen(screen);
         if (!result.isEmpty()) menu.getResultSlot().set(result);
     }
 
@@ -1365,7 +1365,7 @@ final class RecipeScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent e) {
         if (e.key() == InputConstants.KEY_BACKSPACE) {
-            if (back.isEmpty() && from != null) minecraft.setScreen(from);
+            if (back.isEmpty() && from != null) minecraft.gui.setScreen(from);
             else if (back.isEmpty()) onClose();
             else {
                 look = back.pop();
@@ -1386,14 +1386,14 @@ final class RecipeScreen extends Screen {
     public void tick() {
         for (Shown s : shown) if (s.live != null && !broken.contains(s.live)) s.live.tick();
         var player = minecraft.player;
-        if (player == null || !player.isAlive()) minecraft.setScreen(null);
-        else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.setScreen(null);   // the server closed the chest
+        if (player == null || !player.isAlive()) minecraft.gui.setScreen(null);
+        else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.gui.setScreen(null);   // the server closed the chest
         else if (++ticks % 20 == 0) lay();   // what the player carries may have changed, and with it the +
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     @Override

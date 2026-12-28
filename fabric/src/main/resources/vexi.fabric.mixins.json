@@ -4,6 +4,6 @@
   "compatibilityLevel": "JAVA_25",
   "minVersion": "0.8",
   "mixins": ["RecipeMapMixin"],
-  "client": ["ContainerScreenMixin", "EffectsMixin", "KeyMappingMixin", "KeyboardMixin", "MinecraftMixin", "MouseMixin", "ScreenMixin"],
+  "client": ["ContainerScreenMixin", "EffectsMixin", "GuiMixin", "KeyMappingMixin", "KeyboardMixin", "MouseMixin", "ScreenMixin"],
   "injectors": {"defaultRequire": 1}
 }

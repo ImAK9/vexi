@@ -43,7 +43,7 @@ final class FillTests {
     static ServerPlayer player(GameTestHelper h, ItemStack... items) {
         ServerPlayer p = Loader.nobody(h.getLevel(), new GameProfile(UUID.randomUUID(), "fill_test"));
         p.setGameMode(GameType.SURVIVAL);
-        p.setPos(h.absoluteVec(TABLE.getCenter()));
+        p.setPos(h.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(TABLE)));
         for (ItemStack s : items) p.getInventory().add(s);
         return p;
     }

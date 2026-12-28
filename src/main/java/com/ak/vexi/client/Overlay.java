@@ -98,7 +98,7 @@ final class Overlay implements ScreenListener {
     }
 
     private void tick() {
-        Screen now = Minecraft.getInstance().screen;
+        Screen now = Minecraft.getInstance().gui.screen();
         if (now == null) {
             before = null;
             if (picking) stop();
@@ -338,7 +338,7 @@ final class Overlay implements ScreenListener {
     void bookChanged() {
         if (making) make();
         else find();
-        Screen now = Minecraft.getInstance().screen;
+        Screen now = Minecraft.getInstance().gui.screen();
         if (now instanceof RecipeScreen r) r.bookChanged();
         else if (now instanceof TreeScreen t) t.bookChanged();
     }
@@ -461,7 +461,7 @@ final class Overlay implements ScreenListener {
             keepGroups();
         }
         placedFor = null;
-        if (Minecraft.getInstance().screen != null && screen != null) place(screen);
+        if (Minecraft.getInstance().gui.screen() != null && screen != null) place(screen);
     }
 
     private void keepGroups() {
@@ -895,7 +895,7 @@ final class Overlay implements ScreenListener {
     // ---- for other mods ----
 
     boolean isListed() {
-        return screen != null && screen == Minecraft.getInstance().screen && ready(screen) && list.size() > 0;
+        return screen != null && screen == Minecraft.getInstance().gui.screen() && ready(screen) && list.size() > 0;
     }
 
     boolean isTyping() {
@@ -923,7 +923,7 @@ final class Overlay implements ScreenListener {
 
     /** window: in the recipe window, else in the list and the favourites. */
     @Nullable Ask under(boolean window) {
-        Screen now = Minecraft.getInstance().screen;
+        Screen now = Minecraft.getInstance().gui.screen();
         if (window ? !(now instanceof RecipeScreen) : !isListed()) return null;
         Minecraft mc = Minecraft.getInstance();
         double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());

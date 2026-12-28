@@ -331,12 +331,12 @@ final class SettingsScreen extends Screen {
     @Override
     public void tick() {
         var player = minecraft.player;
-        if (player != null && (!player.isAlive() || parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu && !(c instanceof CreativeModeInventoryScreen))) minecraft.setScreen(null);   // the server closed the chest
+        if (player != null && (!player.isAlive() || parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu && !(c instanceof CreativeModeInventoryScreen))) minecraft.gui.setScreen(null);   // the server closed the chest
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     @Override

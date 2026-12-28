@@ -148,13 +148,13 @@ final class TreeScreen extends Screen {
     static void open(@Nullable Thing thing) {
         Minecraft mc = Minecraft.getInstance();
         if (thing != null) MyTrees.shown = treeOf(thing);
-        if (mc.screen instanceof TreeScreen t) t.show(MyTrees.shown);
-        else if (mc.screen instanceof RecipeScreen r) {
+        if (mc.gui.screen() instanceof TreeScreen t) t.show(MyTrees.shown);
+        else if (mc.gui.screen() instanceof RecipeScreen r) {
             TreeScreen t = r.from() != null ? r.from() : new TreeScreen(r.parent(), r);
             if (MyTrees.shown != null) t.ready.remove(MyTrees.shown);   // it may have another recipe now
-            mc.setScreen(t);
+            mc.gui.setScreen(t);
             t.show(MyTrees.shown);
-        } else RecipeScreen.over(new TreeScreen(mc.screen, null));
+        } else RecipeScreen.over(new TreeScreen(mc.gui.screen(), null));
     }
 
     /** The tree of a thing, made with this recipe in it. */
@@ -1805,7 +1805,7 @@ final class TreeScreen extends Screen {
             return true;
         }
         if (e.key() == InputConstants.KEY_BACKSPACE) {
-            if (from != null) minecraft.setScreen(from);
+            if (from != null) minecraft.gui.setScreen(from);
             else onClose();
             return true;
         }
@@ -1840,8 +1840,8 @@ final class TreeScreen extends Screen {
     @Override
     public void tick() {
         var player = minecraft.player;
-        if (player == null || !player.isAlive()) minecraft.setScreen(null);
-        else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.setScreen(null);   // the server closed the chest
+        if (player == null || !player.isAlive()) minecraft.gui.setScreen(null);
+        else if (parent instanceof AbstractContainerScreen<?> c && c.getMenu() != player.containerMenu) minecraft.gui.setScreen(null);   // the server closed the chest
         else if (++ticks % 10 == 0 && popup == null && pressed < 0) {
             if (ticks % 20 == 0) offers.clear();   // a mod's + may know of more than the player carries
             Pool now = MyTrees.owned(parent);
@@ -1859,7 +1859,7 @@ final class TreeScreen extends Screen {
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     @Override

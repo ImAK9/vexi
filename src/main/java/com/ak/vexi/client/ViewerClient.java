@@ -415,7 +415,7 @@ public final class ViewerClient {
 
     /** The screen the recipe window or the trees were opened from, or null if neither is open. */
     public static @Nullable Screen behind() {
-        Screen now = Minecraft.getInstance().screen;
+        Screen now = Minecraft.getInstance().gui.screen();
         return now instanceof RecipeScreen r ? r.parent() : now instanceof TreeScreen t ? t.parent() : null;
     }
 

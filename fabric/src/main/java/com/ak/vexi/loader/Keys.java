@@ -78,7 +78,7 @@ public final class Keys {
         }
 
         private boolean isNow() {
-            return playing == (Minecraft.getInstance().screen == null);
+            return playing == (Minecraft.getInstance().gui.screen() == null);
         }
 
         @Override

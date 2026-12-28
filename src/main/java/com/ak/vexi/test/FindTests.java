@@ -146,7 +146,7 @@ final class FindTests {
             ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
             if (level > 0) sword.enchant(looting, level);
             player.setItemSlot(EquipmentSlot.MAINHAND, sword);
-            for (EntityType<?> type : List.of(EntityType.BLAZE, EntityType.COW, EntityType.SKELETON, EntityType.WITHER_SKELETON, EntityType.ENDERMAN, EntityType.WITCH, EntityType.ZOMBIE, EntityType.EVOKER, EntityType.CHICKEN)) {
+            for (EntityType<?> type : List.of(net.minecraft.world.entity.EntityTypes.BLAZE, net.minecraft.world.entity.EntityTypes.COW, net.minecraft.world.entity.EntityTypes.SKELETON, net.minecraft.world.entity.EntityTypes.WITHER_SKELETON, net.minecraft.world.entity.EntityTypes.ENDERMAN, net.minecraft.world.entity.EntityTypes.WITCH, net.minecraft.world.entity.EntityTypes.ZOMBIE, net.minecraft.world.entity.EntityTypes.EVOKER, net.minecraft.world.entity.EntityTypes.CHICKEN)) {
                 var source = h.getLevel().damageSources().playerAttack(player);
                 Identifier id = type.getDefaultLootTable().get().identifier();
                 LootParams params = new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.THIS_ENTITY, type.create(h.getLevel(), EntitySpawnReason.COMMAND)).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
@@ -177,12 +177,12 @@ final class FindTests {
         same(h, r.block(Blocks.GRAVEL).stream().filter(l -> l.item().is(Items.GRAVEL)).toList().size(), 0, "gravel from gravel");
         same(h, one(h, r.block(Blocks.CARROTS), Items.CARROT).levels().getLast().high(), 8, "the most carrots with Fortune III");
         same(h, one(h, r.block(Blocks.CAVE_VINES), Items.GLOW_BERRIES).only(), Finds.STATE, "what glow berries need");
-        Finds.Loot rod = one(h, r.mob(EntityType.BLAZE), Items.BLAZE_ROD);
+        Finds.Loot rod = one(h, r.mob(net.minecraft.world.entity.EntityTypes.BLAZE), Items.BLAZE_ROD);
         same(h, rod.only(), Finds.PLAYER, "what a blaze rod needs");
         same(h, rod.levels().stream().map(l -> l.low() + "-" + l.high()).toList(), List.of("0-1", "0-2", "0-3", "0-4"), "blaze rods with Looting");
         check(h, Math.abs(rod.any() - 0.5) < 0.001, "a blaze gives a rod " + rod.any());
-        same(h, one(h, r.mob(EntityType.WITCH), Items.GLOWSTONE_DUST).levels().getFirst().high(), 6, "the most glowstone from a witch, who may give some three times");
-        same(h, percents(one(h, r.mob(EntityType.WITHER_SKELETON), Items.WITHER_SKELETON_SKULL)), List.of(25, 35, 45, 55), "skulls, in thousandths");
+        same(h, one(h, r.mob(net.minecraft.world.entity.EntityTypes.WITCH), Items.GLOWSTONE_DUST).levels().getFirst().high(), 6, "the most glowstone from a witch, who may give some three times");
+        same(h, percents(one(h, r.mob(net.minecraft.world.entity.EntityTypes.WITHER_SKELETON), Items.WITHER_SKELETON_SKULL)), List.of(25, 35, 45, 55), "skulls, in thousandths");
         same(h, one(h, r.block(Blocks.GLASS), Items.GLASS).only(), Finds.SILK, "what glass needs");
         same(h, one(h, r.block(Blocks.OAK_LEAVES), Items.OAK_LEAVES).only(), Finds.SILK | Finds.SHEARS, "what leaves need");
         same(h, percents(one(h, r.block(Blocks.OAK_LEAVES), Items.OAK_SAPLING)).getFirst(), 50, "saplings, in thousandths");
@@ -191,9 +191,9 @@ final class FindTests {
         same(h, iron.levels().stream().map(Finds.Level::high).toList(), List.of(1, 2, 3, 4), "raw iron with Fortune");
         same(h, one(h, r.block(Blocks.IRON_ORE), Items.IRON_ORE).only(), Finds.SILK, "what iron ore needs to stay whole");
         for (Block plain : List.of(Blocks.DIRT, Blocks.OAK_SLAB, Blocks.OAK_DOOR, Blocks.OAK_PLANKS, Blocks.TNT, Blocks.CANDLE, Blocks.RESIN_CLUMP)) same(h, r.block(plain).size(), 0, "news about " + plain);
-        check(h, one(h, r.mob(EntityType.SLIME), Items.SLIME_BALL).is(Finds.UNSURE), "only small slimes drop balls, and we say more");
-        check(h, one(h, r.mob(EntityType.SHEEP), Items.WHITE_WOOL).is(Finds.UNSURE), "white wool from any sheep");
-        check(h, !one(h, r.mob(EntityType.COW), Items.BEEF).is(Finds.UNSURE), "beef is not sure");
+        check(h, one(h, r.mob(net.minecraft.world.entity.EntityTypes.SLIME), Items.SLIME_BALL).is(Finds.UNSURE), "only small slimes drop balls, and we say more");
+        check(h, one(h, r.mob(net.minecraft.world.entity.EntityTypes.SHEEP), Items.WOOL.white()).is(Finds.UNSURE), "white wool from any sheep");
+        check(h, !one(h, r.mob(net.minecraft.world.entity.EntityTypes.COW), Items.BEEF).is(Finds.UNSURE), "beef is not sure");
         check(h, r.chest(Identifier.parse("minecraft:chests/simple_dungeon")).stream().anyMatch(l -> l.item().is(Items.ENCHANTED_BOOK)), "no enchanted book in a dungeon");
         check(h, finds(h).sources().stream().noneMatch(s -> s.id().getPath().equals("chests/trial_chambers/reward_common")), "a part of a chest's loot is shown as a chest");
     }

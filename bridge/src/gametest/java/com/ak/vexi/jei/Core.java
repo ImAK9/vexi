@@ -59,7 +59,6 @@ import mezz.jei.library.recipes.RecipeManagerInternal;
 import mezz.jei.library.transfer.RecipeTransferHandlerHelper;
 import mezz.jei.neoforge.platform.FluidHelper;
 import net.mezzdev.config.api.sorting.ISortingConfig;
-import net.mezzdev.config.api.sorting.ISortingSnapshot;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -322,12 +321,12 @@ final class Core {
         });
         StackHelper stacks = new StackHelper(subtypes);
         transfers = new RecipeTransferRegistration(stacks, new RecipeTransferHandlerHelper(stacks, ingredients, crafting, server), helpers, server);
-        screens = new GuiHandlerRegistration(helpers, ingredients);
+        screens = new GuiHandlerRegistration(helpers);
         ready();
     }
 
     void ready() {
-        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper()));
+        source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper(ingredients)));
     }
 
     /** All that JEI itself puts in for the game: crafting with what it takes apart, and brewing. */
@@ -414,27 +413,6 @@ final class Core {
         }
 
         @Override
-        public ISortingSnapshot<String> getSnapshot(java.util.Collection<String> all) {
-            List<String> order = List.copyOf(all);
-            return new ISortingSnapshot<>() {
-                @Override
-                public List<String> getSortedValues() {
-                    return order;
-                }
-
-                @Override
-                public boolean isVisible(String value) {
-                    return true;
-                }
-
-                @Override
-                public Comparator<String> getComparator() {
-                    return Comparator.comparingInt(order::indexOf);
-                }
-            };
-        }
-
-        @Override
         public List<String> getDefaultSortedValues(java.util.Collection<String> all) {
             return List.copyOf(all);
         }
@@ -446,7 +424,7 @@ final class Core {
 
         @Override
         public Comparator<String> getComparator(java.util.Collection<String> all) {
-            return getSnapshot(all).getComparator();
+            return Comparator.comparingInt(List.copyOf(all)::indexOf);
         }
 
         @Override

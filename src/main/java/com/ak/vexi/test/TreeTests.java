@@ -225,7 +225,7 @@ final class TreeTests {
 
     static void usual(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
-        for (Item i : List.of(Items.IRON_INGOT, Items.DIAMOND, Items.OAK_LOG, Items.COAL, Items.WHITE_WOOL, Items.SLIME_BALL, Items.REDSTONE, Items.BONE, Items.LEATHER, Items.WHEAT))
+        for (Item i : List.of(Items.IRON_INGOT, Items.DIAMOND, Items.OAK_LOG, Items.COAL, Items.WOOL.white(), Items.SLIME_BALL, Items.REDSTONE, Items.BONE, Items.LEATHER, Items.WHEAT))
             check(h, ways.usual(t(i)) == null, i + " is broken down");
         Map<Item, Item> from = Map.of(Items.IRON_NUGGET, Items.IRON_INGOT, Items.IRON_BLOCK, Items.IRON_INGOT, Items.GLASS, Items.SAND, Items.BONE_MEAL, Items.BONE, Items.DRIED_KELP, Items.KELP, Items.OAK_PLANKS, Items.OAK_LOG);
         from.forEach((made, of) -> {

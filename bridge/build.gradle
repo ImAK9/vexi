@@ -9,7 +9,7 @@ version = bridge_version
 group = mod_group_id
 
 base {
-    archivesName = bridge_id
+    archivesName = "${bridge_id}-${minecraft_version}"
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)

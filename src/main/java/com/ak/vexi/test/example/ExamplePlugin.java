@@ -23,6 +23,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.BlockItemTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -133,7 +134,7 @@ public final class ExamplePlugin implements Plugin {
         recipes.hide(ResourceKey.create(Registries.RECIPE, Identifier.withDefaultNamespace("bread")));
         recipes.hideKind(Identifier.withDefaultNamespace("fuel"));
         recipes.change(Identifier.withDefaultNamespace("stonecutting"), (page, recipe, key) ->
-                page.slots().getLast().items().getFirst().is(ItemTags.STAIRS) ? null : page);
+                page.slots().getLast().items().getFirst().is(BlockItemTags.STAIRS.item()) ? null : page);
         // </wiki>
         // <wiki before>
         recipes.putBefore(PRESS, Identifier.withDefaultNamespace("crafting"));

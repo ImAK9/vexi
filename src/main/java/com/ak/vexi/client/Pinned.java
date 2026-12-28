@@ -68,7 +68,7 @@ final class Pinned {
             stale = true;
             return;
         }
-        if (mc.screen != null) {   // it does not show, and the trees may change
+        if (mc.gui.screen() != null) {   // it does not show, and the trees may change
             stale = true;
             return;
         }
@@ -124,7 +124,7 @@ final class Pinned {
 
     static void draw(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
-        if (pin == null || hidden || mc.screen != null || mc.options.hideGui || mc.player == null || mc.getDebugOverlay().showDebugScreen()) return;
+        if (pin == null || hidden || mc.gui.screen() != null || mc.gui.hud.isHidden() || mc.player == null || mc.getDebugOverlay().showDebugScreen()) return;
         boolean right = MyTrees.trees.pinRight;
         int top = 4;
         if (right) for (MobEffectInstance e : mc.player.getActiveEffects()) if (e.showIcon()) top = Math.max(top, e.getEffect().value().isBeneficial() ? 28 : 54);

@@ -127,7 +127,7 @@ final class ApiTests {
         same(h, book.making(Ask.of(Items.BREAD)).size(), 0, "ways to make bread");
         check(h, !plain.making(Ask.of(Items.BREAD)).isEmpty(), "bread can not be made at all");
         same(h, book.all(game("fuel")).size(), 0, "fuels");
-        check(h, book.all(game("stonecutting")).stream().noneMatch(e -> e.page().slots().getLast().items().getFirst().is(net.minecraft.tags.ItemTags.STAIRS)), "stairs are still cut");
+        check(h, book.all(game("stonecutting")).stream().noneMatch(e -> e.page().slots().getLast().items().getFirst().is(net.minecraft.tags.BlockItemTags.STAIRS.item())), "stairs are still cut");
         check(h, !book.all(game("stonecutting")).isEmpty(), "nothing is cut");
         same(h, book.making(Ask.of(Items.BEACON)).stream().filter(e -> e.kind().id().equals(Builds.ID)).count(), 1L, "the beacon's blocks");
     }
