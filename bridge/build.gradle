@@ -2,6 +2,7 @@
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev'
+    id 'me.modmuss50.mod-publish-plugin'
 }
 
 version = mod_version
@@ -109,4 +110,31 @@ tasks.withType(Jar).configureEach {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+// gradlew :bridge:publishMods: the tests, then a rehearsal that lays into build/publishMods what CurseForge would get.
+// With -Psend it is uploaded, as a beta. Needs CURSEFORGE_TOKEN and curseforge_bridge in gradle.properties.
+var send = providers.gradleProperty('send').present
+var curseforgeId = curseforge_bridge
+publishMods {
+    file = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    type = BETA
+    displayName = "${bridge_name} ${mod_version}"
+    changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/bridge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
+    modLoaders.add('neoforge')
+    dryRun = !send
+    curseforge {
+        projectId = curseforgeId
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_25)
+        client = true
+        server = true
+        requires(curseforge_vexi_slug)
+    }
+}
+tasks.named('publishCurseforge') {
+    dependsOn 'check', 'runGameTestServer'
+    mustRunAfter ':publishCurseforge'   // it needs VEXI there
+    doFirst { if (send && curseforgeId.isBlank()) throw new GradleException('curseforge_bridge in gradle.properties is still empty') }
 }

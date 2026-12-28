@@ -2,6 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.150'
     id 'idea'
+    id 'me.modmuss50.mod-publish-plugin' version '2.2.1'
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -96,3 +97,28 @@ var checkApi = tasks.register('checkApi', JavaCompile) {
 }
 tasks.named('assemble') { dependsOn apiJar, apiSources }
 tasks.named('check') { dependsOn checkApi }
+
+// gradlew :publishMods: the tests, then a rehearsal that lays into build/publishMods what CurseForge would get.
+// With -Psend it is uploaded, as a beta. Needs CURSEFORGE_TOKEN and curseforge_vexi in gradle.properties.
+var send = providers.gradleProperty('send').present
+var curseforgeId = curseforge_vexi
+publishMods {
+    file = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    type = BETA
+    displayName = "${mod_name} ${mod_version}"
+    changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
+    modLoaders.add('neoforge')
+    dryRun = !send
+    curseforge {
+        projectId = curseforgeId
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_25)
+        client = true
+        server = true
+    }
+}
+tasks.named('publishCurseforge') {
+    dependsOn 'check', 'runGameTestServer'
+    doFirst { if (send && curseforgeId.isBlank()) throw new GradleException('curseforge_vexi in gradle.properties is still empty') }
+}
