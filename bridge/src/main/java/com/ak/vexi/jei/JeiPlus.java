@@ -101,7 +101,7 @@ final class JeiPlus {
     private static List<Component> lines(IRecipeTransferError error) {
         Tip tip = new Tip(new ArrayList<>());
         error.getTooltip(tip);
-        return tip.lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : (Component) Component.literal(t.getString())).toList();
+        return tip.lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : (Component) Component.literal(t.getString(1000))).toList();
     }
 
     /** What a mod writes into JEI's tooltip. */

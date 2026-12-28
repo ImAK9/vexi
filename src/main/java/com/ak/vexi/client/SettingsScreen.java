@@ -243,8 +243,9 @@ final class SettingsScreen extends Screen {
     // ---- drawing ----
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float a) {
-        super.extractBackground(g, mx, my, a);
+    public void extractBackground(GuiGraphicsExtractor g) {
+        super.extractBackground(g);
+        int mx = g.mouseX(), my = g.mouseY();
         Draw.panel(g, left, top, wide, high);
         g.fill(left + 7, top + 26, left + wide - 7, top + 27, Draw.LINE);
         int below = top + HEAD + MOST * LINE;
@@ -301,10 +302,11 @@ final class SettingsScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float a) {
+        protected void extractContents(GuiGraphicsExtractor g) {
+            int mx = g.mouseX();
             setMessage(says.get());
             boolean on = chosen == null || chosen.getAsBoolean();
-            if (on || isHoveredOrFocused()) g.fill(getX(), getY(), getX() + width, getY() + height, chosen == null && isHoveredOrFocused() ? Draw.LIGHT : on ? CHOSEN : 0x40FFFFFF);
+            if (on || (isHovered() || isFocused())) g.fill(getX(), getY(), getX() + width, getY() + height, chosen == null && (isHovered() || isFocused()) ? Draw.LIGHT : on ? CHOSEN : 0x40FFFFFF);
             if (on) g.outline(getX(), getY(), width, height, Draw.MID);
             int room = width - (number ? 28 : 6), w = font.width(getMessage());
             if (w <= room) g.text(font, getMessage(), getX() + (width - w) / 2, getY() + 4, on ? Draw.TEXT : Draw.SOFT, false);

@@ -793,8 +793,9 @@ final class TreeScreen extends Screen {
     // ---- drawing ----
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float a) {
-        super.extractRenderState(g, mx, my, a);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        super.extractRenderState(g);
+        int mx = g.mouseX(), my = g.mouseY();
         long now = Util.getMillis();
         boolean free = popup == null;
         Draw.panel(g, 6, 6, listWidth(), height - 12);
@@ -833,7 +834,7 @@ final class TreeScreen extends Screen {
         head(g, mx, my, now);
         list(g, mx, my, now);
         if (factory != null) factory.drawFoot(g, mx, my, free, now);
-        if (edit != null && popup == null) edit.extractRenderState(g, mx, my, a);
+        if (edit != null && popup == null) edit.extractRenderState(g);
         if (held != null && far && held.tree != null) {
             g.nextStratum();
             icon(held.tree.thing, g, mx - 8, my - 8, now);
@@ -841,7 +842,7 @@ final class TreeScreen extends Screen {
         if (popup != null) {
             g.nextStratum();
             popup.draw(g, mx, my, now);
-            if (edit != null) edit.extractRenderState(g, mx, my, a);
+            if (edit != null) edit.extractRenderState(g);
         } else if (onChests) lines(g, List.of(Component.translatable(MyTrees.trees.chests ? "vexi.tree.chests_tip" : "vexi.tree.chests_off_tip"), Component.translatable("vexi.tree.chests_seen")), mx, my);
         else if (under != null && !far) tip(g, under, mx, my);
     }
@@ -1451,7 +1452,7 @@ final class TreeScreen extends Screen {
     // ---- changing the list ----
 
     private void sound() {
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
     }
 
     /** A text field over a place. */

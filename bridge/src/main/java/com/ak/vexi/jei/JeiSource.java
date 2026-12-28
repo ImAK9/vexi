@@ -52,7 +52,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -156,7 +156,7 @@ final class JeiSource implements Source {
         List<IFocus<?>> focuses = new ArrayList<>();
         for (RecipeIngredientRole role : roles(uses)) {
             if (!ask.stack().isEmpty()) focuses.add(jei.focuses.createFocus(role, VanillaTypes.ITEM_STACK, ask.stack()));
-            if (!ask.fluid().isSame(Fluids.EMPTY)) focuses.add(jei.focuses.createFocus(role, NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidType.BUCKET_VOLUME)));
+            if (ask.fluid() != Fluids.EMPTY) focuses.add(jei.focuses.createFocus(role, NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidInstance.BUCKET_VOLUME)));
         }
         return focuses.isEmpty() ? List.of() : find(focuses, book);
     }

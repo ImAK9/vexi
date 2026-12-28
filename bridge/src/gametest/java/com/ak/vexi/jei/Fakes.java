@@ -27,9 +27,9 @@ final class Fakes {
 
         Bench(Inventory inventory) {
             super(null, 1);
-            for (int i = 0; i < 9; i++) addSlot(new Slot(grid, i, 0, 0));
-            for (int i = 0; i < 9; i++) addSlot(new Slot(chest, i, 0, 0));
-            for (int i = 0; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
+            for (int i = 0; i < 9; i++) addSlot(new Slot(grid, i, 0, 0, Slot.Section.INPUT));
+            for (int i = 0; i < 9; i++) addSlot(new Slot(chest, i, 0, 0, Slot.Section.CONTAINER));
+            for (int i = 0; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0, i < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY));
         }
 
         @Override

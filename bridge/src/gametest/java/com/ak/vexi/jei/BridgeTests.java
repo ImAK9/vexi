@@ -171,7 +171,7 @@ public final class BridgeTests {
         var page = made.recipe().apply(0);
         check(h, page.live() != null && page.page().width() == 150 && page.page().height() == 40 && page.page().slots().isEmpty(), "it draws itself, 150 by 40");
         page.live().place(100, 50);
-        check(h, page.live().under(100 + 21 + 4, 50 + 5).fluid().isSame(Fluids.LAVA) && page.live().under(100 + 105, 50 + 5).stack().is(Items.HEAVY_CORE) && page.live().under(100 + 60, 50 + 5) == null, "what the mouse is on can be looked up");
+        check(h, page.live().under(100 + 21 + 4, 50 + 5).fluid() == Fluids.LAVA && page.live().under(100 + 105, 50 + 5).stack().is(Items.HEAVY_CORE) && page.live().under(100 + 60, 50 + 5) == null, "what the mouse is on can be looked up");
         page.live().tick();
         check(h, tab(h, jei.source.find(ask(Items.GOLD_INGOT), true, book), "testmod:press").count() == 1, "gold goes into one");
         check(h, tab(h, jei.source.find(Ask.of(new FluidStack(Fluids.LAVA, 1)), true, book), "testmod:press").count() == 1, "lava goes into one");

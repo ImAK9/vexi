@@ -25,7 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -258,13 +258,13 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
 
     static <T> @Nullable T as(@Nullable Ask ask, IIngredientType<T> type) {
         if (ask == null || ask.isEmpty()) return null;
-        if (type.equals(NeoForgeTypes.FLUID_STACK)) return ask.fluid().isSame(Fluids.EMPTY) ? null : type.getCastIngredient(new FluidStack(ask.fluid(), FluidType.BUCKET_VOLUME));
+        if (type.equals(NeoForgeTypes.FLUID_STACK)) return ask.fluid() == Fluids.EMPTY ? null : type.getCastIngredient(new FluidStack(ask.fluid(), FluidInstance.BUCKET_VOLUME));
         return ask.stack().isEmpty() ? null : type.getCastIngredient(ask.stack());
     }
 
     private static Optional<ITypedIngredient<?>> typed(IIngredientManager all, Ask ask) {
         if (ask.stuff() != null) return Optional.empty();   // JEI does not know it
-        return (ask.stack().isEmpty() ? all.createTypedIngredient(NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidType.BUCKET_VOLUME), false) : all.createTypedIngredient(VanillaTypes.ITEM_STACK, ask.stack().copy(), false)).map(t -> t);
+        return (ask.stack().isEmpty() ? all.createTypedIngredient(NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidInstance.BUCKET_VOLUME), false) : all.createTypedIngredient(VanillaTypes.ITEM_STACK, ask.stack().copy(), false)).map(t -> t);
     }
 
     /** Where the window of a screen with slots is: other mods' places are told from its corner. */

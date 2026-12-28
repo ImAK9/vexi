@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractContainerScreen.class)
 abstract class ContainerScreenMixin {
     @Inject(method = "extractCarriedItem", at = @At("HEAD"))
-    private void vexi$draw(GuiGraphicsExtractor g, int mx, int my, CallbackInfo info) {
-        ClientLoader.tell(l -> l.draw((AbstractContainerScreen<?>) (Object) this, g, mx, my));
+    private void vexi$draw(GuiGraphicsExtractor g, CallbackInfo info) {
+        ClientLoader.tell(l -> l.draw((AbstractContainerScreen<?>) (Object) this, g, g.mouseX(), g.mouseY()));
     }
 }

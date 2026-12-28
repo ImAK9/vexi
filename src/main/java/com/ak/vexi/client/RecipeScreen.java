@@ -775,8 +775,9 @@ final class RecipeScreen extends Screen {
     // ---- drawing ----
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float a) {
-        super.extractRenderState(g, mx, my, a);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        super.extractRenderState(g);
+        int mx = g.mouseX(), my = g.mouseY();
         long now = Util.getMillis();
         for (int i = firstTab; i < Math.min(tabs.size(), firstTab + TABS); i++) if (i != look.tab) tab(g, i, false, now);
         side(g, mx, my, now);
@@ -903,7 +904,7 @@ final class RecipeScreen extends Screen {
     /** Without colours of its own: names are often bright, made for dark tooltips, and can not be read on the light window. */
     private static Component plain(Component text) {
         net.minecraft.network.chat.MutableComponent out = Component.empty();
-        text.visit((style, part) -> {
+        text.visitUnbounded((style, part) -> {
             out.append(Component.literal(part.replaceAll("\u00a7[0-9a-fA-F]", "")).withStyle(style.withColor((net.minecraft.network.chat.TextColor) null)));
             return java.util.Optional.empty();
         }, net.minecraft.network.chat.Style.EMPTY);
@@ -1346,7 +1347,7 @@ final class RecipeScreen extends Screen {
     }
 
     private void click() {
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
     }
 
     private void choose(int tab) {

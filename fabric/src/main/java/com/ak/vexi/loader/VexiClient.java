@@ -39,7 +39,7 @@ public final class VexiClient implements ClientModInitializer {
             }
         });
         ClientTooltipComponentCallback.EVENT.register(t -> pictures.containsKey(t.getClass()) ? pictures.get(t.getClass()).apply(t) : null);
-        HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS, Viewer.id("pinned"), (g, time) -> ViewerClient.pinned(g));
+        HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS, Viewer.id("pinned"), ViewerClient::pinned);
         ClientPlayNetworking.registerGlobalReceiver(Finds.TYPE, (finds, context) -> Finds.listener.accept(finds));
         // Only a server knows which forms of recipes it will send, but it asks first which ones we take: all. Our own world's server said it already.
         ClientConfigurationConnectionEvents.INIT.register((connection, client) -> {

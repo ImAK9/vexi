@@ -59,7 +59,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
     }
 
     public boolean isEmpty() {
-        return stack.isEmpty() && fluid.isSame(Fluids.EMPTY) && stuff == null;
+        return stack.isEmpty() && fluid == Fluids.EMPTY && stuff == null;
     }
 
     /** What makes this stack different from others of the same item, or null. See {@link AddItems#variants}. */
@@ -87,7 +87,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
     /** Is it in this slot? */
     public boolean in(Slot slot) {
         if (slot.stuff() != null) return stuff != null && stuff.id().equals(slot.stuff().id());
-        if (!slot.fluid().isEmpty()) return !fluid.isSame(Fluids.EMPTY) && fluid.isSame(slot.fluid().getFluid());
+        if (!slot.fluid().isEmpty()) return fluid != Fluids.EMPTY && fluid == slot.fluid().getFluid();
         if (stack.isEmpty()) return false;
         for (ItemStack s : slot.items()) if (is(s)) return true;
         return false;

@@ -49,7 +49,7 @@ final class ScreenTests {
 
                 @Override
                 public void accept(I got) {
-                    heard.add("got " + (got instanceof ItemStack s ? s.getItem() : ((net.neoforged.neoforge.fluids.FluidStack) got).getFluid().getFluidType()));
+                    heard.add("got " + (got instanceof ItemStack s ? s.getItem() : net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(((net.neoforged.neoforge.fluids.FluidStack) got).getFluid())));
                 }
             });
         }

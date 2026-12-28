@@ -334,7 +334,7 @@ public final class Book implements Known {
             }
             if (!exact.isEmpty() || ask.strict()) byItem = exact.toIntArray();
         }
-        int[] byFluid = ask.fluid().isSame(Fluids.EMPTY) ? null : map.get(ask.fluid());
+        int[] byFluid = ask.fluid() == Fluids.EMPTY ? null : map.get(ask.fluid());
         if (byItem == null) return byFluid == null ? new int[0] : byFluid;
         if (byFluid == null) return byItem;
         int[] both = Arrays.copyOf(byItem, byItem.length + byFluid.length);

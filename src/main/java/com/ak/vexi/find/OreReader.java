@@ -20,7 +20,7 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
-import net.minecraft.world.level.levelgen.WorldGenerationContext;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.AbstractOreFeature;
 import net.minecraft.world.level.levelgen.feature.OreFeature;
@@ -75,8 +75,8 @@ public final class OreReader {
 
     private List<Finds.Ore> dimension(Identifier id, LevelStem stem) {
         var type = stem.type().value();
-        WorldGenerationContext context = new WorldGenerationContext(stem.generator(), LevelHeightAccessor.create(type.minY(), type.height()));
-        int bottom = context.getMinGenY(), top = bottom + context.getGenDepth();
+        VerticalAnchor.Context context = VerticalAnchor.Context.from(stem.generator(), LevelHeightAccessor.create(type.minY(), type.height()));
+        int bottom = context.minY(), top = bottom + context.height();
         Map<PlacedFeature, Placed> read = new IdentityHashMap<>();
         // each ore, with the biomes that have it, by exactly what they place of it
         Map<Set<Block>, Map<List<Placed>, List<Identifier>>> ores = new LinkedHashMap<>();
@@ -112,7 +112,7 @@ public final class OreReader {
 
     private static final Placed NOT = new Placed(List.of(), 0, 0, Dist.ZERO);
 
-    private Placed read(PlacedFeature feature, WorldGenerationContext context) {
+    private Placed read(PlacedFeature feature, VerticalAnchor.Context context) {
         try {
             var configured = feature.feature().value();
             if (!(configured instanceof AbstractOreFeature ore) || ore.targetStates().isEmpty()) return NOT;
@@ -174,7 +174,7 @@ public final class OreReader {
 
     // ---- heights ----
 
-    private Dist heights(JsonElement e, WorldGenerationContext context) {
+    private Dist heights(JsonElement e, VerticalAnchor.Context context) {
         if (!e.isJsonObject() || !e.getAsJsonObject().has("type")) return Dist.of(anchor(e, context));
         JsonObject o = e.getAsJsonObject();
         int min = o.has("min_inclusive") ? anchor(o.get("min_inclusive"), context) : 0, max = o.has("max_inclusive") ? anchor(o.get("max_inclusive"), context) : 0;
@@ -210,7 +210,7 @@ public final class OreReader {
                     Dist d = heights(x.getAsJsonObject().get("data"), context);
                     all = all == null ? d : d.or(weight / sum, all);
                 }
-                return all == null ? Dist.of(context.getMinGenY()) : all;
+                return all == null ? Dist.of(context.minY()) : all;
             }
             default -> {
                 return tried(HeightProvider.CODEC.parse(ops, e).getOrThrow(), context);
@@ -219,10 +219,10 @@ public final class OreReader {
     }
 
     /** A mod's own way: tried many times, and smoothed. */
-    private static Dist tried(HeightProvider heights, WorldGenerationContext context) {
+    private static Dist tried(HeightProvider heights, VerticalAnchor.Context context) {
         RandomSource random = RandomSource.create(1);
-        int bottom = context.getMinGenY(), near = 4;
-        double[] p = new double[context.getGenDepth()];
+        int bottom = context.minY(), near = 4;
+        double[] p = new double[context.height()];
         int times = 50_000;
         for (int i = 0; i < times; i++) {
             int at = heights.sample(random, context) - bottom;
@@ -231,11 +231,12 @@ public final class OreReader {
         return new Dist(bottom, p);
     }
 
-    private static int anchor(JsonElement e, WorldGenerationContext context) {
+    private static int anchor(JsonElement e, VerticalAnchor.Context context) {
         JsonObject o = e.getAsJsonObject();
         if (o.has("absolute")) return o.get("absolute").getAsInt();
-        if (o.has("above_bottom")) return context.getMinGenY() + o.get("above_bottom").getAsInt();
-        return context.getMinGenY() + context.getGenDepth() - 1 - o.get("below_top").getAsInt();
+        if (o.has("above_bottom")) return context.minY() + o.get("above_bottom").getAsInt();
+        if (o.has("relative_to_sea_level")) return context.seaLevel() + o.get("relative_to_sea_level").getAsInt();
+        return context.minY() + context.height() - 1 - o.get("below_top").getAsInt();
     }
 
     // ---- how big a vein is ----
@@ -279,7 +280,7 @@ public final class OreReader {
     public static List<String> compareHeights(HolderLookup.Provider registries, LevelStem stem, int times) {
         OreReader reader = new OreReader(registries, b -> List.of());
         var type = stem.type().value();
-        WorldGenerationContext context = new WorldGenerationContext(stem.generator(), LevelHeightAccessor.create(type.minY(), type.height()));
+        VerticalAnchor.Context context = VerticalAnchor.Context.from(stem.generator(), LevelHeightAccessor.create(type.minY(), type.height()));
         List<String> bad = new ArrayList<>();
         int[] seen = {0};
         registries.lookupOrThrow(Registries.PLACED_FEATURE).listElements().forEach(f -> {

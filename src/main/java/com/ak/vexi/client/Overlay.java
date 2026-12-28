@@ -572,7 +572,7 @@ final class Overlay implements ScreenListener {
                 if (shown[at].cell.folds()) group = shown[at].cell;
             }
             if (cells.isEmpty() && ClientBook.book().shelf.size() > 0) g.centeredText(font, Component.translatable(making ? "vexi.nothing_to_make" : "vexi.nothing_found"), mid, list.y() + 6, 0xFFA8A8A8);
-            search.extractRenderState(g, mx, my, 0);
+            search.extractRenderState(g);
             int over = picking ? -1 : button(mx, my);
             if (picking) {
                 int x = search.getX() + search.getWidth() + 2, y = search.getY();
@@ -801,7 +801,7 @@ final class Overlay implements ScreenListener {
     }
 
     private static void click() {
-        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1));
+        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK));
     }
 
     /** Switches cheat mode, where the player may cheat. */

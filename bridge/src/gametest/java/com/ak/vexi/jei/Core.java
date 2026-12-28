@@ -225,7 +225,7 @@ final class Core {
 
         @Override
         @SuppressWarnings("removal")
-        public List<Component> getTooltip(T thing, TooltipFlag flag) {
+        public List<Component> getTooltip(T thing, net.minecraft.world.item.Item.TooltipContext context, net.minecraft.world.entity.player.@org.jspecify.annotations.Nullable Player player, TooltipFlag flag) {
             return List.of();
         }
     }

@@ -118,7 +118,7 @@ public final class ClientLoader {
         bus.addListener((ScreenEvent.Opening e) -> l.opening(e.getNewScreen()));
         bus.addListener((ScreenEvent.Init.Post e) -> l.placed(e.getScreen()));
         bus.addListener((ScreenEvent.Closing e) -> l.closing(e.getScreen()));
-        bus.addListener((ScreenEvent.Render.Foreground e) -> l.draw(e.getScreen(), e.getGuiGraphics(), e.getMouseX(), e.getMouseY()));
+        bus.addListener((ScreenEvent.Render.Foreground e) -> l.draw(e.getScreen(), e.getGuiGraphics(), e.getGuiGraphics().mouseX(), e.getGuiGraphics().mouseY()));
         bus.addListener((ScreenEvent.RenderInventoryMobEffects e) -> {
             if (l.smallEffects()) e.setCompact(true);
         });
@@ -165,7 +165,7 @@ public final class ClientLoader {
 
     /** The slot under the mouse. */
     public static @Nullable Slot hovered(AbstractContainerScreen<?> screen) {
-        return screen.getHoveredSlot();
+        return screen.getRawHoveredSlot();
     }
 
     /** What drawing is cut to right now. */

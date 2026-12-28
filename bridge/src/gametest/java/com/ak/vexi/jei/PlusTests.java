@@ -224,7 +224,7 @@ final class PlusTests {
             if (really) {
                 got.add(recipe);
                 for (var role : List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.OUTPUT)) for (IRecipeSlotView s : slots.getSlotViews(role))
-                    s.getDisplayedItemStack().ifPresentOrElse(i -> got.add(i.getCount() + " " + i.getItem()), () -> s.getDisplayedIngredient(NeoForgeTypes.FLUID_STACK).ifPresent(f -> got.add(f.getAmount() + " " + f.getFluid().getFluidType())));
+                    s.getDisplayedItemStack().ifPresentOrElse(i -> got.add(i.getCount() + " " + i.getItem()), () -> s.getDisplayedIngredient(NeoForgeTypes.FLUID_STACK).ifPresent(f -> got.add(f.getAmount() + " " + net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(f.getFluid()))));
             }
             return null;
         }

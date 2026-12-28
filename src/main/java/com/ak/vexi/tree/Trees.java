@@ -291,7 +291,7 @@ public final class Trees {
         if (e.isJsonObject() && e.getAsJsonObject().has("fluid")) {
             Identifier id = Identifier.tryParse(e.getAsJsonObject().get("fluid").getAsString());
             Fluid f = id == null ? Fluids.EMPTY : BuiltInRegistries.FLUID.getValue(id);
-            return f.isSame(Fluids.EMPTY) ? null : Thing.of(f);
+            return f == Fluids.EMPTY ? null : Thing.of(f);
         }
         return ItemStack.CODEC.parse(ops, e).result().filter(s -> !s.isEmpty()).map(Thing::of).orElse(null);
     }

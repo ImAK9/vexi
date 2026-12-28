@@ -11,10 +11,10 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 
 /** Where NeoForge starts the viewer's client side. */
 @Mod(value = Viewer.ID, dist = Dist.CLIENT)
@@ -27,7 +27,7 @@ public final class VexiClient {
         });
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ViewerClient.refresh()));
         modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> ViewerClient.tooltips(e::register));
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> ViewerClient.pinned(g)));
+        modBus.addListener((RegisterHudLayersEvent e) -> e.registerAbove(VanillaHudLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), ViewerClient::pinned));
         modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(ViewerClient::ready));
         ViewerClient.start();
     }

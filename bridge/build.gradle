@@ -119,14 +119,14 @@ var curseforgeId = curseforge_bridge
 publishMods {
     file = tasks.named('jar', Jar).flatMap { it.archiveFile }
     type = STABLE
-    displayName = "${bridge_name} ${bridge_version} (${minecraft_version})"
+    displayName = "${bridge_name} ${bridge_version} (${minecraft_versions.replace(',', '/')})"
     changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/bridge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
     modLoaders.add('neoforge')
     dryRun = !send
     curseforge {
         projectId = curseforgeId
         accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
-        minecraftVersions.add(minecraft_version)
+        minecraftVersions.addAll(minecraft_versions.split(',').toList())
         javaVersions.add(JavaVersion.VERSION_25)
         client = true
         server = true

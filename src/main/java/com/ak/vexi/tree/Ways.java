@@ -208,7 +208,7 @@ public final class Ways {
     }
 
     public static boolean isGathered(Thing thing) {
-        if (thing.isFluid()) return thing.fluid.isSame(Fluids.WATER) || thing.fluid.isSame(Fluids.LAVA);
+        if (thing.isFluid()) return thing.fluid == Fluids.WATER || thing.fluid == Fluids.LAVA;
         for (TagKey<Item> t : GATHERED) if (thing.stack.is(t)) return true;
         return false;
     }
@@ -291,7 +291,7 @@ public final class Ways {
     }
 
     private static boolean holds(Thing item, Thing fluid) {
-        return !item.isFluid() && fluid.stuff == null && Ask.of(item.stack).fluid().isSame(fluid.fluid);
+        return !item.isFluid() && fluid.stuff == null && Ask.of(item.stack).fluid() == fluid.fluid;
     }
 
     /** Which of a part's things is taken if nobody chose: the game's own, then one of the same mod as what is made, then the first. */

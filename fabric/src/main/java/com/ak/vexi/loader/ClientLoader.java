@@ -1,5 +1,6 @@
 package com.ak.vexi.loader;
 
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Area;
 import com.ak.vexi.api.client.Plugin;
@@ -194,7 +195,8 @@ public final class ClientLoader {
 
     /** The slot under the mouse. */
     public static @Nullable Slot hovered(AbstractContainerScreen<?> screen) {
-        return screen.hoveredSlot;
+        SlotWidget over = screen.getHoveredSlot();
+        return over == null ? null : over.slot();
     }
 
     /** What drawing is cut to right now. */

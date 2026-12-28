@@ -67,7 +67,7 @@ public final class Loader {
     }
 
     public static Component name(Fluid fluid) {
-        return fluid.getFluidType().getDescription();
+        return fluid.getDescription();
     }
 
     /** Whether the player's game has the viewer and can be sent this. */

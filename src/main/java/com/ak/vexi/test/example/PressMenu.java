@@ -14,8 +14,8 @@ public class PressMenu extends AbstractContainerMenu {
 
     public PressMenu(int id, Inventory inventory, Container machine) {
         super(null, id);
-        addSlot(new Slot(machine, INPUT, 44, 35));
-        addSlot(new Slot(machine, MOLD, 62, 35) {
+        addSlot(new Slot(machine, INPUT, 44, 35, Slot.Section.INPUT));
+        addSlot(new Slot(machine, MOLD, 62, 35, Slot.Section.SECOND_INPUT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return !stack.is(Items.DIRT);
@@ -26,7 +26,7 @@ public class PressMenu extends AbstractContainerMenu {
                 return 1;
             }
         });
-        addSlot(new Slot(machine, RESULT, 116, 35) {
+        addSlot(new Slot(machine, RESULT, 116, 35, Slot.Section.RESULT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;

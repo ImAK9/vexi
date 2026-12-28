@@ -25,7 +25,7 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -82,7 +82,7 @@ final class JeiScreens {
         return guard("what a place says on", screen, List.of(), () -> area(screen, mx, my).filter(IGuiClickableArea::isTooltipEnabled).map(a -> {
             Tip tip = new Tip();
             a.getTooltip(tip);
-            List<Component> text = tip.lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : Component.literal(t.getString())).toList();
+            List<Component> text = tip.lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : Component.literal(t.getString(1000))).toList();
             return text.isEmpty() ? List.<Component>of(Component.translatable("vexi.recipes")) : text;
         }).orElse(List.of()));
     }
@@ -135,7 +135,7 @@ final class JeiScreens {
     /** The item, and after it the liquid in it: a slot for liquids takes that from a bucket, as the list has no liquids. */
     private Stream<ITypedIngredient<?>> typed(Ask thing) {
         Optional<? extends ITypedIngredient<?>> item = thing.stack().isEmpty() ? Optional.empty() : ingredients.createTypedIngredient(VanillaTypes.ITEM_STACK, thing.stack().copy(), false);
-        Optional<? extends ITypedIngredient<?>> fluid = thing.fluid().isSame(Fluids.EMPTY) ? Optional.empty() : ingredients.createTypedIngredient(NeoForgeTypes.FLUID_STACK, new FluidStack(thing.fluid(), FluidType.BUCKET_VOLUME), false);
+        Optional<? extends ITypedIngredient<?>> fluid = thing.fluid() == Fluids.EMPTY ? Optional.empty() : ingredients.createTypedIngredient(NeoForgeTypes.FLUID_STACK, new FluidStack(thing.fluid(), FluidInstance.BUCKET_VOLUME), false);
         return Stream.concat(item.stream(), fluid.stream());
     }
 

@@ -13,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -364,7 +364,7 @@ final class Draw {
                 if (icon == null || !ItemStack.isSameItemSameComponents(icon.stack, like)) STUFF.put(stuff.id(), icon = new Icon(like));
                 icon.draw(g, x, y, now);
             }
-            case Stuff.Icon.Texture(var texture, int colour) -> g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, 16, 16, 16, 16, colour);
+            case Stuff.Icon.Texture(var texture, int colour) -> g.blit(GuiPipeline.TEXTURED, texture, x, y, 0, 0, 16, 16, 16, 16, colour);
         }
     }
 
@@ -390,7 +390,7 @@ final class Draw {
     }
 
     private static void image(GuiGraphicsExtractor g, Page.Part.Image i, int x, int y, int du, int dv, int w, int h) {
-        g.blit(RenderPipelines.GUI_TEXTURED, i.texture(), x + i.x() + du, y + i.y() + dv, i.u() + du, i.v() + dv, w, h, i.fileW(), i.fileH());
+        g.blit(GuiPipeline.TEXTURED, i.texture(), x + i.x() + du, y + i.y() + dv, i.u() + du, i.v() + dv, w, h, i.fileW(), i.fileH());
     }
 
     static void fluid(GuiGraphicsExtractor g, FluidStack stack, int x, int y) {
@@ -398,7 +398,7 @@ final class Draw {
         try {
             var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(f.defaultFluidState());
             int tint = ClientLoader.colour(f);
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, tint | 0xFF000000);
+            g.blitSprite(GuiPipeline.TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, tint | 0xFF000000);
         } catch (RuntimeException | LinkageError e) {
             g.fill(x, y, x + 16, y + 16, 0xFF3F76E4);   // another mod's liquid that can not be drawn: plain blue, its name is in the tooltip
         }
@@ -428,7 +428,7 @@ final class Draw {
     static void nameOnce(List<Either<FormattedText, TooltipComponent>> lines) {
         Component ours = named;
         if (ours == null || lines.stream().noneMatch(l -> l.left().orElse(null) == ours)) return;
-        if (lines.stream().skip(1).map(l -> l.left().orElse(null)).anyMatch(t -> t != null && t != ours && t.getString().equals(ours.getString()))) lines.removeIf(l -> l.left().orElse(null) == ours);
+        if (lines.stream().skip(1).map(l -> l.left().orElse(null)).anyMatch(t -> t != null && t != ours && t instanceof Component c && c.getString().equals(ours.getString()))) lines.removeIf(l -> l.left().orElse(null) == ours);
     }
 
     /** The same for what is no item. */

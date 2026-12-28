@@ -80,7 +80,7 @@ final class FillTests {
             }
         };
         net.minecraft.world.inventory.Slot old = menu.getSlot(0);
-        net.minecraft.world.inventory.Slot own = new net.minecraft.world.inventory.Slot(old.container, 0, old.x, old.y);
+        net.minecraft.world.inventory.Slot own = new net.minecraft.world.inventory.Slot(old.container, 0, old.x, old.y, old.getSection());
         own.index = 0;
         menu.slots.set(0, own);
         p.containerMenu = menu;
