@@ -8,7 +8,7 @@ displayName="${mod_name}"
 authors="AK"
 iconFile="vexi_icon.png"
 description='''
-Every item and how it is made, in one clean window. Works with any mod.
+Every item, how it is made and where to find it, in one clean window.
 '''
 
 [[mixins]]
