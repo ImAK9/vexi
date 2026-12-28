@@ -51,14 +51,16 @@ public record FillGrid(int menu, ResourceKey<Recipe<?>> recipe, int times) imple
 
     /** Whether this recipe can lie in this menu: its kind, and its size. The same answer on both sides. */
     public static boolean fits(AbstractContainerMenu menu, Recipe<?> recipe) {
+        if (menu instanceof AbstractCraftingMenu grid) return fits(grid.getGridWidth(), grid.getGridHeight(), recipe);
         if (recipe.isSpecial() || recipe.placementInfo().isImpossibleToPlace()) return false;
-        if (menu instanceof AbstractCraftingMenu grid) {
-            if (!(recipe instanceof CraftingRecipe)) return false;
-            return recipe instanceof ShapedRecipe s ? s.getWidth() <= grid.getGridWidth() && s.getHeight() <= grid.getGridHeight()
-                    : recipe.placementInfo().ingredients().size() <= grid.getGridWidth() * grid.getGridHeight();
-        }
         RecipeType<?> type = menu instanceof FurnaceMenu ? RecipeType.SMELTING : menu instanceof BlastFurnaceMenu ? RecipeType.BLASTING : menu instanceof SmokerMenu ? RecipeType.SMOKING : null;
         return type != null && recipe.getType() == type;
+    }
+
+    /** Whether it can lie in a crafting grid of this size. */
+    public static boolean fits(int wide, int high, Recipe<?> recipe) {
+        if (!(recipe instanceof CraftingRecipe) || recipe.isSpecial() || recipe.placementInfo().isImpossibleToPlace()) return false;
+        return recipe instanceof ShapedRecipe s ? s.getWidth() <= wide && s.getHeight() <= high : recipe.placementInfo().ingredients().size() <= wide * high;
     }
 
     /** How often it can be laid out at once from this: what is there, and what fits in a slot. */

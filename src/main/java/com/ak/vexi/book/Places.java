@@ -15,16 +15,33 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
     public static final int CELL = 18, TOP = 24, BOTTOM = 30, MOST_COLUMNS = 11, FEWEST = 3;
     public static final Places NONE = new Places(0, 0, 0, 0, new int[0], new int[0]);
 
-    /** The item list: against the right edge, right of from. */
+    /** The item list as it is until the player moves it: against the right edge, right of from. */
     public static Places list(int from, int width, int height, List<Area> taken) {
-        int columns = Math.min(MOST_COLUMNS, (width - from - 9) / CELL), rows = (height - TOP - BOTTOM) / CELL;
-        return columns < FEWEST || rows < 1 ? NONE : of(width - 6 - columns * CELL, TOP, columns, rows, taken);
+        return list(true, from, width, height, MOST_COLUMNS, TOP, BOTTOM, 4, taken);
     }
 
-    /** The favourites: against the left edge, left of to. */
+    /**
+     * The item list, against the right edge or the left.
+     *
+     * @param edge  where the window ends on that side
+     * @param most  no more columns than these
+     * @param above how much stays free above it, and below
+     * @param part  how many quarters of the height it takes
+     */
+    public static Places list(boolean right, int edge, int width, int height, int most, int above, int below, int part, List<Area> taken) {
+        int columns = Math.min(most, ((right ? width - edge : edge) - 9) / CELL), rows = (height - above - below) / CELL * part / 4;
+        return columns < FEWEST || rows < 1 ? NONE : of(right ? width - 6 - columns * CELL : 6, above, columns, rows, taken);
+    }
+
+    /** The favourites as they are until the player moves them: against the left edge, left of to. */
     public static Places favourites(int to, int height, List<Area> taken) {
-        int columns = Math.min(4, (to - 12) / CELL), rows = (height - TOP - BOTTOM) / CELL;
-        return columns < 1 || rows < 1 ? NONE : of(8, TOP, columns, rows, taken);
+        return favourites(false, to, 0, height, 4, taken);
+    }
+
+    /** The favourites, against the right edge or the left. */
+    public static Places favourites(boolean right, int edge, int width, int height, int most, List<Area> taken) {
+        int columns = Math.min(most, ((right ? width - edge : edge) - 12) / CELL), rows = (height - TOP - BOTTOM) / CELL;
+        return columns < 1 || rows < 1 ? NONE : of(right ? width - 8 - columns * CELL : 8, TOP, columns, rows, taken);
     }
 
     private static Places of(int x, int y, int columns, int rows, List<Area> taken) {

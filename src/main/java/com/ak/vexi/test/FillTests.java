@@ -1,6 +1,7 @@
 package com.ak.vexi.test;
 
 import com.ak.vexi.net.FillGrid;
+import com.ak.vexi.net.TakeItem;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -13,6 +14,8 @@ import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
@@ -37,7 +40,7 @@ final class FillTests {
         return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
     }
 
-    private static FakePlayer player(GameTestHelper h, ItemStack... items) {
+    static FakePlayer player(GameTestHelper h, ItemStack... items) {
         FakePlayer p = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.randomUUID(), "fill_test"));
         p.setGameMode(GameType.SURVIVAL);
         p.setPos(h.absoluteVec(TABLE.getCenter()));
@@ -70,6 +73,33 @@ final class FillTests {
         check(h, new FillGrid(7, recipe("lever"), true).apply(p), "refused");
         same(h, p.getInventory().countItem(Items.COBBLESTONE), 0, "cobblestone left");
         check(h, menu.getSlot(0).getItem().is(Items.LEVER), "no lever");
+    }
+
+    /** A stack from the list onto the mouse: only in creative mode or for who may cheat, and never in place of something else. */
+    static void creative(GameTestHelper h) {
+        FakePlayer p = player(h);
+        PermissionSet none = PermissionSet.NO_PERMISSIONS;
+        TakeItem stone = new TakeItem(new ItemStack(Items.STONE, 64));
+        check(h, !stone.apply(p, none) && p.containerMenu.getCarried().isEmpty(), "given in survival");
+        p.setGameMode(GameType.ADVENTURE);
+        check(h, !stone.apply(p, none), "given in adventure");
+        p.setGameMode(GameType.SPECTATOR);
+        check(h, !stone.apply(p, none), "given to a spectator");
+        p.setGameMode(GameType.CREATIVE);
+        check(h, !new TakeItem(new ItemStack(Items.STONE, 65)).apply(p, none) && !new TakeItem(new ItemStack(Items.DIAMOND_SWORD, 2)).apply(p, none) && !new TakeItem(ItemStack.EMPTY).apply(p, none), "more than a stack");
+        check(h, new TakeItem(new ItemStack(Items.STONE)).apply(p, none) && p.containerMenu.getCarried().getCount() == 1, "not given");
+        check(h, stone.apply(p, none) && p.containerMenu.getCarried().getCount() == 64, "no more of the same");
+        check(h, !new TakeItem(new ItemStack(Items.DIRT)).apply(p, none) && p.containerMenu.getCarried().is(Items.STONE), "what was held is lost");
+        p.containerMenu.setCarried(ItemStack.EMPTY);
+        // cheating in survival: with what /give asks for, no less
+        p.setGameMode(GameType.SURVIVAL);
+        check(h, !stone.apply(p, LevelBasedPermissionSet.MODERATOR) && !stone.apply(p, p.permissions()), "given to who may not cheat");
+        check(h, stone.apply(p, LevelBasedPermissionSet.GAMEMASTER) && p.containerMenu.getCarried().getCount() == 64, "not given to who may cheat");
+        check(h, !new TakeItem(new ItemStack(Items.DIRT)).apply(p, LevelBasedPermissionSet.GAMEMASTER) && p.containerMenu.getCarried().is(Items.STONE), "what was held is lost by cheating");
+        p.containerMenu.setCarried(ItemStack.EMPTY);
+        p.setGameMode(GameType.SPECTATOR);
+        check(h, !stone.apply(p, LevelBasedPermissionSet.GAMEMASTER), "given to a spectator who may cheat");
+        p.setGameMode(GameType.SURVIVAL);
     }
 
     /** What a step of a tree needs: so many, or as many as there are. */

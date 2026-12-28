@@ -4,6 +4,7 @@ import com.ak.vexi.find.Finder;
 import com.ak.vexi.find.Finds;
 import com.ak.vexi.net.FillGrid;
 import com.ak.vexi.net.FillSlots;
+import com.ak.vexi.net.TakeItem;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -31,6 +32,7 @@ public final class Viewer {
         // optional: a client may join a server without the viewer, and the other way round
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").optional().playToServer(FillGrid.TYPE, FillGrid.STREAM_CODEC, FillGrid::receive)
                 .playToServer(FillSlots.TYPE, FillSlots.STREAM_CODEC, FillSlots::receive)
+                .playToServer(TakeItem.TYPE, TakeItem.STREAM_CODEC, TakeItem::receive)
                 .playToClient(Finds.TYPE, Finds.STREAM_CODEC, (finds, context) -> Finds.listener.accept(finds)));
         Finder.register();
         if (!net.neoforged.fml.loading.FMLEnvironment.isProduction() && Viewer.class.getResource("/data/vexi/structure/test/floor.nbt") != null) com.ak.vexi.test.Tests.register(modBus);   // not in the jar, which other mods' dev runs load

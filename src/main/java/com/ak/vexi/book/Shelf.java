@@ -5,7 +5,9 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,8 @@ public final class Shelf {
     /** The mod's id and its name without spaces, so @ae2 and @appliedenergistics2 both find it. */
     private final String[] mods;
     private final int[] groups;
+    /** The numbers of an item's stacks, made when first asked for. */
+    private java.util.@Nullable Map<Item, IntArrayList> numbers;
 
     private Shelf(ItemStack[] items, String[] names, String[] extras, String[] initials, String[] mods, int[] groups) {
         this.items = items;
@@ -90,6 +94,18 @@ public final class Shelf {
 
     public ItemStack item(int i) {
         return items[i];
+    }
+
+    /** The number of this thing, else of the first of its item, or -1. */
+    int at(ItemStack stack) {
+        if (numbers == null) {
+            numbers = new java.util.IdentityHashMap<>();
+            for (int i = 0; i < items.length; i++) numbers.computeIfAbsent(items[i].getItem(), k -> new IntArrayList(1)).add(i);
+        }
+        IntArrayList all = numbers.get(stack.getItem());
+        if (all == null) return -1;
+        if (all.size() > 1) for (int i : all) if (ItemStack.isSameItemSameComponents(items[i], stack)) return i;
+        return all.getInt(0);
     }
 
     /**

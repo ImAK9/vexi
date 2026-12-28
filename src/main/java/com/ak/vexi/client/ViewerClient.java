@@ -6,6 +6,7 @@ import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Page;
 import com.ak.vexi.api.client.AddScreens;
 import com.ak.vexi.api.client.Painter;
 import com.ak.vexi.api.Ask;
@@ -26,6 +27,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
@@ -34,6 +36,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
@@ -59,6 +62,7 @@ public final class ViewerClient {
     private static final KeyMapping.Category KEYS = new KeyMapping.Category(Viewer.id("keys"));
     static final KeyMapping RECIPES = key("recipes", KeyModifier.NONE, GLFW.GLFW_KEY_R), USES = key("uses", KeyModifier.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", KeyModifier.NONE, GLFW.GLFW_KEY_A), TREE = key("tree", KeyModifier.NONE, GLFW.GLFW_KEY_T),
             SEARCH = key("search", KeyModifier.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", KeyModifier.CONTROL, GLFW.GLFW_KEY_O),
+            CHEAT = new KeyMapping("key." + Viewer.ID + ".cheat", KeyConflictContext.GUI, KeyModifier.NONE, InputConstants.UNKNOWN, KEYS),
             PIN = new KeyMapping("key." + Viewer.ID + ".pin", KeyConflictContext.IN_GAME, KeyModifier.NONE, InputConstants.UNKNOWN, KEYS);
     static final Overlay OVERLAY = new Overlay();
     static final List<Filler> FILLERS = new CopyOnWriteArrayList<>();   // these four: mods add to them while they load, several at once
@@ -109,10 +113,11 @@ public final class ViewerClient {
         return new KeyMapping("key." + Viewer.ID + "." + name, KeyConflictContext.GUI, modifier, InputConstants.Type.KEYSYM, code, KEYS);
     }
 
-    public ViewerClient(IEventBus modBus) {
+    public ViewerClient(IEventBus modBus, ModContainer mod) {
+        mod.registerExtensionPoint(IConfigScreenFactory.class, (of, parent) -> new SettingsScreen(parent));
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.registerCategory(KEYS);
-            for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, PIN)) e.register(k);
+            for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, CHEAT, PIN)) e.register(k);
         });
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
         modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> e.register(PaceTip.Of.class, t -> new PaceTip(t.rows())));
@@ -290,6 +295,21 @@ public final class ViewerClient {
             AddScreens.Arrow a = f.apply(screen);
             return a != null && a.area().has(mx, my) && show(a.kinds()) ? true : null;
         }) != null;
+    }
+
+    /** The kinds this screen's arrow shows. */
+    static List<Identifier> makes(Screen screen) {
+        AddScreens.Arrow a = ARROWS.first(screen, f -> f.apply(screen));
+        return a == null ? List.of() : List.of(a.kinds());
+    }
+
+    /** Whether a mod's own + says that this menu can not make this. */
+    static boolean refused(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
+        for (Filler f : FILLERS) {
+            Filler.Offer offer = guarded(f, key, () -> f.offer(menu, kind, key, page));
+            if (offer != null) return !offer.can();
+        }
+        return false;
     }
 
     /** Another menu's own + on recipes; asked before those added earlier. */

@@ -175,7 +175,7 @@ final class RecipeScreen extends Screen {
 
         /** How fast its machines make one of its recipes. */
         Pace pace(int i) {
-            Work.Worker worker = i < own.length ? ClientBook.works().get(kind.id()) : null;
+            Work.Worker worker = i < own.length && ViewerClient.OVERLAY.saved().power ? ClientBook.works().get(kind.id()) : null;
             return worker == null || page(i).ticks() <= 0 ? Pace.NONE : Pace.of(page(i), Ways.ask(worker, kind.id(), ClientBook.book().recipe(own[i]), page(i)));
         }
 
@@ -219,6 +219,16 @@ final class RecipeScreen extends Screen {
         }
     }
 
+    /** Whether the player wants to see such tabs. */
+    private static boolean wanted(Identifier tab) {
+        Saved saved = ViewerClient.OVERLAY.saved();
+        return switch (FindKinds.rank(tab)) {
+            case 1 -> saved.places;
+            case 2 -> saved.tags;
+            default -> true;
+        };
+    }
+
     /** The viewer's tabs with what the sources add to them, and the sources' own behind. */
     private static List<Tab> tabs(List<Book.Tab> own, List<Source.Found> found) {
         Map<Identifier, Tab> all = new LinkedHashMap<>();
@@ -232,7 +242,7 @@ final class RecipeScreen extends Screen {
             if (there != null) there.more.add(f);
             else if (f.count() > 0) all.put(f.id(), new Tab(f));
         }
-        return all.entrySet().stream().filter(t -> t.getValue().count() > 0).sorted(Comparator.comparingInt(t -> FindKinds.rank(t.getKey()))).map(Map.Entry::getValue).toList();   // how to make it comes before where to find it
+        return all.entrySet().stream().filter(t -> t.getValue().count() > 0 && wanted(t.getKey())).sorted(Comparator.comparingInt(t -> FindKinds.rank(t.getKey()))).map(Map.Entry::getValue).toList();   // how to make it comes before where to find it
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
@@ -411,6 +421,7 @@ final class RecipeScreen extends Screen {
 
     /** Makes the window only as high as the fullest of its tabs needs. */
     private void fit() {
+        if (ViewerClient.OVERLAY.saved().large) return;
         int room = highest - HEAD - FOOT - 8, used = 0, machines = 0;
         Book book = ClientBook.book();
         for (Tab t : tabs) {   // without making a page: most things have a tab that fills it
@@ -506,7 +517,7 @@ final class RecipeScreen extends Screen {
         }
         for (int n = 0; n < pages.size(); n++) {
             Filler.Offer offer = parent instanceof AbstractContainerScreen<?> c ? ViewerClient.offer(c, tab.kind, tab.key(look.first + n), tab.recipe(look.first + n)) : null;
-            Way way = look.kind != null || look.topic != null ? null : tab.way(look.first + n, look.ask, look.uses);
+            Way way = look.kind != null || look.topic != null || !ViewerClient.OVERLAY.saved().treeButton ? null : tab.way(look.first + n, look.ask, look.uses);
             offers.add(offer);
             ways.add(way);
             buttons |= offer != null || way != null;
@@ -697,6 +708,11 @@ final class RecipeScreen extends Screen {
         return Optional.of(Component.empty().append(row.time().copy().withStyle(ChatFormatting.WHITE)).append("   ").append(row.takes().copy().withStyle(ChatFormatting.GRAY)));
     }
 
+    /** Where the window ends. */
+    int bottom() {
+        return top + high;
+    }
+
     /** Where the machines are, for what stands beside the window; null for nowhere. */
     @Nullable Area side() {
         return side.columns() == 0 ? null : new Area(left - side.width(), top + SIDE, side.width(), side.height());
@@ -719,7 +735,7 @@ final class RecipeScreen extends Screen {
         }
         if (p.arrowX() >= 0) {
             int x = s.x + p.arrowX(), y = s.y + p.arrowY();
-            Draw.arrow(g, x, y, p.ticks() > 0 ? Pace.fill(now - since, p.ticks(), Page.ARROW_W) : 0);
+            Draw.arrow(g, x, y, p.ticks() > 0 && ViewerClient.OVERLAY.saved().arrows ? Pace.fill(now - since, p.ticks(), Page.ARROW_W) : 0);
             if (p.ticks() > 0) {
                 var time = Pace.time(p.ticks()).getVisualOrderText();
                 Draw.smallText(g, font, time, x + (Page.ARROW_W - font.width(time) * Draw.small()) / 2, y + Page.ARROW_H + 1, 0xFF6A6A6A, false);
@@ -751,7 +767,7 @@ final class RecipeScreen extends Screen {
             if (!slot.isEmpty() && over(mx, my, x, y, slot.size())) {
                 g.nextStratum();
                 g.fill(x + 1, y + 1, x + slot.size() - 1, y + slot.size() - 1, Draw.HOVER);
-                tip(g, slot, item, mx, my);
+                tip(g, s, slot, item, mx, my);
             }
         }
         many(g, s);
@@ -895,7 +911,7 @@ final class RecipeScreen extends Screen {
         return all.length == 0 ? null : all[s.fixed[slot] >= 0 ? s.fixed[slot] : (int) (now / 1000 % all.length)];
     }
 
-    private void tip(GuiGraphicsExtractor g, Slot slot, Draw.@Nullable Icon item, int mx, int my) {
+    private void tip(GuiGraphicsExtractor g, Shown of, Slot slot, Draw.@Nullable Icon item, int mx, int my) {
         List<Component> extra = new ArrayList<>();
         if (item == null) {
             String amount = String.format(java.util.Locale.ROOT, "%,d", slot.count());
@@ -908,6 +924,8 @@ final class RecipeScreen extends Screen {
         if (slot.items().size() > 1) extra.add(Component.translatable("vexi.any_of", slot.items().size()).withStyle(ChatFormatting.GRAY));
         if (slot.role() == Slot.Role.KEPT && slot.note() == null) extra.add(Component.translatable("vexi.kept").withStyle(ChatFormatting.GRAY));
         if (slot.note() != null) extra.add(slot.note().copy().withStyle(ChatFormatting.GRAY));
+        ResourceKey<Recipe<?>> id = slot.role() == Slot.Role.OUT && ViewerClient.OVERLAY.saved().ids ? tabs.get(look.tab).key(look.first + shown.indexOf(of)) : null;
+        if (id != null) extra.add(Component.literal(id.identifier().toString()).withStyle(ChatFormatting.DARK_GRAY));
         if (item == null) g.setComponentTooltipForNextFrame(font, Draw.tooltip(Ask.of(slot, ItemStack.EMPTY), slot.stuff() != null ? slot.stuff().name() : slot.fluid().getHoverName(), extra), mx, my);
         else Draw.show(g, font, item.stack, Draw.tooltip(item.stack, extra.toArray(Component[]::new)), mx, my);
     }

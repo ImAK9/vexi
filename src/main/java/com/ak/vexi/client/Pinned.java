@@ -21,7 +21,7 @@ import java.util.List;
 
 /** The pinned tree in a corner while one plays: what is still missing, and what can be made of what is carried. It counts anew only when that changes. */
 final class Pinned {
-    private static final int MOST = 8, ROW = 17, BACK = 0xA8000000, LINE = 0xFF5A5A5A, NAME = 0xFFE8E8E8, SOFT = 0xFFB8B8B8, GREEN = 0xFF55C04A, AMBER = 0xFFE09A20;
+    private static final int MOST = 12, ROW = 17, LINE = 0xFF5A5A5A, NAME = 0xFFE8E8E8, SOFT = 0xFFB8B8B8, GREEN = 0xFF55C04A, AMBER = 0xFFE09A20;
     /** Ticks it still shows once the player has everything. */
     private static final int LAST = 100;
 
@@ -137,9 +137,10 @@ final class Pinned {
     }
 
     static void draw(GuiGraphicsExtractor g, Font font, boolean right, int y, int width, int height, long now) {
-        Line last = pin.done() ? null : next;
+        Saved saved = ViewerClient.OVERLAY.saved();
+        Line last = pin.done() || !saved.pinNext ? null : next;
         // room for the hotbar and what stands above it
-        int fit = Math.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - (fetch.isEmpty() ? 0 : 28) - 50) / ROW, 1, MOST);
+        int fit = Math.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - (fetch.isEmpty() ? 0 : 28) - 50) / ROW, 1, saved.pinLines);
         List<Line> rows = Pinned.rows.subList(0, Math.min(Math.max(1, fit - Math.min(2, fetch.size())), Pinned.rows.size()));   // two are kept for the chests
         List<Line> fetch = Pinned.fetch.subList(0, Math.min(fit - rows.size(), Pinned.fetch.size()));
         Component chests = fetch.isEmpty() ? null : Component.translatable("vexi.pin.chests");
@@ -156,7 +157,7 @@ final class Pinned {
         w += 30;
         int h = 25 + ROW * rows.size() + (below == null ? 0 : 13) + (last == null ? 0 : 28) + (rows.isEmpty() && fetch.isEmpty() ? 0 : 1) + (chests == null ? 0 : 15 + ROW * fetch.size()) + (others == null ? 0 : 13);
         int x = right ? width - 4 - w : 4;
-        g.fill(x, y, x + w, y + h, BACK);
+        if (saved.pinBack > 0) g.fill(x, y, x + w, y + h, saved.pinBack == 2 ? 0xA8000000 : 0x50000000);
         icon(g, head, x + 3, y + 2, now);
         text(g, font, head.name, x + 22, y + 6, most, Draw.WHITE);
         g.fill(x + 4, y + 20, x + w - 4, y + 21, LINE);

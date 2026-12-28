@@ -7,6 +7,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.book.Makeable;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import net.minecraft.core.component.DataComponents;
@@ -83,6 +84,11 @@ final class ShelfTests {
             int left = (w - gui) / 2;
             var potions = new Area(left + gui + 2, (height - 166) / 2, 34, 99);
             Places list = Places.list(left + gui, w, height, List.of(potions)), fav = Places.favourites(left, height, List.of());
+            for (int above : new int[]{24, 43}) for (int part = 2; part <= 4; part++) {   // moved by the player: to the left, the search bar on top, less high
+                Places other = Places.list(false, left, w, height, 11, above, 67 - above, part, List.of(potions)), favs = Places.favourites(true, left + gui, w, height, 9, List.of(potions));
+                for (int i = 0; i < other.size(); i++) check(h, other.xs()[i] >= 6 && other.xs()[i] + 18 <= left && other.ys()[i] >= above && other.ys()[i] + 18 <= height - 67 + above, "the list on the left sticks out in " + w + "x" + height);
+                for (int i = 0; i < favs.size(); i++) check(h, favs.xs()[i] >= left + gui && favs.xs()[i] + 18 <= w && !potions.meets(favs.xs()[i], favs.ys()[i], 18), "the favourites on the right stick out in " + w + "x" + height);
+            }
             for (int i = 0; i < list.size(); i++) {
                 int x = list.xs()[i], y = list.ys()[i];
                 check(h, x >= left + gui && x + 18 <= w && y >= 20 && y + 18 <= height - 24, "a cell at " + x + "," + y + " in " + w + "x" + height);
@@ -100,6 +106,41 @@ final class ShelfTests {
         same(h, java.util.Arrays.toString(Places.starts(new int[]{26, 200, 26, 26, 54}, new int[]{10, 10, 10, 10, 10}, 100)), "[0, 1, 2, 4]", "pages of recipes of different heights");
         same(h, java.util.Arrays.toString(Places.starts(new int[0], new int[0], 100)), "[0]", "no recipes");
         same(h, Places.together(new int[]{54, 26, 26}, new int[]{15, 15, 1}, 200) + " " + Places.together(nine, gap, 182) + " " + Places.together(new int[0], new int[0], 100), "122 182 0", "how high recipes are together");
+    }
+
+    /** What the list shows with the button for what can be made now. */
+    static void makeable(GameTestHelper h) {
+        Book book = BookTests.game(h);
+        var menu = new net.minecraft.world.inventory.CraftingMenu(1, FillTests.player(h).getInventory());
+        same(h, made(h, book, menu), "", "of nothing");
+        String planks = made(h, book, menu, new ItemStack(Items.OAK_PLANKS, 4));
+        check(h, planks.contains("stick ") && planks.contains("crafting_table ") && planks.contains("oak_slab "), "of four planks: " + planks);
+        check(h, !planks.contains("chest ") && !planks.contains("oak_sign ") && !planks.contains("wooden_pickaxe "), "too much of four planks: " + planks);
+        check(h, made(h, book, menu, new ItemStack(Items.OAK_PLANKS, 4), new ItemStack(Items.STICK, 2)).contains("wooden_pickaxe "), "no pickaxe");
+        String iron = made(h, book, menu, new ItemStack(Items.RAW_IRON, 9), new ItemStack(Items.COAL));
+        check(h, iron.contains("raw_iron_block ") && !iron.contains("iron_ingot "), "smelted by hand: " + iron);
+        var furnace = new net.minecraft.world.inventory.FurnaceMenu(2, FillTests.player(h).getInventory());
+        same(h, made(h, book, furnace, new ItemStack(Items.RAW_IRON, 9)), "iron_ingot ", "in a furnace");
+        // a machine: so many of each, what is kept too, one pile not counted twice, liquids and what stands for the one before left out
+        Page page = Page.flow(List.of(Slot.item(Slot.Role.IN, Items.IRON_INGOT, 3), Slot.items(Slot.Role.IN, List.of(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.GOLD_INGOT, 2))), Slot.item(Slot.Role.KEPT, Items.STICK, 1),
+                Slot.item(Slot.Role.IN, Items.DIAMOND, 1).orThis(), Slot.fluid(Slot.Role.IN, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000))), List.of(Slot.item(Slot.Role.OUT, Items.BUCKET, 1)), 20, List.of());
+        ItemStack stick = new ItemStack(Items.STICK);
+        check(h, Makeable.covers(page, List.of(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.IRON_INGOT, 3), stick)), "five iron in two piles");
+        check(h, Makeable.covers(page, List.of(new ItemStack(Items.GOLD_INGOT, 2), new ItemStack(Items.IRON_INGOT, 3), stick)), "gold for the second");
+        check(h, !Makeable.covers(page, List.of(new ItemStack(Items.IRON_INGOT, 4), stick)), "four iron do for five");
+        check(h, !Makeable.covers(page, List.of(new ItemStack(Items.IRON_INGOT, 9))), "without the stick");
+    }
+
+    private static String made(GameTestHelper h, Book book, net.minecraft.world.inventory.AbstractContainerMenu menu, ItemStack... carried) {
+        var have = new net.minecraft.world.entity.player.StackedItemContents();
+        java.util.Set<Item> items = new java.util.HashSet<>();
+        for (ItemStack s : carried) {
+            have.accountStack(s);
+            items.add(s.getItem());
+        }
+        StringBuilder all = new StringBuilder();
+        Makeable.of(book, h.getLevel().recipeAccess().recipeMap(), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
+        return all.toString();
     }
 
     static void side(GameTestHelper h) {
@@ -148,6 +189,16 @@ final class ShelfTests {
             book.uses(ask);
         }
         double look = ms(t) / 1000;
+        java.util.Set<Item> carried = new java.util.HashSet<>();
+        for (int i = 0; carried.size() < 41; i += 37) carried.add(game.get(i % game.size()).getItem());
+        double now = 0;
+        for (int warm = 0; warm < 3; warm++) {
+            t = System.nanoTime();
+            Makeable.of(book, carried, r -> true);
+            now = ms(t);
+        }
+        Viewer.LOG.info("QUICK: what can be made of 41 things in {} ms", now);
+        check(h, now < 1000, "too slow at what can be made: " + now);
         Viewer.LOG.info("QUICK: {} items and {} recipes read in {} ms, slowest search {} ms, one item's recipes and uses {} ms", many.size(), book.size(), made, worst, look);
         check(h, made < 20_000 && worst < 500 && look < 50, "too slow: " + made + " " + worst + " " + look);
     }

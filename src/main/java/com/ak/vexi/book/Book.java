@@ -284,6 +284,11 @@ public final class Book implements Known {
         return tabs(find(uses, ask, false), here == null ? new int[0] : here);
     }
 
+    /** Every recipe an item goes into, whatever is in it. */
+    int[] usedIn(Item item) {
+        return uses.getOrDefault(item, new int[0]);
+    }
+
     /** All of one kind. */
     public List<Tab> all(Kind<?> kind) {
         int k = kinds.indexOf(kind);

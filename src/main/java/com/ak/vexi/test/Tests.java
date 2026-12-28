@@ -44,6 +44,9 @@ public final class Tests {
         add("families_share_a_cell", ShelfTests::groups);
         add("list_places", ShelfTests::places);
         add("machines_at_the_side", ShelfTests::side);
+        add("what_can_be_made_now", ShelfTests::makeable);
+        add("take_in_creative", FillTests::creative);
+        add("languages", LangTests::same);
         add("quick_on_big_lists", ShelfTests::quick);
         add("chests_as_rolled", FindTests::chests);
         add("blocks_as_rolled", FindTests::blocks);

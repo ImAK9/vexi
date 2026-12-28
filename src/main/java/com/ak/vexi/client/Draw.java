@@ -192,6 +192,12 @@ final class Draw {
         return hot ? 0xFF202020 : TEXT;
     }
 
+    /** A button beside the search box, in its look: 16 pixels large. */
+    static void dark(GuiGraphicsExtractor g, int x, int y, boolean on, boolean hot) {
+        g.fill(x, y, x + 16, y + 16, on ? 0xFF3C5A34 : 0xFF000000);
+        g.outline(x, y, 16, 16, on || hot ? WHITE : 0xFFA0A0A0);
+    }
+
     /** The small + on a cell that holds several. */
     static void many(GuiGraphicsExtractor g, int x, int y) {
         g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
@@ -316,7 +322,7 @@ final class Draw {
         more.addAll(List.of(under));
         lines.addAll(Math.min(1, lines.size()), more);
         String mod = ClientBook.modName(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
-        if (lines.stream().skip(1).noneMatch(l -> l.getString().equals(mod))) lines.add(named = Component.literal(mod).withStyle(ChatFormatting.BLUE));
+        if (ViewerClient.OVERLAY.saved().modNames && lines.stream().skip(1).noneMatch(l -> l.getString().equals(mod))) lines.add(named = Component.literal(mod).withStyle(ChatFormatting.BLUE));
         return lines;
     }
 

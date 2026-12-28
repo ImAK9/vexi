@@ -327,13 +327,15 @@ final class TreeScreen extends Screen {
     private void unfold(Plan.Node root) {
         Set<Thing> seen = new HashSet<>();
         List<Plan.Node> next = new ArrayList<>(List.of(root));
-        for (int i = 0; i < next.size() && next.size() <= SMALL; i++) {
+        boolean whole = ViewerClient.OVERLAY.saved().wholeTrees;
+        int most = whole ? 500 : SMALL;
+        for (int i = 0; i < next.size() && next.size() <= most; i++) {
             Plan.Node n = next.get(i);
             if (kids(n).isEmpty() || n.up != null && n.left == 0 || !seen.add(n.thing)) continue;   // what is there need not be made
             opened.add(path(n));
             next.addAll(kids(n));
         }
-        if (next.size() <= SMALL && fits(root)) return;
+        if (whole || next.size() <= SMALL && fits(root)) return;
         opened.clear();
         opened.add(path(root));
     }
@@ -648,6 +650,7 @@ final class TreeScreen extends Screen {
         zoom = isBoard() ? zoom(boardRight() - boardLeft(), boardBottom()) : gui();
         offX = isBoard() ? -(boardLeft() + boardRight()) / 2.0 : 0;
         offY = 0;
+        if (spread != null && (spread.right - spread.left) * scale() > openWidth() - 6) offX = -(spread.boxes.getFirst().x + spread.boxes.getFirst().width / 2.0);   // wider than the view: what is made in the middle
         var goal = factory == null ? null : factory.goal();
         if (goal != null) {   // a large factory starts at its end
             double wide = (openWidth() - 12) / scale(), high = (openBottom() - TOP - 14) / scale();
