@@ -192,7 +192,8 @@ final class RecipeScreen extends Screen {
         private static final int LOOKED_AT = 500;
 
         /** Where a favourite is among its recipes, or -1. Those without a name must be made to be told apart, so not all of very many. */
-        int find(String recipe) {
+        int find(String kept) {
+            String recipe = ClientBook.book().shown(kept);
             int made = 0;
             for (int i = 0; i < count(); i++) {
                 if (key(i) != null) {
@@ -388,7 +389,8 @@ final class RecipeScreen extends Screen {
             Tab tab = tabs.get(look.tab);
             Way way = tab.read(look.first + n);
             if (way == null || (s.live == null ? s.page.slots().stream().noneMatch(o -> o.role() == Slot.Role.OUT && over(mx, my, s.x + o.x(), s.y + o.y(), o.size())) : way.makes(Thing.of(thing)) <= 0)) return null;
-            return new Saved.Favourite(thing.stack().copyWithCount(1), way.id(), tab.id, tab.station());
+            String id = ViewerClient.OVERLAY.saved().favourites.stream().map(Saved.Favourite::recipe).filter(f -> f != null && ClientBook.book().shown(f).equals(way.id())).findFirst().orElse(way.id());   // kept by the name of one that is the same
+            return new Saved.Favourite(thing.stack().copyWithCount(1), id, tab.id, tab.station());
         }
         return null;
     }
@@ -438,7 +440,7 @@ final class RecipeScreen extends Screen {
         List<Saved.Favourite> all = ViewerClient.OVERLAY.saved().favourites.stream().filter(f -> f.recipe() != null && tab.id.equals(f.tab())).toList();
         if (all.isEmpty()) return List.of();
         Way way = tab.read(i);
-        return way == null ? List.of() : all.stream().filter(f -> f.recipe().equals(way.id())).map(Saved.Favourite::stack).toList();
+        return way == null ? List.of() : all.stream().filter(f -> ClientBook.book().shown(f.recipe()).equals(way.id())).map(Saved.Favourite::stack).toList();
     }
 
     /** The favourites changed. */

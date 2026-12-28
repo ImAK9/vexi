@@ -179,7 +179,7 @@ public final class Ways {
                 Page p = book.page(r);
                 ResourceLocation key = book.key(r);
                 recipe[0] = book.recipe(r);
-                if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key, p, new Place(book, r));
+                if (p != null && !book.isGone(r, hidden)) to.take(k.id(), k.title(), station, key == null ? null : key, p, new Place(book, r));
             }
         }
         all.addAll(others);
@@ -187,7 +187,8 @@ public final class Ways {
     }
 
     public @Nullable Way byId(Thing thing, String id) {
-        for (Way w : of(thing)) if (w.id().equals(id)) return w;
+        String shown = book.shown(id);
+        for (Way w : of(thing)) if (w.id().equals(shown)) return w;
         return null;
     }
 

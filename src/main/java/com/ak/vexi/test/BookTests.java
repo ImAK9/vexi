@@ -9,6 +9,8 @@ import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.tree.Thing;
+import com.ak.vexi.tree.Ways;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -18,10 +20,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.CookingBookCategory;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
@@ -37,8 +47,18 @@ final class BookTests {
     }
 
     static Book make(GameTestHelper h, Consumer<AddRecipes> more) {
+        return make(h, h.getLevel().getRecipeManager().getRecipes(), more);
+    }
+
+    private static Book make(GameTestHelper h, Collection<RecipeHolder<?>> recipes) {
+        return make(h, recipes, e -> {});
+    }
+
+    private static Book make(GameTestHelper h, Collection<RecipeHolder<?>> recipes, Consumer<AddRecipes> more) {
         var level = h.getLevel();
-        AddRecipes event = new AddRecipes(level.registryAccess(), level.getRecipeManager());
+        RecipeManager manager = new RecipeManager(level.registryAccess());
+        manager.replaceRecipes(new ArrayList<>(recipes));
+        AddRecipes event = new AddRecipes(level.registryAccess(), manager);
         more.accept(event);
         List<ItemStack> items = items(h);
         return Book.make(items, GameKinds.addTo(event, level.potionBrewing(), GameKinds.fuels(), items),
@@ -206,6 +226,38 @@ final class BookTests {
         }, i -> null)));
         same(h, book.recipes(ask(Items.BEDROCK)).getFirst().recipes().length, 2, "recipes that work");
         check(h, book.recipes(ask(Items.IRON_INGOT)).size() == 3, "a broken recipe hides others");
+    }
+
+    /** Two mods smelt the same dust, as Occultism and others do; a third gives other experience for it. */
+    static void twins(GameTestHelper h) {
+        List<RecipeHolder<?>> all = new ArrayList<>(h.getLevel().getRecipeManager().getRecipes());
+        all.add(smelt("one:dust", 0.7f));
+        all.add(smelt("two:dust", 0.7f));
+        all.add(smelt("three:dust", 0.1f));
+        Book book = make(h, all);
+        same(h, book.size(), game(h).size() + 2, "recipes with three more, two of them the same");
+        int[] dust = book.uses(ask(Items.GLOWSTONE_DUST)).stream().filter(t -> t.kind().id().getPath().equals("smelting")).findFirst().orElseThrow().recipes();
+        same(h, java.util.Arrays.stream(dust).mapToObj(i -> book.key(i).toString()).sorted().toList(), List.of("one:dust", "three:dust"), "what is shown");
+        check(h, book.has(key("two:dust")), "the one left out counts as unknown, so another mod's page would show it again");
+        same(h, book.shown("minecraft:smelting|two:dust"), "minecraft:smelting|one:dust", "a favourite of the one left out");
+        same(h, book.shown("minecraft:smelting|three:dust"), "minecraft:smelting|three:dust", "a favourite of another");
+        same(h, book.without(dust, Set.of(key("one:dust"))).length, 2, "left with one of the two hidden");
+        same(h, book.without(dust, Set.of(key("one:dust"), key("two:dust"))).length, 1, "left with both hidden");
+        Ways ways = new Ways(book, (t, to) -> Set.of());
+        Thing gem = Thing.of(new ItemStack(Items.DIAMOND));
+        check(h, ways.byId(gem, "minecraft:smelting|two:dust") == ways.byId(gem, "minecraft:smelting|one:dust") && ways.byId(gem, "minecraft:smelting|one:dust") != null, "a tree forgets the recipe picked for it");
+
+        java.util.Collections.reverse(all);
+        Book back = make(h, all);
+        check(h, back.has(key("two:dust")) && back.shown("minecraft:smelting|two:dust").endsWith("|one:dust"), "which one is shown depends on the order they come in");
+    }
+
+    private static RecipeHolder<?> smelt(String id, float experience) {
+        return new RecipeHolder<>(key(id), new SmeltingRecipe("", CookingBookCategory.MISC, Ingredient.of(Items.GLOWSTONE_DUST), new ItemStack(Items.DIAMOND), experience, 200));
+    }
+
+    private static ResourceLocation key(String id) {
+        return ResourceLocation.parse(id);
     }
 
     /** A source hides one recipe of a kind that also has some without a name. */

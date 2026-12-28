@@ -58,7 +58,7 @@ public final class GameKinds {
     public static final Component ANY_ORDER = Component.translatable("vexi.any_order");
 
     /** A recipe, with the id of its file, and how its page is made. */
-    private record Shown(@Nullable ResourceLocation id, Supplier<Page> page) {}
+    record Shown(@Nullable ResourceLocation id, Supplier<Page> page) {}
 
     private static final Map<RecipeType<?>, ItemLike[]> STATIONS = new LinkedHashMap<>();
 
