@@ -54,7 +54,7 @@ import java.util.Set;
  */
 final class RecipeScreen extends Screen {
     static final int WIDTH = 190;
-    private static final int TABS = 7, TAB = 26, MOST = 256, FOOT = 21, GAP = 10, HEAD = 32, PAGER = 13, SIDE = 4, PLUS = 21;   // the buttons beside a recipe with the room before them; MOST: three crafting recipes
+    private static final int TABS = 7, TAB = 26, MOST = 266, LEAST = 110, AIR = 16, FOOT = 21, GAP = 15, HEAD = 32, PAGER = 13, SIDE = 4, PLUS = 21;   // the buttons beside a recipe with the room before them; MOST: three crafting recipes; AIR: what few recipes have around them
 
     private static final Ask NOTHING = new Ask(ItemStack.EMPTY, net.minecraft.world.level.material.Fluids.EMPTY);
 
@@ -94,6 +94,8 @@ final class RecipeScreen extends Screen {
         private final int[] own;
         private int @Nullable [] high;
         private int[] gap = {};
+        /** The room all its recipes leave at their left. */
+        private int empty;
         private int highFor;
         private final List<Source.Found> more = new ArrayList<>();
         private final Map<Integer, Source.Made> made = new LinkedHashMap<>(16, 0.75F, true) {
@@ -369,6 +371,7 @@ final class RecipeScreen extends Screen {
             if (!mixed[i]) tabFrom[i] = from.title();
         }
         look.tab = Math.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
+        fit();
         lay();
     }
 
@@ -379,6 +382,25 @@ final class RecipeScreen extends Screen {
             if (!t.more.isEmpty()) higher(tall(t.page(t.own.length), lines(t.page(t.own.length), false)));
             for (int r : t.own) higher(ClientBook.book().height(r) + (ClientBook.book().texts(r) == 0 ? 0 : 3 + ClientBook.book().texts(r) * line()));
         }
+    }
+
+    /** Makes the window only as high as the fullest of its tabs needs. */
+    private void fit() {
+        int room = highest - HEAD - FOOT - 8, used = 0, machines = 0;
+        Book book = ClientBook.book();
+        for (Tab t : tabs) {   // without making a page: most things have a tab that fills it
+            long all = 0;
+            for (int n = 0; n < t.own.length && all <= room; n++) all += book.height(t.own[n]) + (n == 0 ? 0 : book.isListed(t.own[n]) ? 1 : GAP);
+            if (all > room) return;
+        }
+        for (int i = 0; i < tabs.size() && used < room; i++) {
+            Tab t = tabs.get(i);
+            if (t.count() * 9L > room) return;
+            measure(t, mixed[i]);
+            used = Math.max(used, Places.together(t.high, t.gap, room));
+            machines = Math.max(machines, t.stations.size());
+        }
+        highest = Math.min(highest, Math.max(Math.max(LEAST, used + HEAD + FOOT + 8 + AIR), machines < 2 ? 0 : machines * Places.CELL + 16));   // the machines in one column
     }
 
     /** How wide the window must be for this page, with room for the buttons beside it. */
@@ -466,13 +488,14 @@ final class RecipeScreen extends Screen {
         left = (width - wide) / 2;
         top = (height - high) / 2 + 11;
         side = stations.length < 2 ? Places.Side.NONE : Places.Side.of(stations.length, left, high);
-        int usual = HEAD + PAGER + 4, lowest = high - FOOT - 4 - used;
-        int y = top + Math.max(HEAD + (paged ? PAGER : 0) + 2, Math.min(usual, lowest));   // the first one at the same place on every tab, if there is room
+        int usual = HEAD + PAGER + 4, lowest = high - FOOT - 4 - used, broad = 0;
+        int y = top + (paged || pages.getFirst().isListed() ? Math.max(HEAD + (paged ? PAGER : 0) + 2, Math.min(usual, lowest)) : HEAD + Math.max(2, (high - HEAD - FOOT - used) / 2));   // several pages all start at the same place, few recipes stand in the middle
+        for (Page p : pages) broad = Math.max(broad, p.width());
+        int x = left + (wide - broad - tab.empty - (buttons ? PLUS : 0)) / 2;   // what is really there stands in the middle, arrow under arrow
         List<Shown> all = new ArrayList<>();
         for (int n = 0; n < pages.size(); n++) {
             Page p = pages.get(n);
             Filler.Offer offer = offers.get(n);
-            int x = left + (wide - p.width() - (buttons ? PLUS : 0)) / 2;
             Draw.Icon[][] icons = new Draw.Icon[p.slots().size()][];
             int[] fixed = new int[icons.length];
             for (int s = 0; s < icons.length; s++) {
@@ -496,12 +519,14 @@ final class RecipeScreen extends Screen {
         tab.high = new int[all];
         tab.gap = new int[all];
         tab.highFor = widest;
+        tab.empty = all == 0 || own > 0 && !ViewerClient.painters(tab.kind.id()).isEmpty() ? 0 : 127;
         Book book = ClientBook.book();
         for (int n = 0; n < own; n++) {
             int texts = book.texts(tab.own[n]);
             boolean look = mixed || texts > 0 && own <= 500;   // a text may take several lines; of very many, one is assumed
             tab.high[n] = look ? tall(page(tab.own[n]), lines(page(tab.own[n]), mixed)) : book.height(tab.own[n]) + (texts == 0 ? 0 : 3 + texts * line());
             tab.gap[n] = book.isListed(tab.own[n]) ? 1 : GAP;
+            tab.empty = Math.min(tab.empty, book.empty(tab.own[n]));
         }
         for (Source.Found f : tab.more) {
             if (f.count() == 0) continue;
@@ -510,6 +535,7 @@ final class RecipeScreen extends Screen {
                 Page p = tab.page(each ? i + n : i);
                 tab.high[i + n] = tall(p, lines(p, mixed));
                 tab.gap[i + n] = gap(p);
+                tab.empty = Math.min(tab.empty, tab.recipe(i).live() == null ? Places.empty(p) : 0);
             }
             i += f.count();
         }
@@ -527,7 +553,7 @@ final class RecipeScreen extends Screen {
         return -1;
     }
 
-    /** Between this and the next. */
+    /** Between this and the next: a line with the same room above and below, none in a list. */
     private static int gap(Page p) {
         return p.isListed() ? 1 : GAP;
     }
@@ -592,6 +618,7 @@ final class RecipeScreen extends Screen {
 
     private void head(GuiGraphicsExtractor g, int mx, int my, long now) {
         g.fill(left + 7, top + HEAD - 3, left + wide - 7, top + HEAD - 2, Draw.LINE);   // sets the thing apart from its recipes
+        for (int n = 1; n < shown.size(); n++) if (!shown.get(n).page.isListed()) g.fill(left + 7, shown.get(n).y - GAP / 2 - 1, left + wide - 7, shown.get(n).y - GAP / 2, Draw.LINE);   // and them from each other
         Tab on = tabs.isEmpty() ? null : tabs.get(look.tab);
         if (look.topic != null) {
             if (look.topic.picture() != null) look.topic.picture().draw(g, left + 8, top + 7);

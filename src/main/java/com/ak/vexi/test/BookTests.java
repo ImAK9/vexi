@@ -6,6 +6,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.book.Places;
 import com.ak.vexi.book.GameKinds;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -70,7 +71,7 @@ final class BookTests {
         for (int i = 0; i < book.size(); i++) {
             Page p = book.page(i);
             check(h, p != null, "recipe " + i + " has no page");
-            same(h, book.height(i) + " " + book.texts(i) + " " + book.isListed(i), p.height() + " " + p.lines().size() + " " + p.isListed(), "the size kept for recipe " + i);
+            same(h, book.height(i) + " " + book.texts(i) + " " + book.isListed(i) + " " + book.empty(i), p.height() + " " + p.lines().size() + " " + p.isListed() + " " + Places.empty(p), "the size kept for recipe " + i);
             check(h, p.width() + 21 <= 166 && p.height() <= 90, "a page is " + p.width() + " by " + p.height());
             check(h, p.arrowX() >= 0 || p.slots().size() != 1 || p.width() == 18, "one slot alone, as fuel has, is in the middle");
             for (int a = 0; a < p.slots().size(); a++) {
@@ -161,6 +162,32 @@ final class BookTests {
         check(h, kinds(book.uses(ask(Items.BLAZE_ROD))).contains("heater"), "what is not used up is no use");
         int[] made = book.recipes(ask(Items.OBSIDIAN)).getFirst().recipes();
         same(h, made.length, 2, "ways to make obsidian");
+        // recipes of one machine all have the same slots, liquids the last ones
+        Slot water = Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 1000)), lava = Slot.fluid(Slot.Role.OUT, new FluidStack(Fluids.LAVA, 250));
+        Slot dirt = Slot.item(Slot.Role.IN, new ItemStack(Items.DIRT)), stick = Slot.item(Slot.Role.IN, new ItemStack(Items.STICK)), gem = Slot.item(Slot.Role.OUT, new ItemStack(Items.BEDROCK));
+        List<Page> mixes = List.of(Page.flow(List.of(dirt), List.of(gem), 1, List.of()), Page.flow(List.of(dirt, stick, stick, water), List.of(gem, lava), 1, List.of()), Page.flow(List.of(water), List.of(lava), 1, List.of(Component.literal("a line"))),
+                Page.flow(List.of(dirt, dirt, dirt, dirt, water), List.of(gem), 1, List.of()));
+        Book mixer = make(h, e -> e.add(Kind.of(Identifier.parse("other:mixer"), mixes, m -> m).stations(Items.DIRT).build()));
+        Kind<?> mixing = mixer.kinds().stream().filter(k -> k.id().getPath().equals("mixer")).findFirst().orElseThrow();
+        for (int r : mixer.all(mixing).getFirst().recipes()) {
+            Page p = mixer.page(r), was = (Page) mixer.recipe(r);
+            java.util.Set<String> places = new java.util.TreeSet<>();
+            for (Slot s : p.slots()) check(h, places.add(s.x() + "," + s.y() + s.big()), "two things in one slot");
+            for (Page.Part part : p.extra().parts()) check(h, part instanceof Page.Part.Cell c && places.add(c.x() + "," + c.y() + false), "an empty slot on another");
+            same(h, places.toString(), "[0,0false, 0,18false, 18,0false, 18,18false, 36,0false, 36,18false, 92,0false, 92,18false]", "the mixer's slots");
+            same(h, p.slots().stream().map(s -> s.role() + "" + s.items() + s.fluid()).toList(), was.slots().stream().map(s -> s.role() + "" + s.items() + s.fluid()).toList(), "what is in them, in order");
+            for (Slot s : p.slots()) if (!s.fluid().isEmpty()) same(h, s.x() + "," + s.y(), s.role() == Slot.Role.OUT ? "92,18" : "36,18", "the liquid's place");
+            same(h, mixer.height(r) + " " + mixer.empty(r) + " " + mixer.texts(r), p.height() + " " + Places.empty(p) + " " + p.lines().size(), "the size kept for a mix");
+        }
+        // nine things and a liquid: it stands beside them, so there are three rows
+        List<Page> large = List.of(Page.flow(List.of(dirt), List.of(gem), 1, List.of()), Page.flow(List.of(dirt, dirt, dirt, dirt, dirt, dirt, dirt, dirt, dirt, water), List.of(gem), 1, List.of()));
+        Book bench = make(h, e -> e.add(Kind.of(Identifier.parse("other:bench"), large, m -> m).stations(Items.DIRT).build()));
+        for (int r : bench.all(bench.kinds().stream().filter(k -> k.id().getPath().equals("bench")).findFirst().orElseThrow()).getFirst().recipes()) {
+            Page p = bench.page(r);
+            same(h, p.width() + "x" + p.height() + " " + p.arrowX() + " " + bench.height(r) + " " + (p.slots().size() + p.extra().parts().size()), "139x54 82 54 11", "the bench's page");
+            for (Slot s : p.slots()) if (!s.fluid().isEmpty()) same(h, s.x() + "," + s.y(), "57,36", "the liquid beside the rest");
+            for (Slot s : p.slots()) check(h, s.role() != Slot.Role.OUT || s.big() && s.x() == 113, "the result's place");
+        }
         // of the same id as the game's: theirs instead
         Book theirs = make(h, e -> e.add(new Kind<>(Identifier.withDefaultNamespace("smelting"), Component.literal("Mine"), List.of(new ItemStack(Items.FURNACE)), List.of(1),
                 i -> Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(Items.DIRT))), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.DIAMOND))), 1, List.of()), i -> null)));

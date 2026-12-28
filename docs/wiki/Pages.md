@@ -6,7 +6,7 @@ A `Page` is one recipe as it is drawn. It is only data, so you can make and test
 
 | Make it with | For |
 |---|---|
-| `Page.flow(in, out, ticks, lines)` | Nearly everything. What goes in on the left, the arrow with the time, what comes out on the right. It places all slots. |
+| `Page.flow(in, out, ticks, lines)` | Nearly everything. What goes in on the left, the arrow with the time, what comes out on the right. It places all slots, and all pages of a kind get the same ones: as many as its recipes need, the unused ones empty. |
 | `Page.row(in, out)` | Up to three things whose order matters, like in a smithing table. |
 | `Page.grid(cells, columns, result, note)` | A crafting grid. |
 | `Page.text(lines, unseen)` | Only text. |
@@ -52,6 +52,7 @@ recipes.add(Kind.of(ALTAR, List.of(Items.DIAMOND), gem -> Page.canvas(120, 58)
 | `Box` | A filled rectangle |
 | `Image` | A piece of a picture file, at its own size |
 | `Filling` | A picture that fills up over so many ticks, again and again: a flame, a bar |
+| `Cell` | An empty slot, one the machine has and this recipe leaves free |
 | `Hover` | A place with a tooltip |
 
 `.text`, `.image` and `.tip` are short for the usual ones. `.add` takes any part. `page.drawn(parts)` puts parts on a finished page, on a `flow` too.

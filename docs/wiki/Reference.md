@@ -387,7 +387,7 @@ Its parts:
 - **`Page with(From from, List<Slot> unseen, List<Row> rows)`**<br>The same with where it comes from, and rows below the slots.
 - **`boolean isListed()`**<br>One line of a list, close to the next.
 - **`static int ARROW`**<br>Where the arrow and the result stand, right of up to three columns of slots.
-- **`static Page flow(List<Slot> in, List<Slot> out, int ticks, List<Component> lines)`**<br>What goes in on the left, the arrow, what comes out on the right. ticks: how long it takes, 0 for not said.
+- **`static Page flow(List<Slot> in, List<Slot> out, int ticks, List<Component> lines)`**<br>What goes in on the left, the arrow, what comes out on the right. ticks: how long it takes, 0 for not said. All pages of a kind made with this get the same slots in the recipe window, as many as its recipes need; the unused ones stay empty.
 - **`static Page row(List<Slot> in, Slot out)`**<br>Up to three things side by side in an order that matters (a smithing table's), and one result.
 - **`Page taking(int ticks)`**<br>The same, taking so long.
 - **`Page plus(Component... more)`**<br>The same with more lines below.
@@ -467,6 +467,15 @@ Its parts:
 - `image` (`Image`)
 - `ticks` (`int`)
 - `way` (`Way`)
+
+#### Page.Part.Cell
+
+An empty slot of 18 pixels: one the machine has and this recipe leaves free.
+
+Its parts:
+
+- `x` (`int`)
+- `y` (`int`)
 
 #### Page.Part.Hover
 

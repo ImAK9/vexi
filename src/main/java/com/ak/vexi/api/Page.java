@@ -61,6 +61,9 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         /** A picture that fills up over so many ticks, again and again: a flame, a bar, an arrow. */
         record Filling(Image image, int ticks, Way way) implements Part {}
 
+        /** An empty slot of 18 pixels: one the machine has and this recipe leaves free. */
+        record Cell(int x, int y) implements Part {}
+
         /** Where the mouse finds a tooltip. */
         record Hover(Area area, List<Component> tip) implements Part {}
 
@@ -106,7 +109,10 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
     /** Where the arrow and the result stand, right of up to three columns of slots. */
     public static final int ARROW = 61, RESULT = 92, BIG = 26, ARROW_W = 23, ARROW_H = 15;
 
-    /** What goes in on the left, the arrow, what comes out on the right. ticks: how long it takes, 0 for not said. */
+    /**
+     * What goes in on the left, the arrow, what comes out on the right. ticks: how long it takes, 0 for not said.
+     * All pages of a kind made with this get the same slots in the recipe window, as many as its recipes need; the unused ones stay empty.
+     */
     public static Page flow(List<Slot> in, List<Slot> out, int ticks, List<Component> lines) {
         int n = in.size(), columns = n <= 1 ? 1 : n <= 4 ? 2 : 3, rows = (n + columns - 1) / columns;
         int m = out.size(), outRows = Math.min(m, 3), outColumns = m == 0 ? 0 : (m + outRows - 1) / outRows;

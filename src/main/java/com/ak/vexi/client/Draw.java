@@ -275,6 +275,7 @@ final class Draw {
                 int all = across ? i.w() : i.h(), n = (int) (now % (Math.max(1, ticks) * 50L) * (all + 1) / (Math.max(1, ticks) * 50L));
                 if (n > 0) image(g, i, x, y, way == Page.Part.Way.LEFT ? all - n : 0, way == Page.Part.Way.UP ? all - n : 0, across ? n : i.w(), across ? i.h() : n);
             }
+            case Page.Part.Cell c -> slot(g, x + c.x(), y + c.y(), 18);
             case Page.Part.Hover h -> {}
         }
     }

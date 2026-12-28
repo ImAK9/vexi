@@ -41,21 +41,24 @@ public final class Book implements Known {
     /** Every recipe, kind after kind; start[k] is where kind k begins, and one more for the end. */
     private final Object[] recipes;
     private final int[] start;
-    /** How high each recipe's page is, how many texts are under it, and whether it is a row of a list: known without making the page again. */
+    /** How high each recipe's page is, how many texts are under it, how much room it leaves at its left, and whether it is a row of a list: known without making the page again. */
     private final int[] size;
+    /** The slots all recipes of a kind have. */
+    private final Even[] even;
     /** By item or liquid. */
     private final Reference2ObjectOpenHashMap<Object, int[]> makes, uses;
     /** The kinds an item is a station of. */
     private final Reference2ObjectOpenHashMap<Item, int[]> works;
     private final Set<ResourceKey<Recipe<?>>> keys;
 
-    private Book(Shelf shelf, List<Kind<?>> kinds, Object[] recipes, int[] start, int[] size, Reference2ObjectOpenHashMap<Object, int[]> makes,
+    private Book(Shelf shelf, List<Kind<?>> kinds, Object[] recipes, int[] start, int[] size, Even[] even, Reference2ObjectOpenHashMap<Object, int[]> makes,
                  Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works, Set<ResourceKey<Recipe<?>>> keys) {
         this.shelf = shelf;
         this.kinds = kinds;
         this.recipes = recipes;
         this.start = start;
         this.size = size;
+        this.even = even;
         this.makes = makes;
         this.uses = uses;
         this.works = works;
@@ -63,7 +66,7 @@ public final class Book implements Known {
     }
 
     /** What one recipe holds, until its number is known. */
-    private record Entry(Object recipe, Object[] in, Object[] out, int order, int size) {}
+    private record Entry(Object recipe, Object[] in, Object[] out, int order, int size, boolean flows) {}
 
     /** items: everything in the item list, in order. modName: a mod's id to its name. */
     public static Book make(List<ItemStack> items, List<Kind<?>> kinds, UnaryOperator<String> modName) {
@@ -84,17 +87,21 @@ public final class Book implements Known {
         IntArrayList start = new IntArrayList();
         start.add(0);
         IntArrayList size = new IntArrayList();
+        List<Even> even = new ArrayList<>();
         Reference2ObjectOpenHashMap<Object, IntArrayList> makes = new Reference2ObjectOpenHashMap<>(), uses = new Reference2ObjectOpenHashMap<>();
         Reference2ObjectOpenHashMap<Item, IntArrayList> works = new Reference2ObjectOpenHashMap<>();
         Set<ResourceKey<Recipe<?>>> keys = new HashSet<>();
         for (Kind<?> k : kinds) {
-            List<Entry> entries = read(k, place);
+            Even.Count slots = new Even.Count();
+            List<Entry> entries = read(k, place, slots);
             if (entries.isEmpty()) continue;
+            Even same = slots.done();
+            even.add(same);
             entries.sort(java.util.Comparator.comparingInt(Entry::order));   // what stands together in the item list stands together here; the sort keeps the rest in order
             for (Entry e : entries) {
                 int number = all.size();
                 all.add(e.recipe);
-                size.add(e.size);
+                size.add(e.flows && !same.equals(Even.NONE) ? same.height() | e.size & 0xFF0000 | same.empty() << 24 : e.size);
                 ResourceKey<Recipe<?>> key = key(k, e.recipe);
                 if (key != null) keys.add(key);
                 for (Object o : e.in) put(uses, o, number);
@@ -104,10 +111,10 @@ public final class Book implements Known {
             kept.add(k);
             start.add(all.size());
         }
-        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), size.toIntArray(), pack(makes), pack(uses), pack(works), keys);
+        return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), size.toIntArray(), even.toArray(Even[]::new), pack(makes), pack(uses), pack(works), keys);
     }
 
-    private static <R> List<Entry> read(Kind<R> kind, Reference2IntOpenHashMap<Item> place) {
+    private static <R> List<Entry> read(Kind<R> kind, Reference2IntOpenHashMap<Item> place, Even.Count slots) {
         List<Entry> entries = new ArrayList<>(kind.recipes().size());
         int bad = 0;
         for (R recipe : kind.recipes()) {
@@ -125,7 +132,7 @@ public final class Book implements Known {
                     for (ItemStack stack : s.items()) if (stack.getItem() != last) to.add(last = stack.getItem());
                     if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().getFirst().getItem());
                 }
-                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Math.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17));
+                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Math.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17 | Math.min(Places.empty(page), 127) << 24, slots.add(page)));
             } catch (RuntimeException | LinkageError e) {
                 if (bad++ == 0) Viewer.LOG.warn("A recipe of {} can not be shown", kind.id(), e);
             }
@@ -221,11 +228,18 @@ public final class Book implements Known {
 
     /** How many texts are under a recipe's page; each may take several lines. */
     public int texts(int recipe) {
-        return size[recipe] >> 17;
+        return size[recipe] >> 17 & 127;
+    }
+
+    /** {@link Places#empty} of a recipe's page. */
+    public int empty(int recipe) {
+        return size[recipe] >> 24;
     }
 
     public @Nullable Page page(int recipe) {
-        return page(kinds.get(kindOf(recipe)), recipes[recipe]);
+        int k = kindOf(recipe);
+        Page p = page(kinds.get(k), recipes[recipe]);
+        return p == null ? null : even[k].of(p);
     }
 
     @SuppressWarnings("unchecked")

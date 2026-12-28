@@ -1,6 +1,8 @@
 package com.ak.vexi.book;
 
 import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -83,6 +85,25 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
             used += high[i] + (i > starts[n - 1] ? gap[i] : 0);
         }
         return java.util.Arrays.copyOf(starts, n);
+    }
+
+    /** How high things of these heights are together, no more than the room, which they fill if they take several pages. */
+    public static int together(int[] high, int[] gap, int room) {
+        long used = 0;
+        for (int i = 0; i < high.length; i++) used += high[i] + (i > 0 ? gap[i] : 0);
+        return (int) Math.min(room, used);
+    }
+
+    /** The room a page leaves at its left, as one input takes less than the three columns kept for them. 0 where something else than slots may stand there. */
+    public static int empty(Page p) {
+        if (p.slots().isEmpty() || p.extra().chart() != null) return 0;
+        int from = p.arrowX() >= 0 ? p.arrowX() : p.width();
+        for (Slot s : p.slots()) from = Math.min(from, s.x());
+        for (Page.Part part : p.extra().parts()) {
+            if (!(part instanceof Page.Part.Cell c)) return 0;
+            from = Math.min(from, c.x());
+        }
+        return Math.max(0, from);
     }
 
     /** How many cells there are. */

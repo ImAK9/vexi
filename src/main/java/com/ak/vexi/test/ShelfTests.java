@@ -99,6 +99,7 @@ final class ShelfTests {
         same(h, Places.starts(nine, gap, 182).length + " " + Places.starts(nine, gap, 181).length, "14 21", "pages of crafting recipes");
         same(h, java.util.Arrays.toString(Places.starts(new int[]{26, 200, 26, 26, 54}, new int[]{10, 10, 10, 10, 10}, 100)), "[0, 1, 2, 4]", "pages of recipes of different heights");
         same(h, java.util.Arrays.toString(Places.starts(new int[0], new int[0], 100)), "[0]", "no recipes");
+        same(h, Places.together(new int[]{54, 26, 26}, new int[]{15, 15, 1}, 200) + " " + Places.together(nine, gap, 182) + " " + Places.together(new int[0], new int[0], 100), "122 182 0", "how high recipes are together");
     }
 
     static void side(GameTestHelper h) {
