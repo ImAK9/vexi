@@ -9,7 +9,7 @@ import java.util.function.ToIntFunction;
 
 /**
  * Where the boxes of a tree go: each over the middle of what is below it, as close together as they fit. What has nothing below it is piled up
- * in a column, if asked for. Only numbers, tested without a screen. x is a box's middle, the top one's is 0; y its top.
+ * in columns, if asked for. Only numbers, tested without a screen. x is a box's middle, the top one's is 0; y its top.
  */
 public final class Spread<T> {
     /** Pixels between two rows, beside each other, on a pile, and what a pile's line needs left of it. */
@@ -65,19 +65,19 @@ public final class Spread<T> {
     public final List<Box<T>> boxes = new ArrayList<>();
     public final int left, right, bottom;
 
-    private final boolean piles;
+    private final int high;
 
-    /** piles: whether what has nothing below it is piled up; else all stand beside each other. */
-    public Spread(T top, boolean piles, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
-        this.piles = piles;
+    /** high: how many of those with nothing below them are piled up at most; 1 puts all beside each other. */
+    public Spread(T top, int high, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
+        this.high = high;
         Box<T> first = box(top, null, kids, width, height);
-        List<Integer> high = new ArrayList<>();
+        List<Integer> rows = new ArrayList<>();
         for (Box<T> b : boxes) {
-            while (high.size() <= b.depth) high.add(0);
-            if (b.pile <= 0) high.set(b.depth, Math.max(high.get(b.depth), b.height));   // a pile reaches down beside the next rows
+            while (rows.size() <= b.depth) rows.add(0);
+            if (b.pile <= 0) rows.set(b.depth, Math.max(rows.get(b.depth), b.height));   // a pile reaches down beside the next rows
         }
-        int[] y = new int[high.size() + 1];
-        for (int i = 0; i < high.size(); i++) y[i + 1] = y[i] + high.get(i) + DOWN;
+        int[] y = new int[rows.size() + 1];
+        for (int i = 0; i < rows.size(); i++) y[i + 1] = y[i] + rows.get(i) + DOWN;
         for (Box<T> b : boxes) {
             if (b.pile >= 0) continue;
             b.y = y[b.depth];
@@ -127,9 +127,9 @@ public final class Spread<T> {
         List<Box<T>> ends = new ArrayList<>();
         for (T kid : kids.apply(of)) {
             Box<T> k = box(kid, b, kids, width, height);
-            (piles && k.kids.isEmpty() ? ends : b.kids).add(k);
+            (high > 1 && k.kids.isEmpty() ? ends : b.kids).add(k);
         }
-        if (ends.size() > 1) for (int i = 0; i < ends.size(); i++) ends.get(i).pile = i;
+        if (ends.size() > 1) for (int i = 0; i < ends.size(); i++) ends.get(i).pile = i % high;
         b.kids.addAll(ends);
         return b;
     }
@@ -138,15 +138,15 @@ public final class Spread<T> {
     private Part<T> place(Box<T> b) {
         List<Box<T>> all = new ArrayList<>(List.of(b));
         List<Part<T>> parts = new ArrayList<>();
-        List<Box<T>> pile = new ArrayList<>();
+        List<Box<T>> pile = List.of();
         for (Box<T> k : b.kids) {
             if (k.pile < 0) parts.add(place(k));
             else {
+                if (k.pile == 0) parts.add(new Part<>(pile = new ArrayList<>(), pile));
                 k.x = k.width / 2;
                 pile.add(k);
             }
         }
-        if (!pile.isEmpty()) parts.add(new Part<>(pile, pile));
         for (Part<T> p : parts) {
             int by = Integer.MIN_VALUE;
             for (Box<T> k : p.all) {

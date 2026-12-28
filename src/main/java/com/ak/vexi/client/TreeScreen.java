@@ -274,14 +274,29 @@ final class TreeScreen extends Screen {
         return MyTrees.shown == null && view == View.TREE ? View.MATERIALS : view;
     }
 
-    /** Beside each other if there is room, else what has nothing under it in piles. */
+    /** Beside each other if that can be read well, else what has nothing under it in piles, as low as they can be for the largest text. */
     private Spread<Plan.Node> spread(Plan.Node root) {
-        Spread<Plan.Node> s = placed(root, false);
-        return s.right - s.left <= room() ? s : placed(root, true);
+        Spread<Plan.Node> best = placed(root, 1);
+        for (int high = 2, most = (int) best.boxes.stream().filter(b -> b.kids.isEmpty()).count(); high <= most && zoom(best) < gui(); high++) {
+            Spread<Plan.Node> s = placed(root, high);
+            if (s.right - s.left < best.right - best.left && (zoom(s) > zoom(best) || best.right - best.left > room())) best = s;
+        }
+        return best;
     }
 
-    private Spread<Plan.Node> placed(Plan.Node root, boolean piles) {
-        return new Spread<>(root, piles, n -> isOpen(n) ? kids(n) : List.of(), n -> card(n).w, n -> card(n).h);
+    /** How large all of it can be. */
+    private int zoom(Spread<Plan.Node> s) {
+        return zoom(s.right - s.left, s.bottom);
+    }
+
+    private int zoom(int wide, int high) {
+        int zoom = gui();
+        while (zoom / (float) gui() > least() && (wide * zoom / (float) gui() > openWidth() - 6 || high * zoom / (float) gui() > openBottom() - TOP - 14)) zoom--;
+        return zoom;
+    }
+
+    private Spread<Plan.Node> placed(Plan.Node root, int high) {
+        return new Spread<>(root, high, n -> isOpen(n) ? kids(n) : List.of(), n -> card(n).w, n -> card(n).h);
     }
 
     private double room() {
@@ -630,8 +645,7 @@ final class TreeScreen extends Screen {
 
     /** Back to the top, as large as fits, but not so small that nobody can read it. */
     private void home() {
-        zoom = gui();
-        if (isBoard()) while (scale() > least() && ((boardRight() - boardLeft()) * scale() > openWidth() - 6 || boardBottom() * scale() > openBottom() - TOP - 14)) zoom--;
+        zoom = isBoard() ? zoom(boardRight() - boardLeft(), boardBottom()) : gui();
         offX = isBoard() ? -(boardLeft() + boardRight()) / 2.0 : 0;
         offY = 0;
         var goal = factory == null ? null : factory.goal();

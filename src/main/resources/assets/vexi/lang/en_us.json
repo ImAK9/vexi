@@ -117,6 +117,7 @@
   "vexi.no_uses": "Nothing is made from this",
   "vexi.made_in": "Made in %s",
   "vexi.used_in": "Used in %s",
+  "vexi.makes": "What it makes",
   "vexi.count": "%s recipes",
   "vexi.page": "Page %s of %s",
   "vexi.fuel": "Fuel",

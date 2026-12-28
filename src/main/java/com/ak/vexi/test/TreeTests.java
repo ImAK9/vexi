@@ -439,8 +439,8 @@ final class TreeTests {
             List<String> steps = p.makes.stream().map(m -> m.thing + "|" + m.way.id()).toList();
             for (Plan.Node n : all(p.roots.getFirst())) for (Plan.Node k : n.kids)
                 if (n.way != null && k.way != null) check(h, steps.contains(k.thing + "|" + k.way.id()) && steps.indexOf(k.thing + "|" + k.way.id()) < steps.indexOf(n.thing + "|" + n.way.id()), k.thing + " is made after " + n.thing + " for " + i);
-            for (boolean piles : new boolean[]{true, false}) {
-            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), piles, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
+            for (int high : new int[]{1, 2, 3, 99}) {
+            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), high, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
             same(h, s.boxes.getFirst().x, 0, "the top box");
             for (int[] at : new int[][] {{0, 0}, {s.left - 900, 0}, {s.right + 900, s.bottom + 900}, {s.left, s.bottom + 300}, {s.right - 100, -700}, {s.right - 90, s.bottom - 30}}) {   // wherever one looks, some of a box comes into sight
                 double[] by = Spread.intoSight(s.boxes, b -> b.left(), b -> b.y, b -> b.width, b -> b.height, at[0], at[1], at[0] + 100, at[1] + 60, 20);
@@ -451,7 +451,7 @@ final class TreeTests {
             for (var a : s.boxes) {
                 check(h, a.left() >= s.left && a.right() <= s.right && a.y + a.height <= s.bottom, "a box is outside for " + i);
                 check(h, a.kids.isEmpty() || a.pile >= 0 || a.kids.stream().anyMatch(k -> k.left() <= a.x) && a.kids.stream().anyMatch(k -> k.right() >= a.x), "a box is not over its own for " + i);
-                check(h, a.pile < 0 || piles && a.kids.isEmpty(), "something hangs on a pile for " + i);
+                check(h, a.pile < 0 || a.pile < high && high > 1 && a.kids.isEmpty(), "something hangs on a pile for " + i);
                 if (a.up != null) check(h, a.y >= a.up.y + a.up.height + Spread.DOWN, "a box is too close under another for " + i);
                 for (var b : s.boxes) if (a != b) check(h, a.right() + Spread.GAP <= b.left() || b.right() + Spread.GAP <= a.left() || a.y + a.height + Spread.PILE <= b.y || b.y + b.height + Spread.PILE <= a.y, "two boxes touch for " + i);
                 if (a.pile < 0) continue;

@@ -167,7 +167,7 @@ final class FactoryTests {
         // the machines as trees
         Trees.Group group = trees.build(f, "Factory");
         same(h, group.trees.stream().map(t -> t.thing.id().getPath() + " " + t.count).toList(), List.of("cartography_table 2", "damaged_anvil 2", "observer 1", "cauldron 3"), "the machines as trees");
-        check(h, trees.build(f, "Factory") == group && group.trees.size() == 4 && trees.groups.size() == 2, "the same factory twice");
+        check(h, group.folded && trees.build(f, "Factory") == group && group.trees.size() == 4 && trees.groups.size() == 2, "the same factory twice");
         trees.groups.remove(group);
         // nothing is broken down that is gathered
         trees.choose(null, t(TRIDENT), Trees.NONE);

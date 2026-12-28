@@ -254,9 +254,11 @@ public final class Trees {
     /** The machines as a group of trees, so that Materials tells what they cost. The same factory again takes the place of the last. */
     public Group build(Factory factory, String name) {
         Group group = groups.stream().skip(1).filter(g -> g.name.equals(name)).findFirst().orElse(null);
-        if (group == null) groups.add(group = new Group(name));
+        if (group == null) {
+            groups.add(group = new Group(name));
+            group.folded = true;   // a large factory has dozens of machines
+        }
         group.trees.clear();
-        group.folded = false;
         Map<Thing, Long> all = new LinkedHashMap<>();
         for (Factory.Line l : factory.lines) {
             if (l.work == null) continue;

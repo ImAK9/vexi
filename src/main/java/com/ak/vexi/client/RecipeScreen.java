@@ -663,7 +663,7 @@ final class RecipeScreen extends Screen {
         else if (look.topic != null && look.topic.title() == null) under = on == null ? null : Component.translatable("vexi.count", on.count());
         else if (on != null) {
             Tab k = on;
-            under = tabFrom[look.tab] != null ? tabFrom[look.tab] : k.stations.isEmpty() ? k.title : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.kind == null ? k.stations.getFirst().getHoverName() : k.title);
+            under = tabFrom[look.tab] != null ? tabFrom[look.tab] : k.stations.isEmpty() ? k.title : look.uses && look.topic == null && !icon.stack.isEmpty() && k.stations.stream().anyMatch(s -> s.is(icon.stack.getItem())) ? Component.translatable("vexi.makes") : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.kind == null ? k.stations.getFirst().getHoverName() : k.title);
         }
         if (under != null) line(g, under, left + 28, top + 18, 0xFF6A6A6A);
     }
