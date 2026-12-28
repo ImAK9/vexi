@@ -231,6 +231,7 @@
   "vexi.fuel": "Fuel",
   "vexi.burns": "Burns %s s, smelts %s items",
   "vexi.experience": "%s experience",
+  "vexi.sponge_bucket": "A bucket in the fuel slot fills with water",
   "vexi.any_order": "Any order",
   "vexi.seconds": "%s s",
   "vexi.minutes": "%s min",

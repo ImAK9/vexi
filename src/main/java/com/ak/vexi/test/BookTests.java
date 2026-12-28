@@ -97,6 +97,8 @@ final class BookTests {
         same(h, kinds(book.recipes(ask(Items.IRON_INGOT))), List.of("crafting", "smelting", "blasting"), "ways to make an iron ingot");
         same(h, book.recipes(ask(Items.IRON_INGOT)).getFirst().recipes().length, 2, "ways to craft an iron ingot");
         same(h, book.recipes(ask(Items.BEDROCK)).size(), 0, "ways to make bedrock");
+        for (Item item : List.of(Items.SPONGE, Items.IRON_INGOT)) for (Book.Tab t : book.recipes(ask(item))) for (int r : t.recipes())
+            same(h, book.page(r).lines().toString().contains("vexi.sponge_bucket"), item == Items.SPONGE, "says that a bucket fills beside " + item);
         // each thing found really makes it
         for (Item item : List.of(Items.IRON_INGOT, Items.STICK, Items.TORCH, Items.STONE_BRICKS))
             for (Book.Tab t : book.recipes(ask(item)))
