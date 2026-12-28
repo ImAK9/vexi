@@ -1,0 +1,101 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = "${mod_id}-fabric-${minecraft_version}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// The same code as for NeoForge. Fabric has no class for so much of a liquid, so ours stands there, in the api.
+var shared = tasks.register('shared', Sync) {
+    from(rootProject.file('src/main/java')) {
+        exclude 'com/ak/vexi/test/**'
+        filter { it.replace('net.neoforged.neoforge.fluids.FluidStack', 'com.ak.vexi.api.FluidStack') }
+    }
+    filteringCharset = 'UTF-8'
+    into layout.buildDirectory.dir('generated/shared')
+}
+sourceSets.main.java.srcDir shared
+
+// The same game tests too: gradlew :fabric:runGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'vexi_test'
+        enableClientGameTests = false
+        eula = true
+    }
+}
+var sharedTests = tasks.register('sharedTests', Sync) {
+    from(rootProject.file('src/main/java')) {
+        include 'com/ak/vexi/test/**'
+        filter { it.replace('net.neoforged.neoforge.fluids.FluidStack', 'com.ak.vexi.api.FluidStack').replace('getLeftPos()', 'leftPos').replace('getTopPos()', 'topPos') }
+    }
+    filteringCharset = 'UTF-8'
+    into layout.buildDirectory.dir('generated/sharedTests')
+}
+// Fabric takes a file for each test
+var testFiles = tasks.register('testFiles') {
+    var lists = files(rootProject.file('src/main/java/com/ak/vexi/test/Tests.java'), 'src/gametest/java/com/ak/vexi/test/FabricTests.java')
+    var into = layout.buildDirectory.dir('generated/testFiles')
+    inputs.files lists
+    outputs.dir into
+    doLast {
+        var dir = new File(into.get().asFile, 'data/vexi/test_instance')
+        dir.deleteDir()
+        dir.mkdirs()
+        lists.each { it.text.eachMatch(/add\("(\w+)"/) {
+            new File(dir, "${it[1]}.json").text = """{"type": "minecraft:function", "function": "vexi:${it[1]}", "environment": "minecraft:default", "structure": "vexi:test/floor", "max_ticks": 100}"""
+        } }
+    }
+}
+sourceSets.gametest.java.srcDir sharedTests
+sourceSets.gametest.resources.srcDir testFiles
+tasks.named('processGametestResources') {
+    from(rootProject.file('src/main/resources')) { include 'data/*/structure/test/**' }
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/vexi.accesswidener')
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+repositories {
+    maven {
+        name = 'Terraformers'
+        url = 'https://maven.terraformersmc.com/'
+        content { includeGroup 'com.terraformersmc' }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    compileOnly("com.terraformersmc:modmenu:${modmenu_version}") { transitive = false }   // the settings in its list
+}
+
+tasks.named('processResources') {
+    var values = [mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version, minecraft_version: minecraft_version, loader_version: loader_version, fabric_api_version: fabric_api_version]
+    inputs.properties values
+    from(rootProject.file('src/main/resources')) { exclude 'META-INF/**', 'data/*/structure/test/**' }
+    from(rootProject.file('docs/curseforge/images')) { include 'logo.png'; rename { 'vexi_icon.png' } }
+    filesMatching('fabric.mod.json') { expand values }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar') {
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}
