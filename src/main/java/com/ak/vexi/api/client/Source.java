@@ -176,6 +176,11 @@ public interface Source {
 
         void draw(GuiGraphicsExtractor g, int mx, int my);
 
+        /** Where its slots and pictures are on the screen. A long line of its text is made smaller to end before them. */
+        default List<Area> solid() {
+            return List.of();
+        }
+
         /** Its tooltip; only called while the mouse is on it. */
         void tip(GuiGraphicsExtractor g, int mx, int my);
 

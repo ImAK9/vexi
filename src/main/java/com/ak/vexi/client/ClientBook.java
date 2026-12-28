@@ -9,6 +9,7 @@ import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
+import com.ak.vexi.book.Tabs;
 import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
 import net.minecraft.client.Minecraft;
@@ -170,8 +171,13 @@ public final class ClientBook {
         try {
             // the same question the creative screen asks, so the two never make each other build the tabs again
             HolderLookup.Provider registries = mc.player.level().registryAccess();
-            boolean operator = mc.player.canUseGameMasterBlocks() && mc.options.operatorItemsTab().get();
-            if (CreativeModeTabs.tryRebuildTabContents(mc.player.connection.enabledFeatures(), operator, registries)) {
+            boolean operator = mc.player.canUseGameMasterBlocks() && mc.options.operatorItemsTab().get(), built;
+            try { built = CreativeModeTabs.tryRebuildTabContents(mc.player.connection.enabledFeatures(), operator, registries); }
+            catch (RuntimeException | LinkageError e) {
+                Tabs.fill(CreativeModeTabs.allTabs(), new CreativeModeTab.ItemDisplayParameters(mc.player.connection.enabledFeatures(), operator, registries));
+                built = true;
+            }
+            if (built) {
                 // the creative screen fills its search only when it built the tabs itself, so it is done here for it
                 var search = mc.player.connection.searchTrees();
                 CreativeModeTabs.allTabs().stream().filter(CreativeModeTab::hasSearchBar).forEach(tab -> {
@@ -181,7 +187,7 @@ public final class ClientBook {
                 });
             }
         } catch (RuntimeException | LinkageError e) {
-            Viewer.LOG.error("A creative tab could not be read, so the item list may lack items", e);
+            Viewer.LOG.error("The creative tabs could not be read, so the item list may lack items", e);
         }
         return CreativeModeTabs.searchTab().getDisplayItems().stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
     }

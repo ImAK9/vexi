@@ -1,11 +1,14 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.client.Source;
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.inputs.IJeiUserInput;
+import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.inputs.RecipeSlotUnderMouse;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
@@ -39,6 +42,21 @@ final class JeiPage implements Source.Live {
     @Override
     public void draw(GuiGraphicsExtractor g, int mx, int my) {
         layout.drawRecipe(g, mx, my);   // VEXI takes care of what goes wrong while drawing
+    }
+
+    @Override
+    public List<Area> solid() {
+        List<Area> all = new ArrayList<>();
+        guard(() -> {
+            var at = layout.getRect();
+            for (IRecipeSlotView s : layout.getRecipeSlotsView().getSlotViews()) {
+                if (s.isEmpty() || !(s instanceof IRecipeSlotDrawable d)) continue;
+                var r = d.getAreaIncludingBackground();
+                all.add(new Area(at.getX() + r.getX(), at.getY() + r.getY(), r.getWidth(), r.getHeight()));
+            }
+            return true;
+        });
+        return all;
     }
 
     @Override

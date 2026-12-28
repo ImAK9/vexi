@@ -51,6 +51,21 @@ final class FitTests {
         }
     }
 
+    /** Off other texts and off slots: where a line must end. */
+    static void apart(GameTestHelper h) {
+        Fit.Box text = new Fit.Box(110, 20, 200, 28), next = new Fit.Box(180, 20, 220, 28), slot = new Fit.Box(170, 15, 186, 31);
+        same(h, Fit.end(text, List.of(text), List.of(), 282), 282F, "a line alone, or drawn twice");
+        same(h, Fit.end(text, List.of(text, next), List.of(), 282), 179F, "a line before another");
+        same(h, Fit.end(text, List.of(text, next), List.of(slot), 282), 169F, "a line before a slot");
+        same(h, Fit.end(next, List.of(text, next), List.of(), 282), 282F, "the one on the right stays");
+        same(h, Fit.end(text, List.of(new Fit.Box(180, 27, 220, 35)), List.of(), 282), 282F, "the next line down");
+        same(h, Fit.end(new Fit.Box(175, 22, 200, 30), List.of(), List.of(slot, new Fit.Box(188, 15, 204, 31)), 282), 282F, "a number on a slot");
+        same(h, Fit.end(text, List.of(new Fit.Box(120, 21, 220, 29)), List.of(), 282), 282F, "no room before the other");
+        check(h, Fit.picture(Component.literal("Over: \uE805").getVisualOrderText()) && !Fit.picture(Component.literal("Over: Wither").getVisualOrderText()), "letters that are pictures");
+        List<Fit.Box> lines = List.of(text, new Fit.Box(110, 30, 140, 38), new Fit.Box(110, 40, 150, 48), new Fit.Box(112, 50, 150, 58), new Fit.Box(110, 80, 150, 88));
+        same(h, Arrays.toString(Fit.scales(lines, List.of(slot), 100, 282, (wide, room) -> 0.75F, 0.5F)), "[0.75, 0.75, 0.75, 1.0, 1.0]", "one text has one size");
+    }
+
     static void caught(GameTestHelper h) {
         check(h, Arrays.stream(GuiGraphicsExtractor.class.getDeclaredMethods()).anyMatch(m -> m.getName().contains("vexi$fit")), "the game's text is not caught");
     }

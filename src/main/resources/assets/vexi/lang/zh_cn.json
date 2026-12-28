@@ -215,6 +215,7 @@
   "vexi.used_in": "用于：%s",
   "vexi.makes": "它能制作的",
   "vexi.count": "%s 个配方",
+  "vexi.count_one": "1 个配方",
   "vexi.page": "第 %s / %s 页",
   "vexi.fuel": "燃料",
   "vexi.burns": "燃烧 %s 秒，可烧炼 %s 个物品",

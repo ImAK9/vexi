@@ -215,6 +215,7 @@
   "vexi.used_in": "Utilisé dans : %s",
   "vexi.makes": "Ce qu'elle fabrique",
   "vexi.count": "%s recettes",
+  "vexi.count_one": "1 recette",
   "vexi.page": "Page %s sur %s",
   "vexi.fuel": "Combustible",
   "vexi.burns": "Brûle %s s, cuit %s objets",

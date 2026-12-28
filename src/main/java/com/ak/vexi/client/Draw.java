@@ -219,6 +219,29 @@ final class Draw {
         return gui <= 1 ? 1 : (float) Math.round(gui * 0.6F) / gui;
     }
 
+    /** The largest scale with whole pixels at which something that wide fits, but none under the small one. */
+    static float fitting(float wide, float room) {
+        int gui = Minecraft.getInstance().getWindow().getGuiScale();
+        float small = small();
+        for (int n = gui - 1; n > small * gui; n--) if (wide * n / gui <= room) return (float) n / gui;
+        return small;
+    }
+
+    /** One line that is made smaller if it is too long, and ends in dots if it still is. */
+    static void line(GuiGraphicsExtractor g, Font font, net.minecraft.network.chat.Component text, int x, int y, int room, int colour) {
+        if (font.width(text) <= room) {
+            g.text(font, text, x, y, colour, false);
+            return;
+        }
+        float k = fitting(font.width(text), room);
+        g.pose().pushMatrix();
+        g.pose().translate(x, Math.round(y + 4.5F * (1 - k)));
+        g.pose().scale(k);
+        if (font.width(text) * k <= room) g.text(font, text, 0, 0, colour, false);
+        else g.text(font, font.plainSubstrByWidth(text.getString(), (int) (room / k) - font.width("...")) + "...", 0, 0, colour, false);
+        g.pose().popMatrix();
+    }
+
     static void smallText(GuiGraphicsExtractor g, Font font, net.minecraft.util.FormattedCharSequence text, float x, float y, int colour, boolean shadow) {
         float k = small();
         g.pose().pushMatrix();

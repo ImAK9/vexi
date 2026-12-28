@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 
 /**
@@ -114,9 +116,17 @@ public final class Book implements Known {
         return new Book(shelf, List.copyOf(kept), all.toArray(), start.toIntArray(), size.toIntArray(), even.toArray(Even[]::new), pack(makes), pack(uses), pack(works), keys);
     }
 
+    /** A recipe that is shown in a way only its own mod knows. */
+    static final class NoPage extends RuntimeException {
+        NoPage(String way) {
+            super(way, null, false, false);
+        }
+    }
+
     private static <R> List<Entry> read(Kind<R> kind, Reference2IntOpenHashMap<Item> place, Even.Count slots) {
         List<Entry> entries = new ArrayList<>(kind.recipes().size());
         int bad = 0;
+        Map<String, Integer> unknown = new TreeMap<>();
         for (R recipe : kind.recipes()) {
             try {
                 List<Object> in = new ArrayList<>(), out = new ArrayList<>();
@@ -133,11 +143,14 @@ public final class Book implements Known {
                     if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().getFirst().getItem());
                 }
                 entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Math.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17 | Math.min(Places.empty(page), 127) << 24, slots.add(page)));
+            } catch (NoPage e) {
+                unknown.merge(e.getMessage(), 1, Integer::sum);
             } catch (RuntimeException | LinkageError e) {
                 if (bad++ == 0) Viewer.LOG.warn("A recipe of {} can not be shown", kind.id(), e);
             }
         }
         if (bad > 1) Viewer.LOG.warn("{} recipes of {} can not be shown", bad, kind.id());
+        if (!unknown.isEmpty()) Viewer.LOG.info("Recipes of {} only their own mod can show: {}", kind.id(), unknown);
         return entries;
     }
 

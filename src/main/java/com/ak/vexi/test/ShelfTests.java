@@ -11,10 +11,14 @@ import com.ak.vexi.book.Hidden;
 import com.ak.vexi.book.Makeable;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
+import com.ak.vexi.book.Tabs;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -32,6 +36,15 @@ final class ShelfTests {
 
     private static List<String> names(Shelf shelf, String typed) {
         return Arrays.stream(shelf.find(typed)).mapToObj(i -> shelf.item(i).getHoverName().getString()).toList();
+    }
+
+    /** One the game does not know is broken: it can not be filled. */
+    static void broken(GameTestHelper h) {
+        CreativeModeTab broken = CreativeModeTab.builder().title(Component.literal("Broken")).icon(() -> new ItemStack(Items.STONE)).build();
+        CreativeModeTab good = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(CreativeModeTabs.REDSTONE_BLOCKS), search = CreativeModeTabs.searchTab();
+        Tabs.fill(List.of(search, broken, good), new CreativeModeTab.ItemDisplayParameters(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess()));
+        check(h, good.contains(new ItemStack(Items.REPEATER)), "a tab after a broken one is empty");
+        check(h, search.getDisplayItems().stream().anyMatch(s -> s.is(Items.REPEATER)), "the search lacks a good tab's items");
     }
 
     static void ranks(GameTestHelper h) {

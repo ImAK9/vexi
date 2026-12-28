@@ -146,6 +146,12 @@ final class TreeTests {
             check(h, ways.from(m.way) instanceof Ways.Place at && at.book() == book && m.way.id().equals(book.kind(at.recipe()).id() + "|" + book.key(at.recipe()).identifier()), "another recipe for " + m.way.id());
         }
         check(h, ways.from(ways.of(t(Items.HEAVY_CORE)).getFirst()) == other, "what gave a way is not known any more");
+        Kind<Integer> apart = kind("twilightforest:uncrafting", Items.PISTON, Page.flow(List.of(in(Items.MACE, 1)), List.of(out(Items.HEAVY_CORE, 1)), 0, List.of()));
+        Ways undone = new Ways(book, (thing, to) -> {
+            if (thing.equals(t(Items.HEAVY_CORE))) to.take(apart.id(), apart.title(), apart.icon(), null, apart.page().apply(0), other);
+            return java.util.Set.of();
+        });
+        check(h, undone.usual(t(Items.HEAVY_CORE)) == null && undone.of(t(Items.HEAVY_CORE)).size() == 1, "a finished thing is taken apart though nobody picked it");
     }
 
     private static Plan.Make make(Plan p, Item i) {

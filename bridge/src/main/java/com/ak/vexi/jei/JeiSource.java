@@ -37,6 +37,8 @@ import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.api.runtime.IRecipesGui;
 import mezz.jei.api.runtime.IScreenHelper;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.locale.Language;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -137,6 +139,8 @@ final class JeiSource implements Source {
             if (id.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) jei.recipes.createCraftingStationLookup(c.getRecipeType()).getItemStack().forEach(s -> event.addStations(id, s.getItem()));
             RecipeType<?> type = typeOf(c);
             if (type != null && !Identifier.DEFAULT_NAMESPACE.equals(BuiltInRegistries.RECIPE_TYPE.getKey(type).getNamespace())) event.claim(type);
+            // a tab may start with other recipes than its own, as uncrafting does with the crafting table's
+            else if (type != null && !id.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) BuiltInRegistries.RECIPE_TYPE.getOptional(id).ifPresent(event::claim);
         });
     }
 
@@ -209,7 +213,14 @@ final class JeiSource implements Source {
     /** A tab of its own, drawn by the mod it is from. */
     private <R> Found own(IRecipeCategory<R> category, List<IFocus<?>> focuses, IFocusGroup group) {
         List<R> recipes = jei.recipes.createRecipeLookup(category.getRecipeType()).limitFocus(focuses).get().toList();
-        return new Found(category.getRecipeType().getUid(), category.getTitle(), picture(category), stations(category), recipes.size(), i -> live(category, recipes.get(i), group), Set.of());
+        return new Found(category.getRecipeType().getUid(), title(category), picture(category), stations(category), recipes.size(), i -> live(category, recipes.get(i), group), Set.of());
+    }
+
+    /** What the mod calls the tab; its machine's name if it forgot to write one. */
+    private Component title(IRecipeCategory<?> category) {
+        Component title = category.getTitle();
+        if (!(title.getContents() instanceof TranslatableContents t) || t.getFallback() != null || Language.getInstance().has(t.getKey())) return title;
+        return stations(category).stream().findFirst().map(ItemStack::getHoverName).orElse(title);
     }
 
     private static @Nullable Picture picture(IRecipeCategory<?> category) {
@@ -299,7 +310,7 @@ final class JeiSource implements Source {
             if (r instanceof IJeiBrewingRecipe b && known(b, brews)) continue;
             more.add(r);
         }
-        return new Found(type.getUid(), category.getTitle(), null, List.of(), more.size(), i -> made(category, more.get(i), group), Set.copyOf(hidden));
+        return new Found(type.getUid(), title(category), null, List.of(), more.size(), i -> made(category, more.get(i), group), Set.copyOf(hidden));
     }
 
     /** In VEXI's look if it can be told, else as the mod draws it. */
@@ -379,7 +390,7 @@ final class JeiSource implements Source {
     <R> void open(IRecipeCategory<R> category, List<R> recipes, List<IFocus<?>> focuses) {
         if (jei == null || recipes.isEmpty()) return;
         IFocusGroup group = jei.focuses.createFocusGroup(focuses);
-        Found found = new Found(category.getRecipeType().getUid(), category.getTitle(), picture(category), stations(category), recipes.size(), i -> made(category, recipes.get(i), group), Set.of());
+        Found found = new Found(category.getRecipeType().getUid(), title(category), picture(category), stations(category), recipes.size(), i -> made(category, recipes.get(i), group), Set.of());
         Vexi.showTopic(new Topic(List.copyOf(recipes), null, null, List.of(), false, uses -> List.of(found)), true);
     }
 

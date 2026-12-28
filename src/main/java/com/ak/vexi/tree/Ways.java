@@ -54,8 +54,8 @@ public final class Ways {
 
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
-    /** Machines nobody means unless they say so, as they make what the world gives as well. */
-    private static final Set<String> SELDOM = Set.of("hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber");
+    /** Machines nobody means unless they say so, as they make what the world gives as well, or take finished things apart. */
+    private static final Set<String> SELDOM = Set.of("hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging");
 
     private final Book book;
     private final More more;

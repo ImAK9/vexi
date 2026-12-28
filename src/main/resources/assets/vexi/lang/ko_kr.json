@@ -215,6 +215,7 @@
   "vexi.used_in": "사용: %s",
   "vexi.makes": "만드는 것",
   "vexi.count": "제작법 %s개",
+  "vexi.count_one": "제작법 1개",
   "vexi.page": "%s / %s 페이지",
   "vexi.fuel": "연료",
   "vexi.burns": "%s초 연소, %s개 제련",

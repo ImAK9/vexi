@@ -114,7 +114,7 @@ public final class GameKinds {
                 Slot.Role out = d.result() instanceof SlotDisplay.SmithingTrimDemoSlotDisplay ? Slot.Role.SHOWN : Slot.Role.OUT;
                 yield Page.row(List.of(slot(Slot.Role.IN, d.template(), context), slot(Slot.Role.IN, d.base(), context), slot(Slot.Role.IN, d.addition(), context)), slot(out, d.result(), context));
             }
-            default -> throw new IllegalArgumentException("no page for " + display.getClass().getName());
+            default -> throw new Book.NoPage(display.getClass().getName());
         };
     }
 

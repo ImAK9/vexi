@@ -215,6 +215,7 @@
   "vexi.used_in": "使う場所：%s",
   "vexi.makes": "作れるもの",
   "vexi.count": "レシピ %s件",
+  "vexi.count_one": "レシピ 1件",
   "vexi.page": "%s / %s ページ",
   "vexi.fuel": "燃料",
   "vexi.burns": "%s秒燃える、%s個精錬",

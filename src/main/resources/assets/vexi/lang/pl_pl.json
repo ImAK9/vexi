@@ -215,6 +215,7 @@
   "vexi.used_in": "Gdzie użyć: %s",
   "vexi.makes": "Co wytwarza",
   "vexi.count": "Receptury: %s",
+  "vexi.count_one": "Receptury: 1",
   "vexi.page": "Strona %s z %s",
   "vexi.fuel": "Paliwo",
   "vexi.burns": "Pali się %s s, przetapia: %s",

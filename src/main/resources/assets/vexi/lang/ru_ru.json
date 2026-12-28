@@ -215,6 +215,7 @@
   "vexi.used_in": "Где применяют: %s",
   "vexi.makes": "Что производит",
   "vexi.count": "Рецептов: %s",
+  "vexi.count_one": "Рецептов: 1",
   "vexi.page": "Страница %s из %s",
   "vexi.fuel": "Топливо",
   "vexi.burns": "Горит %s с, плавит предметов: %s",

@@ -225,6 +225,7 @@ A recipe on screen that draws itself and listens to the mouse. All places are th
 
 - **`void place(int x, int y)`**
 - **`void draw(GuiGraphicsExtractor g, int mx, int my)`**
+- **`List<Area> solid()`**<br>Where its slots and pictures are on the screen. A long line of its text is made smaller to end before them.
 - **`void tip(GuiGraphicsExtractor g, int mx, int my)`**<br>Its tooltip; only called while the mouse is on it.
 - **`@Nullable Ask under(double mx, double my)`**<br>The thing under the mouse that can be looked up, or null.
 - **`boolean look(double mx, double my, boolean uses)`**<br>R, U or a click on something that is neither item nor liquid: whether its recipes are open now.
