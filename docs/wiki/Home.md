@@ -1,42 +1,46 @@
-# VEXI for modders
+# VEXI wiki
 
-VEXI shows every item and how it is made. This wiki is for people who make mods: how to put your machines, items and screens into it.
+This is the wiki for adding VEXI support to your mod.
 
-**Start here:** [Getting started](Getting-started) takes you from an empty class to a recipe on screen in about 20 lines.
+New here? Go to [Getting started](Getting-started). It gets you a working recipe tab with about 20 lines of code.
 
 ![A page made with the API](images/altar.png)
 
-*A page made with the API alone: a picture, a text with a tooltip, an item, mana, a flame that fills and the arrow. The code is on [Pages](Pages#a-page-all-your-own).*
+*Made with nothing but the API. The code for it is on [Pages](Pages#your-own-layout).*
 
-## What you can do
+## Do I even need a plugin?
 
-| You want to | Page |
-|---|---|
-| Show what your machine makes | [Recipes](Recipes) |
-| Decide how a recipe looks | [Pages](Pages) |
-| Show gas, mana, souls or anything else that is no item | [Gas, mana and the like](Stuff) |
-| Add, hide, group or describe items in the list | [Items](Items) |
-| Keep the list off your side panel, make your arrow open recipes, take items dragged into a filter | [Your screens](Screens) |
-| Give your machine a + | [The + button](The-plus-button) |
-| Tell the factory planner how fast your machine is, and the tree what your multiblock takes | [Planner and trees](Planner-and-trees) |
-| Change or hide pages of the game or another mod | [Changing other pages](Changing-pages) |
-| Open VEXI from your mod, or ask what makes a thing | [Asking VEXI](Asking-VEXI) |
-| Look recipes up only when somebody asks | [Sources](Sources) |
-| Move over from JEI or EMI | [Coming from JEI or EMI](Coming-from-JEI-or-EMI) |
-| Find out why something does not show | [Testing and problems](Testing-and-problems) |
-| Read every class and method | [Reference](Reference) |
+Often you don't.
 
-## Do you need any of this?
+- Items show up in the list as long as they're in a creative tab.
+- Recipes that use vanilla recipe types (crafting, smelting, stonecutting, smithing...) just work, data packs included.
+- Already have a JEI plugin? On NeoForge the VEXI JEI Bridge can show it. There's no bridge for Fabric.
 
-Maybe not.
+Your own recipe types do need a plugin. On 1.21.1 a recipe can't tell VEXI what it looks like.
 
-- **Your items** are in the list if they are in a creative tab.
-- **Recipes of the game's own types** (crafting, smelting, stonecutting, smithing and so on) show by themselves, from data packs too.
-- **Your own recipe types** need a [plugin](Getting-started): on Minecraft 1.21.1 a recipe does not say how it looks.
-- **A JEI plugin** you already have works through the VEXI JEI Bridge, a mod of its own.
+With a plugin you get a proper page for your machine, a working + button, the factory planner and faster lookups.
 
-A plugin gives you more: a page that looks right, a +, the planner, and the fastest lookups.
+## Pages
 
-## What stays the same
+**Showing your stuff**
+- [Recipes](Recipes): add a tab for your machine
+- [Pages](Pages): change how a recipe looks
+- [Gas, mana and other stuff](Stuff): things that aren't items or fluids
+- [Items](Items): add, hide and group items in the list
 
-Only `com.ak.vexi.api` and `com.ak.vexi.api.client` are for you. Anything else in VEXI may change with every version. VEXI is at 0.2.2, so until 1.0 the API may still change too; the news of each version will say how.
+**Working with your screens**
+- [Your screens](Screens): side panels, clickable arrows, tanks, dragging into filters
+- [The + button](The-plus-button)
+- [Planner and trees](Planner-and-trees): machine speeds and multiblocks
+
+**Everything else**
+- [Changing other pages](Changing-pages): edit or hide recipes from vanilla and other mods
+- [Calling VEXI](Asking-VEXI): open it from your code, or look up recipes
+- [Sources](Sources): recipes that can't be listed up front
+- [Coming from JEI or EMI](Coming-from-JEI-or-EMI)
+- [Testing and problems](Testing-and-problems): when something doesn't show up
+- [Reference](Reference): every class and method
+
+## Will it break?
+
+Only use `com.ak.vexi.api` and `com.ak.vexi.api.client`. The rest of VEXI can change in any update. VEXI is at 0.2.2, so the API can still change before 1.0 too. If it does, it'll be in the changelog.

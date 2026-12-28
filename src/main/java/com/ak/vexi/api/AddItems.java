@@ -18,20 +18,20 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Where a plugin changes the item list and says things about items. Given to it each time the list is read, on the game's thread. The list begins with what
- * the creative search shows, in its order.
+ * Changes the item list and adds extra info to items. You get a new one every time the list is built, on the main thread. The list starts out the same as
+ * creative search.
  */
 public final class AddItems {
     private static final org.slf4j.Logger LOG = com.mojang.logging.LogUtils.getLogger();
 
-    /** Lines under a thing's name. */
+    /** Extra lines below an item's name. */
     @FunctionalInterface
     public interface Tip {
-        /** The lines for this thing, or an empty list. Asked on every frame while the mouse is on it, so it must be quick. */
+        /** The lines for this item, or an empty list. Runs every frame while the player hovers it, so keep it fast. */
         List<Component> of(Ask thing);
     }
 
-    /** Which items share a cell: those of the same family. id: null for never together with others. */
+    /** Items that share a group in the list. If id is null they're never grouped. */
     public record Family(@Nullable ResourceLocation id, Predicate<ItemStack> has) {}
 
     private final RegistryAccess registries;
@@ -47,22 +47,22 @@ public final class AddItems {
         this.items = new ArrayList<>(items);
     }
 
-    /** Every registry, with what data packs added. */
+    /** All registries, including what data packs added. */
     public RegistryAccess registries() {
         return registries;
     }
 
-    /** The list as it is now, also with what will be hidden. */
+    /** The list so far, including items that will be hidden. */
     public List<ItemStack> items() {
         return List.copyOf(items);
     }
 
-    /** Adds stacks at the end: something the creative tabs lack. */
+    /** Adds items at the end, for things that aren't in a creative tab. */
     public void add(ItemStack... stacks) {
         for (ItemStack s : stacks) if (!s.isEmpty()) items.add(s.copyWithCount(1));
     }
 
-    /** Adds stacks behind the last one of this item, or at the end if it is not there. */
+    /** Adds items behind this one, or at the end if it's not in the list. */
     public void addAfter(ItemLike item, ItemStack... stacks) {
         int at = items.size();
         for (int i = items.size() - 1; i >= 0; i--) if (items.get(i).is(item.asItem())) {
@@ -72,24 +72,27 @@ public final class AddItems {
         for (ItemStack s : stacks) if (!s.isEmpty()) items.add(at++, s.copyWithCount(1));
     }
 
-    /** Takes items out of the list. Their recipes stay: see {@link AddRecipes#hide}. */
+    /** Removes items from the list. Their recipes stay, use {@link AddRecipes#hide} for those. */
     public void hide(ItemLike... all) {
         java.util.Set<Item> gone = new java.util.HashSet<>();
         for (ItemLike i : all) gone.add(i.asItem());
         hide(s -> gone.contains(s.getItem()));
     }
 
-    /** Takes out every stack that fits, whoever added it. */
+    /** Removes everything that matches, no matter who added it. */
     public void hide(Predicate<ItemStack> which) {
         hidden.add(safe(which, "hide"));
     }
 
-    /** More words to find an item by, besides its name: "ebf". Also in the player's language, with Component.translatable(...).getString(). */
+    /** Extra words to find an item by, like "ebf". For translated words use Component.translatable(...).getString(). */
     public void addWords(ItemLike item, String... more) {
         words.merge(item.asItem(), String.join(" ", more).toLowerCase(Locale.ROOT), (a, b) -> a + " " + b);
     }
 
-    /** These share one cell with a + in the list. The first family that has an item takes it, before VEXI's own (colours, planks, pickaxes). May only read: it is asked away from the game's thread. */
+    /**
+     * Puts these items in one group. If an item matches several groups the first one gets it, and VEXI's own groups come last. Doesn't run on the main
+     * thread, so only read data.
+     */
     public void addFamily(ResourceLocation id, Predicate<ItemStack> has) {
         families.add(new Family(id, safe(has, "group")));
     }
@@ -98,16 +101,16 @@ public final class AddItems {
         addFamily(tag.location(), s -> s.is(tag));
     }
 
-    /** These have a cell of their own each, though VEXI would put them together. */
+    /** Keeps these items out of groups. */
     public void alone(Predicate<ItemStack> which) {
         families.add(new Family(null, safe(which, "group")));
     }
 
     /**
-     * Tells the stacks of one item apart by what is in them, so looking up one finds only its recipes: which gas a canister holds, but not how full it is.
-     * Potions and enchanted books are told apart already.
+     * Tells apart stacks of the same item, like canisters with different gases, so looking up one only shows its own recipes. Potions and enchanted books
+     * already work.
      *
-     * @param what the part that matters, compared with equals; null for a plain one, which stands for all of them. May only read
+     * @param what returns whatever makes them different, compared with equals. Return null for a plain one, that matches all of them. Only read data in here
      */
     public void variants(ItemLike item, Function<ItemStack, @Nullable Object> what) {
         variants.put(item.asItem(), s -> {
@@ -119,7 +122,7 @@ public final class AddItems {
         });
     }
 
-    /** Lines under the name of things, wherever VEXI shows a tooltip, and only there. */
+    /** Adds lines below the name of items, only in VEXI's tooltips. */
     public void addTip(Tip tip) {
         tips.add(tip);
     }

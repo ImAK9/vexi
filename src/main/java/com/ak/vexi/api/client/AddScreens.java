@@ -14,84 +14,83 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
- * Where a plugin tells how its screens and the viewer go together. What is said about a screen's class goes for the classes made from it too. All places on
- * a screen are the whole window's pixels: leftPos and topPos are part of them.
+ * Connects your screens to VEXI. Anything you register for a class also works for its subclasses. All positions are for the whole window, so add leftPos and
+ * topPos.
  */
 public final class AddScreens {
-    /** Where a click on a machine's screen shows its recipes, and the kinds it shows: the first of them there is. */
+    /** The clickable area on a machine's screen, and the tabs it can open. The first one with recipes is used. */
     public record Arrow(Area area, ResourceLocation... kinds) {
         public Arrow(int x, int y, int w, int h, ResourceLocation... kinds) {
             this(new Area(x, y, w, h), kinds);
         }
     }
 
-    /** What lies at a point of a screen. */
+    /** Finds what's at a position on your screen. */
     @FunctionalInterface
     public interface Under<S extends Screen> {
-        /** The thing at this point, or null for nothing. */
+        /** What's at this position, or null. */
         @Nullable Ask at(S screen, double mx, double my);
     }
 
-    /** Asked every tick for parts beside the window, such as side panels and tabs. The item list and the favourites keep clear of them. */
+    /** Areas the item list and favourites should stay out of, like side panels. Checked every tick. */
     public <S extends Screen> void keepClear(Class<S> screen, Function<S, List<Area>> areas) {
         ViewerClient.addTaken(screen, areas);
     }
 
-    /** Shows the item list beside a screen that has no slots. Where its window is, asked every tick; null for no list now. */
+    /** Shows the item list next to a screen that has no slots. Return the area of your window, or null to hide the list for now. Checked every tick. */
     public <S extends Screen> void listBeside(Class<S> screen, Function<S, @Nullable Area> window) {
         ViewerClient.addWindow(screen, window);
     }
 
-    /** Never shows the item list beside this screen. */
+    /** Never shows the item list on this screen. */
     public void noList(Class<? extends Screen> screen) {
         ViewerClient.addNoList(screen);
     }
 
-    /** A machine's arrow: a click on it shows what the machine makes. null while there is none. */
+    /** Makes your machine's arrow open its recipes. Return null if there's no arrow right now. */
     public <S extends Screen> void arrow(Class<S> screen, Function<S, @Nullable Arrow> arrow) {
         ViewerClient.addArrow(screen, arrow);
     }
 
-    /** What lies in this screen without being a slot, as the liquid in a tank: the keys for recipes, uses and the tree work on it. Item slots work by themselves. */
+    /** Makes things that aren't slots, like the fluid in a tank, work with the recipe, uses and tree keys. Item slots already do. */
     public <S extends Screen> void under(Class<S> screen, Under<S> under) {
         ViewerClient.addUnder(screen, under);
     }
 
     /**
-     * Where a thing from the item list may be dropped, as a filter's slots. Asked when the player picks one up; an empty list for nowhere. The places light up
-     * while it is dragged.
+     * Where something from the item list can be dropped, like filter slots. Runs when the player starts dragging. The places light up while they do. Return
+     * an empty list if there are none.
      */
     public <S extends Screen> void drops(Class<S> screen, BiFunction<S, Ask, List<Source.Drop>> places) {
         ViewerClient.addDrops(screen, places);
     }
 
-    /** Shift and a click on a thing in the item list: whether your screen took it, as into its first free filter slot. */
+    /** Shift + click on something in the item list. Put it in your first free slot and return true, or return false if you didn't use it. */
     public <S extends Screen> void send(Class<S> screen, BiPredicate<S, Ask> taken) {
         ViewerClient.addSend(screen, taken);
     }
 
     /**
-     * The + for a machine's window: it lays a recipe of this kind into these slots from what the player carries, Shift as often as fits. Everything on the
-     * server is done as if the player had moved it by hand. Works if VEXI is on the server too.
+     * Adds the + button for a machine. It moves the items from the player's inventory into these slots, Shift fills in as many as possible. VEXI has to be
+     * on the server too, and the server checks every move.
      *
-     * @param slots the numbers of the menu's slots that take what the page's IN and KEPT slots hold, in the page's order. Slots of the page with a liquid or
-     *              stuff are passed over and need no number
+     * @param slots the menu's slot numbers, in the same order as the page's IN and KEPT slots. Skip fluids and {@link com.ak.vexi.api.Stuff}
      */
     public void plus(Class<? extends AbstractContainerMenu> menu, ResourceLocation kind, int... slots) {
         ViewerClient.addSlots(menu, kind, slots);
     }
 
-    /** A + that does whatever you like, as locking a machine to the recipe. Asked before all others. */
+    /** Adds a + button that does whatever you want, like locking a machine to a recipe. These run before all others. */
     public void plus(Filler filler) {
         ViewerClient.addFiller(filler);
     }
 
-    /** Draws on the pages of a kind, your own or another's. */
+    /** Draws on the pages of a tab. Also works on tabs from vanilla and other mods. */
     public void paint(ResourceLocation kind, Painter painter) {
         ViewerClient.addPainter(kind, painter);
     }
 
-    /** Recipes that are looked up only when asked for. Rarely needed: see {@link Source}. */
+    /** Adds recipes that are only looked up when someone asks for them. You probably don't need it, see {@link Source}. */
     public void source(Source source) {
         ViewerClient.addSource(source);
     }

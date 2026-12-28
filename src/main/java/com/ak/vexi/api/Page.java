@@ -8,25 +8,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One recipe as it is drawn: slots, an arrow, the time under the arrow and short lines of text below. Only data, so it is made
- * and tested without a screen. Pages of every mod look alike: use {@link #flow}, which places everything, unless the places
- * themselves say something, as a crafting grid's do. For a page all your own use {@link #canvas}.
+ * What one recipe looks like: slots, an arrow, the time and some lines of text. It's only data, so you can create and test it without a screen. Use {@link
+ * #flow} if you can, it places everything for you and all mods look the same. For your own layout use {@link #canvas}.
  *
- * @param width     how much room the slots take. The window is 190 pixels wide and grows for a page over 174, or over 153 when it has a +
- * @param arrowX    where the arrow is, -1 for none
- * @param ticks     how long it takes, written under the arrow; 0 for not said
+ * @param width     width of the slots. The window is 190 wide and grows if the page is wider than 174, or 153 if it has a +
+ * @param arrowX    position of the arrow, -1 for no arrow
+ * @param ticks     how long it takes, shown under the arrow. 0 for no time
  * @param arrowNote the arrow's tooltip, or null
- * @param lines     short lines below, broken where they are too long
+ * @param lines     text below the recipe, long lines wrap
  */
 public record Page(int width, int height, List<Slot> slots, int arrowX, int arrowY, int ticks, @Nullable Component arrowNote, List<Component> lines, Extra extra) {
     /**
-     * What only some pages have.
+     * Things only some pages have.
      *
-     * @param unseen what it is also found by, without a slot on the page
-     * @param from   where the thing comes from, if not from a machine; then this stands under its name
+     * @param unseen things it's also found by, without a slot on the page
+     * @param from   where the item comes from if it's not a machine, shown under its name
      * @param chart  how much there is at each height
-     * @param rows   a small table: under the slots, or the whole page if there are none, one line in a long list
-     * @param parts  what else is drawn, in this order, under the slots and the arrow
+     * @param rows   a small table under the slots. Without slots, the page is one line in a long list
+     * @param parts  extra things to draw, in this order, under the slots and the arrow
      */
     public record Extra(List<Slot> unseen, @Nullable From from, @Nullable Chart chart, List<Row> rows, List<Part> parts) {
         public static final Extra NONE = new Extra(List.of(), null, null, List.of());
@@ -36,58 +35,63 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         }
     }
 
-    /** Something drawn on a page that is no slot. All places are pixels from the page's upper left corner. */
+    /** Something drawn on a page that isn't a slot. Positions are in pixels from the page's top left corner. */
     public sealed interface Part {
         /**
          * A line of text.
          *
-         * @param align 0: it begins at x. 0.5: x is its middle. 1: it ends at x
-         * @param small in the small size of the time under an arrow
+         * @param align 0 starts at x, 0.5 is centered on x, 1 ends at x
+         * @param small uses the small text size, like the time under an arrow
          */
         record Words(int x, int y, Component text, int colour, float align, boolean small) implements Part {}
 
-        /** A filled rectangle; colour is 0xAARRGGBB. */
+        /** A filled rectangle. The color is 0xAARRGGBB. */
         record Box(int x, int y, int w, int h, int colour) implements Part {}
 
         /**
-         * A piece of a picture, at its own size.
+         * Part of a texture, not scaled.
          *
-         * @param texture the file, as "mymod:textures/gui/press.png"
-         * @param u       where the piece begins in the file, with v
-         * @param fileW   how large the whole file is, with fileH
+         * @param texture the file, like "mymod:textures/gui/press.png"
+         * @param u       where to start in the texture, left edge
+         * @param v       where to start in the texture, top edge
+         * @param fileW   width of the whole texture
+         * @param fileH   height of the whole texture
          */
         record Image(int x, int y, int w, int h, ResourceLocation texture, int u, int v, int fileW, int fileH) implements Part {}
 
-        /** A picture that fills up over so many ticks, again and again: a flame, a bar, an arrow. */
+        /** An image that fills up over this many ticks and then starts over, like a flame or progress bar. */
         record Filling(Image image, int ticks, Way way) implements Part {}
 
-        /** An empty slot of 18 pixels: one the machine has and this recipe leaves free. */
+        /** An empty slot, 18 pixels wide. For slots the machine has but this recipe doesn't use. */
         record Cell(int x, int y) implements Part {}
 
-        /** Where the mouse finds a tooltip. */
+        /** An area with a tooltip. */
         record Hover(Area area, List<Component> tip) implements Part {}
 
-        /** To which side a picture fills. */
+        /** The direction an image fills up in. */
         enum Way {RIGHT, LEFT, UP, DOWN}
     }
 
-    /** title: "Dropped by Blaze". name: "Blaze". */
+    /** Where something comes from, for example title "Dropped by Blaze" and name "Blaze". */
     public record From(Component title, Component name) {}
 
-    /** amounts: one for each height from "from" up, the most is 1. bottom and top: the heights the picture goes to. caption: stands below it. tip: over it. */
+    /**
+     * amounts: one value per height, starting at from, the highest is 1. bottom and top: the heights the chart covers. caption: text below it. tip: its
+     * tooltip.
+     */
     public record Chart(int bottom, int top, int from, float[] amounts, Component caption, List<Component> tip) {}
 
-    /** name on the left, value on the right, count before it. tip: when the mouse is over it. */
+    /** name is on the left, value on the right and count before it. tip is the tooltip. */
     public record Row(Component name, @Nullable Component count, Component value, List<Component> tip) {}
 
-    /** The chart's size with its frame, a row's height under slots and in a list, and the width of a list. */
+    /** Size of a chart with its frame, height of a row under slots and in a list, width of a list. */
     public static final int CHART_W = 156, CHART_H = 54, ROW = 12, LIST_ROW = 15, LIST_W = 174;
 
     public Page(int width, int height, List<Slot> slots, int arrowX, int arrowY, int ticks, @Nullable Component arrowNote, List<Component> lines) {
         this(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines, Extra.NONE);
     }
 
-    /** One line of a list. */
+    /** One line in a list. */
     public static Page listed(Row row, From from, List<Slot> unseen) {
         return new Page(LIST_W, LIST_ROW, List.of(), -1, 0, 0, null, List.of(), new Extra(unseen, from, null, List.of(row)));
     }
@@ -96,22 +100,22 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         return new Page(CHART_W, CHART_H + 21, List.of(), -1, 0, 0, null, lines, new Extra(unseen, from, chart, List.of()));
     }
 
-    /** The same with where it comes from, and rows below the slots. */
+    /** Copy with where it comes from, and rows below the slots. */
     public Page with(From from, List<Slot> unseen, List<Row> rows) {
         return new Page(width, height + (rows.isEmpty() ? 0 : 7 + rows.size() * ROW), slots, arrowX, arrowY, ticks, arrowNote, lines, new Extra(unseen, from, null, rows, extra.parts));
     }
 
-    /** One line of a list, close to the next. */
+    /** Is this one line in a list? */
     public boolean isListed() {
         return slots.isEmpty() && !extra.rows.isEmpty();
     }
 
-    /** Where the arrow and the result stand, right of up to three columns of slots. */
+    /** Position of the arrow and the result, to the right of up to three columns of slots, and the sizes of the big slot and the arrow. */
     public static final int ARROW = 61, RESULT = 92, BIG = 26, ARROW_W = 23, ARROW_H = 15;
 
     /**
-     * What goes in on the left, the arrow, what comes out on the right. ticks: how long it takes, 0 for not said.
-     * All pages of a kind made with this get the same slots in the recipe window, as many as its recipes need; the unused ones stay empty.
+     * Inputs on the left, an arrow, outputs on the right. ticks is how long it takes, 0 for no time. Every page in a tab made with this gets the same number
+     * of slots, the ones it doesn't need stay empty.
      */
     public static Page flow(List<Slot> in, List<Slot> out, int ticks, List<Component> lines) {
         int n = in.size(), columns = n <= 1 ? 1 : n <= 4 ? 2 : 3, rows = (n + columns - 1) / columns;
@@ -125,7 +129,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         return new Page(RESULT + Math.max(BIG, outColumns * 18), height, List.copyOf(slots), ARROW, (height - ARROW_H) / 2, ticks, null, List.copyOf(lines));
     }
 
-    /** Up to three things side by side in an order that matters (a smithing table's), and one result. */
+    /** Up to three inputs in a fixed order, like a smithing table, and one result. */
     public static Page row(List<Slot> in, Slot out) {
         List<Slot> slots = new ArrayList<>();
         for (int i = 0; i < in.size(); i++) slots.add(in.get(i).at(54 - 18 * in.size() + 18 * i, (BIG - 18) / 2, false));
@@ -133,48 +137,48 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         return new Page(RESULT + BIG, BIG, List.copyOf(slots), ARROW, (BIG - ARROW_H) / 2, 0, null, List.of());
     }
 
-    /** The same, taking so long. */
+    /** Copy with a different time. */
     public Page taking(int ticks) {
         return new Page(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines, extra);
     }
 
-    /** The same with more lines below. */
+    /** Copy with more lines of text. */
     public Page plus(Component... more) {
         List<Component> all = new ArrayList<>(lines);
         all.addAll(List.of(more));
         return new Page(width, height, slots, arrowX, arrowY, ticks, arrowNote, List.copyOf(all), extra);
     }
 
-    /** The same with this tooltip on its arrow. */
+    /** Copy with this tooltip on the arrow. */
     public Page arrowNoted(Component note) {
         return new Page(width, height, slots, arrowX, arrowY, ticks, note, lines, extra);
     }
 
-    /** The same, also found by looking up these, which have no slot on it. */
+    /** Copy that also shows up when looking up these, without a slot for them. */
     public Page alsoFoundBy(Slot... unseen) {
         List<Slot> all = new ArrayList<>(extra.unseen);
         all.addAll(List.of(unseen));
         return new Page(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines, new Extra(List.copyOf(all), extra.from, extra.chart, extra.rows, extra.parts));
     }
 
-    /** The same with these drawn on it too. */
+    /** Copy with these drawn on it too. */
     public Page drawn(Part... parts) {
         List<Part> all = new ArrayList<>(extra.parts);
         all.addAll(List.of(parts));
         return new Page(width, height, slots, arrowX, arrowY, ticks, arrowNote, lines, new Extra(extra.unseen, extra.from, extra.chart, extra.rows, List.copyOf(all)));
     }
 
-    /** Only text, broken where it is too long: what a thing is good for. unseen: what it is found by. */
+    /** A page with only text, long lines wrap. unseen is what it's found by. */
     public static Page text(List<Component> lines, Slot... unseen) {
         return new Page(0, 0, List.of(), -1, 0, 0, null, List.copyOf(lines), new Extra(List.of(unseen), null, null, List.of()));
     }
 
-    /** An empty page of this size where everything stands where you put it. */
+    /** An empty page of this size where you place everything yourself. */
     public static Canvas canvas(int width, int height) {
         return new Canvas(width, height);
     }
 
-    /** What makes a page piece by piece. Parts are drawn in the order they were added, then the arrow and the slots over them. */
+    /** Builds a page piece by piece. Parts are drawn in the order you add them, then the arrow and slots on top. */
     public static final class Canvas {
         private final int width, height;
         private final List<Slot> slots = new ArrayList<>();
@@ -188,19 +192,19 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
             this.height = height;
         }
 
-        /** A slot; x and y are the corner of its frame, 18 pixels wide. */
+        /** A slot, 18 pixels wide with its frame. x and y are its top left corner. */
         public Canvas slot(Slot slot, int x, int y) {
             slots.add(slot.at(x, y, false));
             return this;
         }
 
-        /** A large slot of 26 pixels, for the result. */
+        /** A big slot, 26 pixels wide, for the result. */
         public Canvas big(Slot slot, int x, int y) {
             slots.add(slot.at(x, y, true));
             return this;
         }
 
-        /** VEXI's arrow, 23 by 15 pixels, with the time under it; ticks: 0 for not said. */
+        /** VEXI's arrow, 23x15 pixels, with the time under it. Use 0 ticks for no time. */
         public Canvas arrow(int x, int y, int ticks) {
             arrowX = x;
             arrowY = y;
@@ -214,28 +218,28 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
             return this;
         }
 
-        /** Text in the window's dark grey. */
+        /** Dark grey text, like the rest of the window. */
         public Canvas text(Component text, int x, int y) {
             return add(new Part.Words(x, y, text, 0xFF404040, 0, false));
         }
 
-        /** A whole picture file of this size. */
+        /** A whole texture of this size. */
         public Canvas image(ResourceLocation texture, int x, int y, int w, int h) {
             return add(new Part.Image(x, y, w, h, texture, 0, 0, w, h));
         }
 
-        /** Where the mouse finds a tooltip. */
+        /** An area with a tooltip. */
         public Canvas tip(int x, int y, int w, int h, Component... tip) {
             return add(new Part.Hover(new Area(x, y, w, h), List.of(tip)));
         }
 
-        /** Any part. */
+        /** Adds any part. */
         public Canvas add(Part part) {
             parts.add(part);
             return this;
         }
 
-        /** A line below the page. */
+        /** A line of text below the page. */
         public Canvas line(Component line) {
             lines.add(line);
             return this;
@@ -246,7 +250,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         }
     }
 
-    /** A crafting grid, at least 3 by 3: cells row by row, columns wide. */
+    /** A crafting grid, at least 3x3. cells go row by row. */
     public static Page grid(List<Slot> cells, int columns, Slot result, @Nullable Component arrowNote) {
         int w = Math.max(3, columns), h = Math.max(3, (cells.size() + columns - 1) / Math.max(1, columns)), right = (w - 3) * 18;
         List<Slot> slots = new ArrayList<>(w * h + 1);

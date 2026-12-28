@@ -5,19 +5,19 @@ import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Known;
 
 /**
- * What a mod tells VEXI. Mark the class with {@link VexiPlugin} and override what you need. All of it is called on the game's thread. If one of them throws,
- * the log says so, and VEXI and the other plugins go on.
+ * Your plugin. Add {@link VexiPlugin} to the class and override the methods you need. They all run on the main thread. If one throws an error it's logged,
+ * and VEXI and the other plugins keep going.
  */
 public interface Plugin {
-    /** Once, when the game has loaded: what your screens have to do with the viewer. */
+    /** Runs once after the game has loaded. Set up your screens here. */
     default void screens(AddScreens screens) {}
 
-    /** Each time the item list is read: when a world is joined, and when the tags, the language or the resources change. */
+    /** Runs every time the item list is built: when you join a world, and when tags, the language or resource packs change. */
     default void items(AddItems items) {}
 
-    /** Each time the recipes are read, right after {@link #items}. */
+    /** Runs right after {@link #items}. Add your recipes here. */
     default void recipes(AddRecipes recipes) {}
 
-    /** The new recipes are there and can be asked. */
+    /** Runs when everything is loaded and you can look up recipes. */
     default void ready(Known known) {}
 }

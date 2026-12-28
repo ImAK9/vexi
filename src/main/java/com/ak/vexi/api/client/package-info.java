@@ -1,2 +1,2 @@
-/** The part of the API that only exists on the client: the plugin itself, screens, the + and asking the viewer. */
+/** The client side of the API: your plugin, screens, the + button and calling VEXI. */
 package com.ak.vexi.api.client;

@@ -20,36 +20,37 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
- * Recipes the viewer does not hold itself: they are looked up when someone asks, and may draw themselves. For another viewer's
- * pages, or for so many recipes that they can not be listed; a mod with its own recipes is better off with {@link com.ak.vexi.api.AddRecipes}, whose pages are
- * looked up faster and look like all others. Added with {@link AddScreens#source}. Everything here is called on the game's thread.
+ * Recipes that are only looked up when a player asks, and that can draw themselves. Use it for another viewer's pages, or if there are too many to list. For
+ * normal recipes {@link com.ak.vexi.api.AddRecipes} is better: it's faster and looks like everything else. Register it with {@link AddScreens#source}.
+ * Everything here runs on the main thread.
  */
 public interface Source {
-    /** The item list as it should be shown: some taken out, others added. Called each time the viewer reads its recipes. */
+    /** Changes the item list. Runs every time recipes load. */
     default List<ItemStack> items(List<ItemStack> all) {
         return all;
     }
 
-    /** What makes the thing, or what it goes into. known: what the viewer holds itself, so nothing is shown twice. */
+    /** Finds the recipes that make something, or use it if uses is true. known is what VEXI already has, so you can skip duplicates. */
     List<Found> find(Ask ask, boolean uses, Known known);
 
     /**
-     * A tab. One with the id of a kind the viewer has joins that kind's tab.
+     * One tab. If the id matches an existing tab, the recipes are added to that one.
      *
-     * @param icon   on the tab, or null for the first station
-     * @param count  how many recipes
-     * @param recipe makes one of them; called when it comes on screen. null if it can not be shown
-     * @param hidden the viewer's own recipes that should not be shown
+     * @param icon   the tab's icon, or null to use the first station
+     * @param count  how many recipes there are
+     * @param recipe creates one of them when it's about to be shown, null if it can't be shown
+     * @param hidden VEXI's own recipes to hide
      */
     record Found(ResourceLocation id, Component title, @Nullable Picture icon, List<ItemStack> stations, int count, IntFunction<@Nullable Made> recipe, Set<ResourceLocation> hidden) {}
 
     /**
-     * Something to look up that the viewer itself does not know: a gas, or a choice of tabs. Opened with {@link Vexi#showTopic}.
+     * Something to look up that VEXI doesn't know about, like a gas or a fixed set of tabs. Open it with {@link Vexi#showTopic}.
      *
-     * @param key   the same for the same thing
-     * @param title null for the name of the tab that is open, as its picture then
-     * @param kinds the viewer's own kinds that are shown whole with it
-     * @param both  whether it has recipes and uses; else the two words at the foot are left out
+     * @param key     has to be equal for the same thing
+     * @param title   null to use the name of the open tab
+     * @param picture null to use the icon of the open tab
+     * @param kinds   VEXI's own tabs to show with it, with all their recipes
+     * @param both    does it have recipes and uses? If not, those two buttons are hidden
      */
     record Topic(Object key, @Nullable Component title, @Nullable Picture picture, List<ResourceLocation> kinds, boolean both, Lookup find) {
         public interface Lookup {
@@ -57,12 +58,15 @@ public interface Source {
         }
     }
 
-    /** 16 by 16 pixels. */
+    /** A 16x16 icon. */
     interface Picture {
         void draw(GuiGraphics g, int x, int y);
     }
 
-    /** One recipe: a page like any other, or one that draws itself, then the page only says how large it is. plus: its +, or null for none. holds: the slots of one that draws itself, for the recipe tree; their places do not matter. */
+    /**
+     * One recipe. page is a normal page. If live is set it draws itself, and the page only gives the size. plus is its + button, or null. holds gives the
+     * slots of a live recipe so recipe trees can use it, their positions don't matter.
+     */
     record Made(Page page, @Nullable Live live, @Nullable Plus plus, @Nullable Supplier<@Nullable Page> holds) {
         public static Made of(Page page) {
             return new Made(page, null, null, null);
@@ -80,70 +84,70 @@ public interface Source {
             return new Made(page, live, plus, holds);
         }
 
-        /** What it takes and makes, or null if only its mod knows. */
+        /** What goes in and out, or null if it's not known. */
         public @Nullable Page contents() {
             return holds != null ? holds.get() : live == null ? page : null;
         }
     }
 
-    /** What the + does in the menu of this screen, or null for no +. Asked again every second. */
+    /** What the + does on this screen, or null for no +. Checked every second. */
     interface Plus {
         Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen);
     }
 
-    /** What the + of one of the viewer's own recipes does in this menu, if no {@link Filler} knows it. */
+    /** The + for VEXI's own recipes in this menu. Only used if no {@link Filler} wants it. */
     default Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceLocation key, Page page) {
         return null;
     }
 
-    /** R or U on something in this screen that is no slot, as the liquid in a tank: whether its recipes are open now. */
+    /** The recipe or uses key was pressed over something that isn't a slot, like a tank. Return true if you opened its recipes. */
     default boolean look(Screen screen, double mx, double my, boolean uses) {
         return false;
     }
 
-    /** A click on something in this screen that shows recipes, as a machine's arrow: whether they are open now. */
+    /** A click on something that opens recipes, like a machine's arrow. Return true if you opened them. */
     default boolean click(AbstractContainerScreen<?> screen, double mx, double my) {
         return false;
     }
 
-    /** What such a place says while the mouse is on it, or nothing. */
+    /** The tooltip for that area, or an empty list. */
     default List<Component> hint(AbstractContainerScreen<?> screen, double mx, double my) {
         return List.of();
     }
 
-    /** Whether the viewer's item list is switched on. Called every tick while a screen is open, so that another viewer's list can make room. */
+    /** Tells you if VEXI's item list is on. Runs every tick while a screen is open, so another viewer can hide its own list. */
     default void shown(boolean on) {}
 
     // ---- beside other mods' screens ----
 
-    /** Where the window of a screen without slots is, if the item list should stand beside it. Asked every tick, as the next. */
+    /** The window of a screen without slots, if the item list should show next to it. Checked every tick. */
     default @Nullable Area window(Screen screen) {
         return null;
     }
 
-    /** What stands beside a screen's window: the item list keeps clear of it. */
+    /** Areas next to the window the item list should stay out of. Checked every tick. */
     default List<Area> taken(Screen screen) {
         return List.of();
     }
 
-    /** A thing is picked up from the item list: where it may be dropped, or null for nowhere. */
+    /** The player started dragging something from the item list. Return where it can be dropped, or null. */
     default @Nullable Drops drops(Screen screen, Ask thing) {
         return null;
     }
 
-    /** A click with shift on a thing in the item list: whether it went somewhere. */
+    /** Shift + click on something in the item list. Return true if you used it. */
     default boolean send(Screen screen, Ask thing) {
         return false;
     }
 
-    /** done: called once when it was dropped, anywhere. */
+    /** done runs once when the player lets go, no matter where. */
     record Drops(List<Drop> places, Runnable done) {}
 
-    /** One place where a thing may be dropped. */
+    /** A place where something can be dropped. */
     interface Drop {
         Area area();
 
-        /** Whether the viewer shows that it can be dropped here. */
+        /** Should this place light up while dragging? */
         default boolean marked() {
             return true;
         }
@@ -166,31 +170,31 @@ public interface Source {
         }
     }
 
-    /** A recipe on screen that draws itself and listens to the mouse. All places are the whole window's pixels. */
+    /** A recipe that draws itself and handles the mouse. All positions are for the whole window. */
     interface Live {
         void place(int x, int y);
 
         void draw(GuiGraphics g, int mx, int my);
 
-        /** Where its slots and pictures are on the screen. A long line of its text is made smaller to end before them. */
+        /** Where its slots and images are. Long text is shrunk so it doesn't run into them. */
         default List<Area> solid() {
             return List.of();
         }
 
-        /** Its tooltip; only called while the mouse is on it. */
+        /** Draws its tooltip. Only runs while the mouse is over it. */
         void tip(GuiGraphics g, int mx, int my);
 
-        /** The thing under the mouse that can be looked up, or null. */
+        /** What's under the mouse, or null. */
         @Nullable Ask under(double mx, double my);
 
-        /** R, U or a click on something that is neither item nor liquid: whether its recipes are open now. */
+        /** A click or key on something that isn't an item or fluid. Return true if you opened its recipes. */
         default boolean look(double mx, double my, boolean uses) {
             return false;
         }
 
         void tick();
 
-        /** A mouse button or key goes down, or comes up again: whether that did something. */
+        /** A mouse button or key was pressed or released. Return true if you used it. */
         boolean press(double mx, double my, InputConstants.Key key, int modifiers, boolean down);
 
         boolean drag(double mx, double my, InputConstants.Key button, double dx, double dy);

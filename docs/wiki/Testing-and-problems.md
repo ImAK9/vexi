@@ -1,8 +1,8 @@
 # Testing and problems
 
-## Test it without starting the game
+## Testing without starting the game
 
-Pages are data. A game test can make every one of them:
+Pages are only data, so a game test can go through all of them:
 
 <!-- code: test -->
 ```java
@@ -19,32 +19,32 @@ private static <R> void check(Kind<R> kind) {
 }
 ```
 
-`Page.slots()`, `ticks()` and `lines()` let you check what is on them.
+Use `Page.slots()`, `ticks()` and `lines()` to check what's on a page.
 
-## Look in the log
+## Check the log first
 
-- `Plugins: ...` when the game has loaded: every plugin VEXI found.
-- `... items and ... recipes of ... kinds ready in ... ms`: each time all was read.
-- `The plugin ... failed at "recipes"`: yours threw, with the whole trace. The others went on.
+- `Plugins: ...` lists every plugin VEXI found, after the game has loaded.
+- `... items and ... recipes of ... kinds ready in ... ms` shows up every time recipes load.
+- `The plugin ... failed at "recipes"` means your plugin threw an error. The stack trace is right below it.
 
-## It does not show
+## Something's not showing up
 
-| What you see | Look at |
+| Problem | Check this |
 |---|---|
-| Your plugin is not in the log | `@VexiPlugin` on the class, a public class that implements `Plugin`, a public constructor without parameters. Are all mods in `needs` there? |
-| No tab | Is it a kind without recipes? Then it is left out. From recipe files: does the log say that they could not be read? |
-| Some recipes are missing | Their page threw or was `null`. |
-| Another mod's tab lost your change | It comes from its JEI plugin. Changes do not reach those. |
-| Looking up a machine shows nothing | It is not among the `.stations(...)`. |
-| One filled canister finds the recipes of all | Tell them apart with [`variants`](Items#variants). |
-| No + | Is the kind's id right? Is VEXI on the server? Does the page have more things going in than you named slots? |
-| The + is grey, though the player has all | A slot's `mayPlace` refuses it, or it holds less than the recipe needs. |
-| The list covers your panel | [`keepClear`](Screens#keep-the-list-off-your-side-panels), with `leftPos` and `topPos` added. |
-| The planner says no number of machines | The page has no `ticks`, and there is no [`addWork`](Planner-and-trees). |
-| It works in your workspace, but the game without VEXI crashes | Something besides VEXI names your plugin class or a class of VEXI. |
+| Plugin isn't in the log | The class has to be public, have `@VexiPlugin`, implement `Plugin` and have a public constructor with no parameters. On Fabric it also has to be in `fabric.mod.json`. Are all the mods in `needs` installed? |
+| Tab is missing | Tabs without recipes are hidden. If you use recipe files, does the log say they couldn't be read? |
+| Some recipes are missing | Their page threw an error or returned `null`. |
+| Looking up the machine shows nothing | Add it to `.stations(...)`. |
+| Your change to another mod's tab does nothing | That tab probably comes from a JEI plugin, you can't change those. |
+| A filled canister shows the recipes for all of them | Set up [`variants`](Items#variants). |
+| No + button | Is the tab id right? Is VEXI on the server? Did you give a number for every input slot? |
+| The + is grey but the player has everything | A slot's `mayPlace` says no, or it can't hold enough. |
+| The list covers your side panel | Use [`keepClear`](Screens#side-panels), and add `leftPos` and `topPos`. |
+| The planner doesn't show a machine count | The page has no `ticks` and there's no [`addWork`](Planner-and-trees#machine-speeds). |
+| Crashes without VEXI installed | Something in your mod uses your plugin class or a VEXI class. See [Without VEXI](Getting-started#without-vexi). |
 
-## Speed
+## Keeping it fast
 
-- `items` and `recipes` run on the game's thread while a world is joined. Take only the time you need: hand over lists, and make the pages in the page function.
-- The page function is called for every recipe once, away from the game's thread, and again for each page on screen.
-- `under`, `keepClear` and tips are asked every tick or frame. Look nothing up in a registry of thousands there.
+- `items` and `recipes` run on the main thread while you join a world. Only collect your recipes there, and do the work in the page function.
+- The page function runs once for every recipe in the background, then again for each page that's opened.
+- `under`, `keepClear` and tooltips run every tick or frame. Don't search through whole registries in there.

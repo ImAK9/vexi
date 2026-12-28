@@ -1,38 +1,38 @@
 # Coming from JEI or EMI
 
-You can keep your JEI plugin: the VEXI JEI Bridge shows its pages in VEXI. A plugin for VEXI itself is faster, needs no bridge, and the planner can count with it.
+On NeoForge you can keep your JEI plugin, the VEXI JEI Bridge shows its pages in VEXI. A real VEXI plugin is faster, doesn't need the bridge, works on Fabric and gives you the planner.
 
-Both can be in one mod. Once your mod adds a kind to VEXI under its own id, the tabs of its JEI plugin are left out, so nothing shows twice. That is all or nothing: move all your categories over at once.
+You can have both in one mod. As soon as you add one tab to VEXI under your mod's id, the bridge hides all of your JEI tabs so nothing shows up twice. So move all your categories over at once.
 
 | JEI | EMI | VEXI |
 |---|---|---|
 | `@JeiPlugin`, `IModPlugin` | `@EmiEntrypoint`, `EmiPlugin` | [`@VexiPlugin`, `Plugin`](Getting-started) |
 | `registerCategories` and `registerRecipes` | `addCategory` and `addRecipe` | [`recipes.add(Kind.of(...))`](Recipes) |
 | `IRecipeCategory.setRecipe` | `EmiRecipe.addWidgets` | [`Page.flow` or `Page.canvas`](Pages) |
-| `IRecipeCategory.draw` | a widget of your own | [`Painter`](Pages#drawing-with-code) |
-| `registerRecipeCatalysts` | `addWorkstation` | [`.stations(...)`](Recipes#the-parts-of-a-kind), `addStations` |
-| `addIngredientInfo` | `EmiInfoRecipe` | [`addAbout`](Recipes#a-text-about-an-item) |
+| `IRecipeCategory.draw` | your own widget | [`Painter`](Pages#drawing-with-code) |
+| `registerRecipeCatalysts` | `addWorkstation` | [`.stations(...)`](Recipes#options), `addStations` |
+| `addIngredientInfo` | `EmiInfoRecipe` | [`addAbout`](Recipes#info-pages) |
 | `registerIngredients` | your own `EmiStack` | [`Stuff`](Stuff) |
 | `registerItemSubtypes` | `setDefaultComparison` | [`variants`](Items#variants) |
-| `registerIngredientAliases` | `addAlias` | [`addWords`](Items#more-words-to-find-it-by) |
+| `registerIngredientAliases` | `addAlias` | [`addWords`](Items#extra-search-words) |
 | `addIngredientsAtRuntime` | `addEmiStack` | [`items.add`](Items#adding-and-hiding) |
 | `removeIngredientsAtRuntime` | `removeEmiStacks` | [`items.hide`](Items#adding-and-hiding) |
-| `getGuiExtraAreas` | `addExclusionArea` | [`keepClear`](Screens#keep-the-list-off-your-side-panels) |
-| `addRecipeClickArea` | none | [`arrow`](Screens#a-click-on-your-arrow-opens-recipes) |
-| `getClickableIngredientUnderMouse` | `addStackProvider` | [`under`](Screens#what-is-under-the-mouse) |
-| `addGhostIngredientHandler` | `addDragDropHandler` | [`drops` and `send`](Screens#dragging-into-a-filter) |
-| `addGuiScreenHandler` | `addScreenBoundsProvider` | [`listBeside`](Screens#where-the-list-shows) |
+| `getGuiExtraAreas` | `addExclusionArea` | [`keepClear`](Screens#side-panels) |
+| `addRecipeClickArea` | none | [`arrow`](Screens#clickable-arrows) |
+| `getClickableIngredientUnderMouse` | `addStackProvider` | [`under`](Screens#tanks-and-other-things-that-arent-slots) |
+| `addGhostIngredientHandler` | `addDragDropHandler` | [`drops` and `send`](Screens#dragging-into-filters) |
+| `addGuiScreenHandler` | `addScreenBoundsProvider` | [`listBeside`](Screens#showing-or-hiding-the-list) |
 | `registerRecipeTransferHandlers` | `addRecipeHandler` | [`plus`](The-plus-button) |
 | recipe category decorators | `addRecipeDecorator` | [`paint` or `change`](Changing-pages) |
 | `hideRecipes`, `hideRecipeCategory` | `removeRecipes` | [`hide`, `hideKind`](Changing-pages#hiding) |
 | `IRecipesGui.show` | `EmiApi.displayRecipes` | [`Vexi.showRecipes`](Asking-VEXI#opening-it) |
-| `IIngredientFilter` | `EmiApi.setSearchText` | [`Vexi.search`](Asking-VEXI#the-search-box) |
-| `onRuntimeAvailable` | none | [`ready`](Asking-VEXI#asking-for-recipes) |
-| an advanced recipe manager plugin | `addDeferredRecipes`, in part | [`Source`](Sources) |
+| `IIngredientFilter` | `EmiApi.setSearchText` | [`Vexi.search`](Asking-VEXI#the-item-list-and-search) |
+| `onRuntimeAvailable` | none | [`ready`](Asking-VEXI#looking-up-recipes) |
+| advanced recipe manager plugin | `addDeferredRecipes`, partly | [`Source`](Sources) |
 
-## What is different
+## Main differences
 
-- You do not lay slots out. `Page.flow` does it, and all mods look alike. If you need your own layout use `Page.canvas`.
-- There are no backgrounds to draw. The window, the title and the machines' icons are there already.
-- The + for a machine needs no packet of yours.
-- You say what a slot is for (`KEPT`, `.chance`, `.orThis`), and trees and the planner count with it.
+- You normally don't place slots yourself, `Page.flow` does it. Use `Page.canvas` if you want your own layout.
+- You don't need a background texture. The window, title and machine icons are already there.
+- The + button doesn't need a packet.
+- Slots know if something isn't used up, is random, or is one of two options. That's how trees and the planner get their numbers right.

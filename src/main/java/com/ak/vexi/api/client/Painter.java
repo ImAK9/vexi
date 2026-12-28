@@ -4,30 +4,31 @@ import com.ak.vexi.api.Page;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * Draws on the pages of a kind with code, for what {@link Page.Part} can not say: a turning mob, a bar that follows the mouse. Added with
- * {@link AddScreens#paint}. The page still says what the recipe takes and makes. One that throws is not asked again.
+ * Draws on pages with your own code, for things {@link Page.Part} can't do, like a spinning mob. Register it with {@link AddScreens#paint}. The page still
+ * says what goes in and out. If it throws an error it's turned off until the game restarts.
  */
 public interface Painter {
     /**
-     * A page on screen.
+     * The page that's on screen.
      *
-     * @param recipe as its kind knows it
-     * @param x      the page's upper left corner in the window, with y
+     * @param recipe the object the tab was made with
+     * @param x      left edge of the page in the window
+     * @param y      top edge of the page in the window
      */
     record Shown(Object recipe, Page page, int x, int y, int mouseX, int mouseY) {
-        /** Whether the mouse is in this rectangle of the page. */
+        /** Is the mouse inside this rectangle on the page? */
         public boolean over(int px, int py, int w, int h) {
             return mouseX >= x + px && mouseY >= y + py && mouseX < x + px + w && mouseY < y + py + h;
         }
     }
 
-    /** Before anything else of the page. */
+    /** Draws under everything else on the page. */
     default void behind(GuiGraphics g, Shown page) {}
 
-    /** After everything else of the page. */
+    /** Draws on top of everything else on the page. */
     default void over(GuiGraphics g, Shown page) {}
 
-    /** A click on the page that hit no slot: whether it did something. button: 0 left, 1 right. */
+    /** A click on the page that didn't hit a slot. Return true if you used it. button is 0 for left and 1 for right. */
     default boolean click(Shown page, int button) {
         return false;
     }

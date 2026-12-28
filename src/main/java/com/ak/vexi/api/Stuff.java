@@ -7,44 +7,44 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /**
- * Something that is neither an item nor a liquid: a gas, mana, souls. It lies in slots, can be looked up, and counts in trees, Materials and the factory
- * planner. Two are the same if their {@link #id} is. A gas that is a fluid in the game's registry needs none of this: use {@link Slot#fluid}.
+ * Something that isn't an item or a fluid, like mana, souls or your own gas. It works in slots, can be looked up and is counted in recipe trees and the
+ * planner. Two are the same if their {@link #id} is the same. If your gas is a registered fluid use {@link Slot#fluid} instead.
  *
- * <p>Make one with {@link #of}, or let your own class implement this.
+ * <p>Create one with {@link #of}, or implement this yourself.
  */
 public interface Stuff {
-    /** Its own id. The part before the colon is the mod whose name its tooltip shows. */
+    /** Its id. The tooltip shows the name of the mod before the colon. */
     ResourceLocation id();
 
     Component name();
 
     Icon icon();
 
-    /** More lines for its tooltip, below the amount. */
+    /** Extra tooltip lines below the amount. */
     default List<Component> tip() {
         return List.of();
     }
 
-    /** What stands behind an amount: "mB" gives "250 mB". */
+    /** Goes after the amount, so "mB" shows "250 mB". */
     default String unit() {
         return "mB";
     }
 
-    /** 16 by 16 pixels. */
+    /** A 16x16 icon. */
     sealed interface Icon {
         /** Looks like this item. */
         record OfItem(ItemStack stack) implements Icon {}
 
         /**
-         * A picture of 16 by 16 pixels.
+         * A 16x16 texture.
          *
-         * @param texture the file, as "mymod:textures/gui/mana.png"
-         * @param colour  laid over it as 0xAARRGGBB; 0xFFFFFFFF leaves it as it is
+         * @param texture the file, like "mymod:textures/gui/mana.png"
+         * @param colour  tint as 0xAARRGGBB, 0xFFFFFFFF for none
          */
         record Texture(ResourceLocation texture, int colour) implements Icon {}
     }
 
-    /** One that is only data. */
+    /** Creates a simple one. */
     static Stuff of(ResourceLocation id, Component name, Icon icon, String unit) {
         return new Plain(id, name, icon, unit);
     }

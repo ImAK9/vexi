@@ -1,31 +1,32 @@
 # The + button
 
-The + on a page puts a recipe into the window that is open behind it. Crafting tables and the game's own windows work already.
+The + puts a recipe into the crafting table or machine you have open. It already works for vanilla screens.
 
 ## For your machine
 
-Name the slots that take what goes in:
+Tell VEXI which slots the inputs go in:
 
 <!-- code: plus -->
 ```java
 screens.plus(PressMenu.class, PRESS, PressMenu.INPUT, PressMenu.MOLD);
 ```
 
-That is all. You need no packet and no code on the server.
+That's it, no packets needed.
 
-- The numbers are those of your menu's slots, in the order the page lists its `IN` and `KEPT` slots. Slots of the page with a liquid or stuff are passed over and need no number.
-- What already lies in those slots goes back to the player first.
-- Shift lays out as many as fit. A `KEPT` slot always gets one set.
-- In Steps of a recipe tree, the + lays out as many as the step needs.
-- What the player lacks is marked red, and the + is grey.
+The numbers are your menu's slot numbers, in the same order as the `IN` and `KEPT` slots on the page. Skip fluids and `Stuff`, they don't get a number.
 
-The server checks everything as if the player had moved it by hand: `mayPickup`, `mayPlace`, how much a slot holds, and that the player really has it. Nothing can be made out of thin air, and nothing is lost. VEXI must be on the server too; without it there is no +.
+What the player will see:
 
-Slots of the player's inventory, result slots and slots that only show something (`isFake`) are refused.
+- If something is missing the + is grey, and the missing items are marked red.
+- Items already in those slots go back to the player first.
+- Shift fills in as many as possible, except for `KEPT` slots, which always get one set.
+- In a recipe tree's steps it fills in as many as that step needs.
 
-## One that does something else
+VEXI has to be on the server too, or there's no + at all. The server checks `mayPickup`, `mayPlace`, stack limits and that the player really has the items, so it can't be used to dupe or cheat items in. It won't touch result slots, fake slots (`isFake`) or the player's own inventory slots.
 
-A + can do whatever you like: lock a machine to a recipe, set up a pattern, ask your network for the parts.
+## Doing something else
+
+The + can do anything, like locking a machine to a recipe or requesting the items from your storage network:
 
 <!-- code: filler -->
 ```java
@@ -38,10 +39,10 @@ screens.plus((menu, kind, recipe, page) -> {
 });
 ```
 
-- Return `null` if it is none of your business. Then the next one is asked, and with none left there is no +.
-- `Offer.no(why, wrong)` gives a grey + that says why. The slots `wrong` picks are marked red.
-- `shift` tells whether Shift is held.
-- Yours are asked before VEXI's own, so you can also change what the + does in your crafting table.
-- With `Filler.Times` your + can lay out so many at once, which Steps uses.
+- Return `null` if it's not your screen or recipe. VEXI then tries the next one, and if nobody wants it there's no +.
+- `Offer.no(why, wrong)` shows a grey + with a reason, and marks the slots you pick red.
+- `shift` is true if the player is holding Shift.
+- Yours run before VEXI's, so you can also replace what the + does in your own crafting table.
+- Add a `Filler.Times` if yours can do several at once. The steps in recipe trees use it.
 
-You send your own packet here. Check it on your server: a client can send anything.
+Here you do have to send your own packet. Check everything on the server, clients can send whatever they want.

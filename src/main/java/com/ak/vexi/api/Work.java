@@ -8,16 +8,16 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * How one machine does one recipe, for the factory planner: how long, and what it runs on. See {@link AddRecipes#addWork}.
+ * How one machine does a recipe, for the factory planner. See {@link AddRecipes#addWork}.
  *
- * @param name   what it is called, if not as the item is
- * @param tier   how good it is: the same number for what a player has at the same time, higher for better, 0 for what needs nothing. The planner takes one
- *               tier for all, unless the player picks another machine
- * @param ticks  how long one time takes when it runs without a pause, warmed up; a part of it for a machine that does several at once
- * @param energy what one time takes, below 0 for a machine that makes energy
- * @param unit   the energy's name, "EU"; empty for none; null if nobody knows what it runs on
- * @param fluid  a liquid it runs on, for one time, that its page does not show: steam
- * @param build  what it is built from, if it is no one block: empty for the item itself
+ * @param name   a different name for the machine, or null to use the item's name
+ * @param tier   machines players get around the same time share a number, higher is better. 0 is for things that need nothing. The planner uses one tier for
+ *               everything until the player picks another machine
+ * @param ticks  time for one recipe at full speed. If the machine does several at once, divide by that
+ * @param energy energy for one recipe, negative if the machine makes energy
+ * @param unit   name of the energy, like "EU". Empty if it uses none, null if you don't know
+ * @param fluid  a fluid one recipe needs that isn't on the page, like steam
+ * @param build  the blocks it's built from if it's a multiblock, otherwise empty
  */
 public record Work(ItemStack machine, @Nullable Component name, int tier, double ticks, double energy, @Nullable String unit, FluidStack fluid, List<ItemStack> build) {
     public Work {
@@ -25,12 +25,12 @@ public record Work(ItemStack machine, @Nullable Component name, int tier, double
         build = List.copyOf(build);
     }
 
-    /** One that only its time is known of. */
+    /** For a machine where you only know the time. */
     public static Work timed(ItemStack machine, double ticks) {
         return new Work(machine, null, 0, ticks, 0, null, FluidStack.EMPTY, List.of());
     }
 
-    /** One that runs on nothing. */
+    /** For a machine that doesn't use any power. */
     public static Work free(ItemStack machine, int tier, double ticks) {
         return new Work(machine, null, tier, ticks, 0, "", FluidStack.EMPTY, List.of());
     }
@@ -39,17 +39,17 @@ public record Work(ItemStack machine, @Nullable Component name, int tier, double
         return name == null ? machine.getHoverName() : name;
     }
 
-    /** To be saved by. */
+    /** An id for saving it. */
     public String id() {
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(machine.getItem()) + "|" + tier;
     }
 
-    /** Every machine that does a recipe of one kind. */
+    /** Returns the machines for the recipes of a tab. */
     public interface Worker {
         /**
-         * null if it can not be said in time, as it is done by hand or by strikes; then nobody guesses.
+         * Every machine that can do this recipe. Return null if there's no fixed time, like for things done by hand. The planner won't guess a number then.
          *
-         * @param recipe the kind's own recipe; the page itself for a page another viewer has
+         * @param recipe the object the tab was made with. For a page from another viewer it's the page itself
          */
         @Nullable List<Work> of(Object recipe, Page page);
     }

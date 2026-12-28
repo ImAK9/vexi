@@ -6,33 +6,33 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * Every recipe the viewer holds, to be asked. It never changes: when the server's recipes, the language or a plugin's answers change there is a new one, so
- * do not keep it. Any thread may ask. What a {@code Source} looks up is not in it.
+ * Every recipe VEXI has loaded. It never changes and works from any thread. You get a new one whenever something reloads, so don't store it. Recipes from a
+ * {@code Source} aren't in here.
  */
 public interface Known {
     /**
      * One recipe.
      *
-     * @param recipe as its kind knows it: what was given to {@link Kind}
-     * @param key    its name on the server, or null if it is no recipe of the server
+     * @param recipe the object that was passed to {@link Kind}
+     * @param key    the recipe's id, or null if it's not from a recipe file
      */
     record Entry(Kind<?> kind, Object recipe, @Nullable ResourceLocation key, Page page) {}
 
-    /** Every kind with recipes, in the tabs' order. */
+    /** Every tab that has recipes, in order. */
     List<Kind<?>> kinds();
 
-    /** Whether a page here shows this recipe. */
+    /** Does VEXI show this recipe? */
     boolean has(ResourceLocation key);
 
     /** How many recipes there are. */
     int size();
 
-    /** What makes it. Each page is made anew, so ask once, not on every frame. */
+    /** Recipes that make this. The pages are created on every call, so don't do it every frame. */
     List<Entry> making(Ask thing);
 
-    /** What it goes into, and what is made in it if it is a machine. */
+    /** Recipes that use this. For a machine, also what it makes. */
     List<Entry> using(Ask thing);
 
-    /** All of one kind; none if there is no such kind. */
+    /** Every recipe in a tab, or an empty list if there's no such tab. */
     List<Entry> all(ResourceLocation kind);
 }

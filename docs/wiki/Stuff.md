@@ -1,8 +1,8 @@
-# Gas, mana and the like
+# Gas, mana and other stuff
 
-`Stuff` is anything that is neither an item nor a liquid: mana, souls, energy, a gas of your own kind.
+Use `Stuff` for anything that isn't an item or a fluid: mana, souls, energy, your own gas system and so on.
 
-If your gas is a fluid in the game's registry, you do not need this. Use `Slot.fluid`.
+If your gas is registered as a normal fluid you don't need this, just use `Slot.fluid`.
 
 <!-- code: stuff -->
 ```java
@@ -13,7 +13,7 @@ public static final Stuff MANA = Stuff.of(
         "");                                    // the unit behind amounts, "mB" for a gas
 ```
 
-Then put it into slots:
+Then use it in a slot:
 
 ```java
 Slot.stuff(Slot.Role.IN, MANA, 500)
@@ -21,12 +21,12 @@ Slot.stuff(Slot.Role.IN, MANA, 500)
 
 ![Looking up mana](images/mana.png)
 
-It is a thing like any other: players click it to see what makes it and what it goes into, and it counts in trees, Materials and the factory planner.
+Players can click it to see its recipes and uses, and it's counted in trees, materials and the planner like everything else.
 
-- Two are the same if their `id` is the same. The object does not matter.
-- The icon is a picture of 16 by 16 pixels, or `Stuff.Icon.OfItem` to look like an item.
-- The unit stands behind amounts: `"mB"` gives "250 mB". An empty one gives only the number.
-- For more lines in its tooltip let a class of yours implement `Stuff` and override `tip()`.
-- To make it work in your own screen, such as in a tank, see [what is under the mouse](Screens#what-is-under-the-mouse).
+- The `id` decides if two are the same, not the object.
+- The icon is a 16x16 texture. Use `Stuff.Icon.OfItem` if you want it to look like an item.
+- The unit goes after the amount, so `"mB"` shows "250 mB". Leave it empty for just the number.
+- Want more tooltip lines? Implement `Stuff` yourself and override `tip()`.
+- To make it clickable in your own screen, see [tanks and other things that aren't slots](Screens#tanks-and-other-things-that-arent-slots).
 
-Stuff is not in the item list, and players can not type its name into the search box.
+Stuff doesn't show up in the item list, so players can't search for it there.
