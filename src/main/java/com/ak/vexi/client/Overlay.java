@@ -230,6 +230,8 @@ final class Overlay {
             w = ((RecipeScreen) s).wide() + 24;   // with room for the arrows beside the tabs
             x = (s.width - w) / 2;
             to = x;
+            Area machines = ((RecipeScreen) s).side();
+            if (machines != null) taken.add(machines);
         }
         Around around = new Around(s, s.width, s.height, x, w, isOn(), taken);
         if (around.equals(placedFor)) return;

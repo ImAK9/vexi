@@ -233,6 +233,24 @@ final class TreeTests {
         same(h, odd.of(t(Items.BEDROCK)).size(), 0, "ways to make bedrock");
     }
 
+    /** The recipe window shows the usual way before others, and finds each of its recipes in a tree again. */
+    static void usualFirst(GameTestHelper h) {
+        Page packed = Page.flow(List.of(in(Items.OAK_WOOD, 1)), List.of(out(Items.OAK_PLANKS, 64)), 0, List.of());
+        Book book = BookTests.make(h, with(kind("other:packed", Items.DIRT, packed)));
+        Ways ways = ways(book);
+        for (Item i : List.of(Items.OAK_PLANKS, Items.IRON_INGOT, Items.STICK, Items.STONE_BRICKS, Items.BONE_MEAL)) for (Book.Tab t : book.recipes(com.ak.vexi.api.Ask.of(i))) {
+            Way way = ways.usual(t(i));
+            int usual = way != null && ways.from(way) instanceof Ways.Place p ? p.recipe() : -1;
+            int[] sorted = book.usualFirst(t.recipes(), usual);
+            same(h, java.util.stream.IntStream.of(sorted).sorted().boxed().toList(), java.util.stream.IntStream.of(t.recipes()).sorted().boxed().toList(), "recipes of " + i);
+            boolean game = usual >= 0 && book.key(usual) != null && book.key(usual).identifier().getNamespace().equals("minecraft");
+            if (game && java.util.stream.IntStream.of(sorted).anyMatch(r -> r == usual)) same(h, sorted[0], usual, "the first recipe of " + i);
+            for (int n = 1; n < sorted.length; n++) check(h, book.key(sorted[n]) == null || !book.key(sorted[n]).identifier().getNamespace().equals("minecraft") || book.key(sorted[n - 1]) != null, "another mod's recipe before the game's for " + i);
+            if (sorted.length > 1) same(h, book.usualFirst(sorted, sorted[1])[0], book.key(sorted[1]) == null ? sorted[0] : sorted[1], "of the game's own the usual one first");
+        }
+        check(h, ways.usual(t(Items.STICK)) != null, "no usual way for a stick");
+    }
+
     /** Every thing of the game as a tree: none runs in a circle, all end, and what goes in is made before. */
     static void every(GameTestHelper h) {
         Book book = BookTests.game(h);

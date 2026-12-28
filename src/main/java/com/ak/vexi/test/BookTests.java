@@ -70,6 +70,7 @@ final class BookTests {
         for (int i = 0; i < book.size(); i++) {
             Page p = book.page(i);
             check(h, p != null, "recipe " + i + " has no page");
+            same(h, book.height(i) + " " + book.texts(i) + " " + book.isListed(i), p.height() + " " + p.lines().size() + " " + p.isListed(), "the size kept for recipe " + i);
             check(h, p.width() + 21 <= 166 && p.height() <= 90, "a page is " + p.width() + " by " + p.height());
             check(h, p.arrowX() >= 0 || p.slots().size() != 1 || p.width() == 18, "one slot alone, as fuel has, is in the middle");
             for (int a = 0; a < p.slots().size(); a++) {

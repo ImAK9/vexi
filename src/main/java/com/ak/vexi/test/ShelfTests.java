@@ -93,6 +93,27 @@ final class ShelfTests {
             same(h, list.at(left, 100), -1, "a cell on the window");
         }
         same(h, Places.pages(0, 10) + " " + Places.pages(10, 10) + " " + Places.pages(11, 10) + " " + Places.pages(5, 0), "1 1 2 1", "pages");
+        int[] nine = new int[42], gap = new int[42];
+        java.util.Arrays.fill(nine, 54);
+        java.util.Arrays.fill(gap, 10);
+        same(h, Places.starts(nine, gap, 182).length + " " + Places.starts(nine, gap, 181).length, "14 21", "pages of crafting recipes");
+        same(h, java.util.Arrays.toString(Places.starts(new int[]{26, 200, 26, 26, 54}, new int[]{10, 10, 10, 10, 10}, 100)), "[0, 1, 2, 4]", "pages of recipes of different heights");
+        same(h, java.util.Arrays.toString(Places.starts(new int[0], new int[0], 100)), "[0]", "no recipes");
+    }
+
+    static void side(GameTestHelper h) {
+        same(h, Places.Side.of(3, 118, 166), new Places.Side(1, 3, 3), "three machines");
+        same(h, Places.Side.of(11, 118, 124), new Places.Side(2, 6, 11), "eleven beside a crafting recipe");
+        same(h, Places.Side.of(40, 118, 100), new Places.Side(4, 4, 15), "too many");
+        same(h, Places.Side.of(5, 20, 100), Places.Side.NONE, "no room");
+        for (int things = 2; things < 60; things++) for (int left = 0; left < 300; left += 7) for (int high = 100; high <= 246; high += 11) {
+            Places.Side s = Places.Side.of(things, left, high);
+            if (s.columns() == 0) continue;
+            check(h, s.width() <= left && s.height() + 4 <= high, s + " sticks out: " + left + " " + high);
+            check(h, s.shown() == things || s.shown() == s.columns() * s.rows() - 1, s + " leaves room for " + things);
+            for (int i = 0; i < s.columns() * s.rows(); i++) same(h, s.at(5 + i / s.rows() * 18 + 8, 5 + i % s.rows() * 18 + 8), i, "the cell under the mouse in " + s);
+            same(h, s.at(1, 10) + " " + s.at(s.width() + 1, 10) + " " + s.at(10, s.height() - 1), "-1 -1 -1", "beside the cells of " + s);
+        }
     }
 
     /** Three times as much as a big pack has. The limits only catch something gone badly wrong; the numbers are in the log. */

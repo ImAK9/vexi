@@ -38,6 +38,9 @@ import java.util.Set;
 
 /** The game's own ways of making things, and any mod's recipes that say how they look in the game's own words (RecipeDisplay). */
 public final class GameKinds {
+    /** The arrow's note of a recipe without a shape. */
+    public static final Component ANY_ORDER = Component.translatable("vexi.any_order");
+
     /** A recipe and one of the ways it says it looks. */
     private record Shown(RecipeHolder<?> holder, RecipeDisplay display) {}
 
@@ -102,7 +105,7 @@ public final class GameKinds {
         return switch (display) {
             case ShapedCraftingRecipeDisplay d -> Page.grid(d.ingredients().stream().map(i -> slot(Slot.Role.IN, i, context)).toList(), d.width(), slot(Slot.Role.OUT, d.result(), context), null);
             case ShapelessCraftingRecipeDisplay d -> Page.grid(d.ingredients().stream().map(i -> slot(Slot.Role.IN, i, context)).toList(), 3, slot(Slot.Role.OUT, d.result(), context),
-                    d.ingredients().size() > 1 ? Component.translatable("vexi.any_order") : null);
+                    d.ingredients().size() > 1 ? ANY_ORDER : null);
             case FurnaceRecipeDisplay d -> Page.flow(List.of(slot(Slot.Role.IN, d.ingredient(), context)), List.of(slot(Slot.Role.OUT, d.result(), context)), d.duration(),
                     d.experience() > 0 ? List.of(Component.translatable("vexi.experience", number(d.experience()))) : List.of());
             case StonecutterRecipeDisplay d -> Page.flow(List.of(slot(Slot.Role.IN, d.input(), context)), List.of(slot(Slot.Role.OUT, d.result(), context)), 0, List.of());

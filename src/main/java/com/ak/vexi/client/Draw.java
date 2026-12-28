@@ -154,12 +154,34 @@ final class Draw {
 
     /** The + that fills the grid. */
     static void plus(GuiGraphicsExtractor g, int x, int y, boolean can, boolean hot) {
-        g.fill(x, y, x + 13, y + 13, hot && can ? LIGHT : 0xFF000000);
-        g.fill(x + 1, y + 1, x + 12, y + 12, !can ? 0xFFA3A3A3 : hot ? 0xFF7E88BF : 0xFF6F6F6F);
-        g.fill(x + 1, y + 1, x + 12, y + 2, can ? 0xFFAAAAAA : 0xFFC4C4C4);
-        int c = can ? LIGHT : 0xFF6F6F6F;
+        int c = button(g, x, y, can, hot);
         g.fill(x + 3, y + 6, x + 10, y + 7, c);
         g.fill(x + 6, y + 3, x + 7, y + 10, c);
+    }
+
+    /** The button that opens a tree, as large as the +. */
+    static void tree(GuiGraphicsExtractor g, int x, int y, boolean hot) {
+        int c = button(g, x, y, true, hot);
+        g.fill(x + 5, y + 3, x + 8, y + 5, c);
+        g.fill(x + 6, y + 5, x + 7, y + 8, c);
+        g.fill(x + 3, y + 6, x + 10, y + 7, c);
+        g.fill(x + 3, y + 7, x + 4, y + 8, c);
+        g.fill(x + 9, y + 7, x + 10, y + 8, c);
+        for (int i = 2; i <= 8; i += 3) g.fill(x + i, y + 8, x + i + 3, y + 10, c);
+    }
+
+    /** A button of 13 pixels with the window's edge; returns the colour of what stands on it. */
+    private static int button(GuiGraphicsExtractor g, int x, int y, boolean can, boolean hot) {
+        int edge = can ? 0xFF000000 : 0xFF8B8B8B;
+        g.fill(x + 1, y, x + 12, y + 13, edge);
+        g.fill(x, y + 1, x + 13, y + 12, edge);
+        g.fill(x + 1, y + 1, x + 12, y + 12, can && hot ? 0xFFE3E3E3 : PANEL);
+        if (!can) return 0xFFA0A0A0;
+        g.fill(x + 1, y + 1, x + 11, y + 2, WHITE);
+        g.fill(x + 1, y + 2, x + 2, y + 11, WHITE);
+        g.fill(x + 2, y + 11, x + 12, y + 12, 0xFF6F6F6F);
+        g.fill(x + 11, y + 2, x + 12, y + 11, 0xFF6F6F6F);
+        return hot ? 0xFF202020 : TEXT;
     }
 
     /** The small + on a cell that holds several. */

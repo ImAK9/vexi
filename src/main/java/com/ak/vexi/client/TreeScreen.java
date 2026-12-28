@@ -146,16 +146,26 @@ final class TreeScreen extends Screen {
     /** Shows the tree of a thing, a new one if there is none; or what showed last. */
     static void open(@Nullable Thing thing) {
         Minecraft mc = Minecraft.getInstance();
-        if (thing != null) {
-            Trees.Tree there = MyTrees.trees.all().stream().filter(t -> t.thing.equals(thing)).findFirst().orElse(null);
-            MyTrees.shown = there != null ? there : added(new Trees.Tree(thing));
-        }
+        if (thing != null) MyTrees.shown = treeOf(thing);
         if (mc.screen instanceof TreeScreen t) t.show(MyTrees.shown);
         else if (mc.screen instanceof RecipeScreen r) {
             TreeScreen t = r.from() != null ? r.from() : new TreeScreen(r.parent(), r);
+            if (MyTrees.shown != null) t.ready.remove(MyTrees.shown);   // it may have another recipe now
             mc.setScreen(t);
             t.show(MyTrees.shown);
         } else RecipeScreen.over(new TreeScreen(mc.screen, null));
+    }
+
+    /** The tree of a thing, made with this recipe in it. */
+    static void open(Thing thing, String way) {
+        MyTrees.shown = treeOf(thing);
+        MyTrees.trees.choose(MyTrees.shown, thing, way);
+        MyTrees.save();
+        open(thing);
+    }
+
+    private static Trees.Tree treeOf(Thing thing) {
+        return MyTrees.trees.all().stream().filter(t -> t.thing.equals(thing)).findFirst().orElseGet(() -> added(new Trees.Tree(thing)));
     }
 
     /** Behind the one that shows, if its group is not set aside. */

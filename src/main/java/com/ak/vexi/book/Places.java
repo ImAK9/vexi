@@ -35,6 +35,56 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
         return new Places(x, y, columns, rows, free.stream().mapToInt(p -> p[0]).toArray(), free.stream().mapToInt(p -> p[1]).toArray());
     }
 
+    /**
+     * A panel at the left of a window for so many things, one below the other, then in a second column. The last cell is for "+3" if they do not all fit.
+     *
+     * @param shown how many of them have a cell
+     */
+    public record Side(int columns, int rows, int shown) {
+        public static final Side NONE = new Side(0, 0, 0);
+        private static final int MOST = 4;
+
+        /** left: where the window starts. high: how high it is. */
+        public static Side of(int things, int left, int high) {
+            int rows = Math.min(things, (high - 16) / CELL), columns = Math.min(MOST, (left - 7) / CELL);
+            if (rows < 1 || columns < 1) return NONE;
+            return new Side(Math.min(columns, (things + rows - 1) / rows), rows, things <= rows * columns ? things : rows * columns - 1);
+        }
+
+        /** How far it stands out of the window. */
+        public int width() {
+            return columns == 0 ? 0 : columns * CELL + 5;
+        }
+
+        public int height() {
+            return rows * CELL + 8;
+        }
+
+        /** The cell under this point, measured from the panel's corner, or -1. */
+        public int at(double x, double y) {
+            int c = (int) Math.floor((x - 4) / CELL), r = (int) Math.floor((y - 4) / CELL);
+            return c < 0 || r < 0 || c >= columns || r >= rows ? -1 : c * rows + r;
+        }
+    }
+
+    /**
+     * Where pages of things of different heights start: as many on each as fit, one at least.
+     *
+     * @param gap what is between a thing and the one before it
+     */
+    public static int[] starts(int[] high, int[] gap, int room) {
+        int[] starts = new int[Math.max(1, high.length)];
+        int n = 1, used = 0;
+        for (int i = 0; i < high.length; i++) {
+            if (i > starts[n - 1] && used + gap[i] + high[i] > room) {
+                starts[n++] = i;
+                used = 0;
+            }
+            used += high[i] + (i > starts[n - 1] ? gap[i] : 0);
+        }
+        return java.util.Arrays.copyOf(starts, n);
+    }
+
     /** How many cells there are. */
     public int size() {
         return xs.length;

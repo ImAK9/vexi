@@ -43,6 +43,7 @@ public final class Tests {
         add("search_words", ShelfTests::words);
         add("families_share_a_cell", ShelfTests::groups);
         add("list_places", ShelfTests::places);
+        add("machines_at_the_side", ShelfTests::side);
         add("quick_on_big_lists", ShelfTests::quick);
         add("chests_as_rolled", FindTests::chests);
         add("blocks_as_rolled", FindTests::blocks);
@@ -66,6 +67,7 @@ public final class Tests {
         add("tree_costs_say_what_for", TreeTests::into);
         add("multiblock_pages", TreeTests::builds);
         add("tree_usual_recipes", TreeTests::usual);
+        add("usual_recipe_first", TreeTests::usualFirst);
         add("tree_of_everything", TreeTests::every);
         add("tree_choices", TreeTests::chosen);
         add("tree_of_machines", TreeTests::machines);
