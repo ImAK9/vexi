@@ -345,10 +345,12 @@ final class Draw {
 
     /** The small star on a recipe that is a favourite, in the corner the + of {@link #many} is not in. */
     static void star(GuiGraphics g, int x, int y) {
-        for (int[] r : new int[][]{{3, 0, 4}, {2, 1, 5}, {0, 2, 7}, {1, 3, 6}, {1, 4, 6}, {1, 5, 3}, {4, 5, 6}}) {
-            g.fill(x + r[0], y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, 0xFF202020);
-            g.fill(x + r[0], y + r[1], x + r[2], y + r[1] + 1, 0xFFFFD83D);
+        int[][] rows = {{3, 0, 4}, {3, 1, 4}, {0, 2, 7}, {1, 3, 6}, {2, 4, 5}, {1, 5, 3}, {4, 5, 6}, {1, 6, 2}, {5, 6, 6}};
+        for (int[] r : rows) {   // a dark edge all around
+            g.fill(x + r[0], y + r[1] + 1, x + r[2] + 2, y + r[1] + 2, 0xFF202020);
+            g.fill(x + r[0] + 1, y + r[1], x + r[2] + 1, y + r[1] + 3, 0xFF202020);
         }
+        for (int[] r : rows) g.fill(x + r[0] + 1, y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, 0xFFFFD83D);
     }
 
     /** A scale at which text is smaller but its pixels stay whole. */
