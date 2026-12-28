@@ -1,4 +1,5 @@
 modLoader="javafml"
+loaderVersion="[4,)"
 license="${mod_license}"
 
 [[mods]]
@@ -6,7 +7,7 @@ modId="${bridge_id}"
 version="${mod_version}"
 displayName="${bridge_name}"
 authors="AK"
-iconFile="vexi_jei_icon.png"
+logoFile="vexi_jei_icon.png"
 description='''
 Shows the recipe pages other mods made for JEI in VEXI, without JEI in the pack. Needs VEXI. Holds parts of JEI by mezz (MIT License). Not made by the makers of JEI.
 '''

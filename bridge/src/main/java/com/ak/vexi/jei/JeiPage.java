@@ -14,8 +14,7 @@ import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.runtime.IJeiKeyMapping;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.gui.GuiGraphics;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -40,7 +39,7 @@ final class JeiPage implements Source.Live {
     }
 
     @Override
-    public void draw(GuiGraphicsExtractor g, int mx, int my) {
+    public void draw(GuiGraphics g, int mx, int my) {
         layout.drawRecipe(g, mx, my);   // VEXI takes care of what goes wrong while drawing
     }
 
@@ -60,7 +59,7 @@ final class JeiPage implements Source.Live {
     }
 
     @Override
-    public void tip(GuiGraphicsExtractor g, int mx, int my) {
+    public void tip(GuiGraphics g, int mx, int my) {
         layout.drawOverlays(g, mx, my);
     }
 
@@ -99,9 +98,9 @@ final class JeiPage implements Source.Live {
     }
 
     @Override
-    public boolean press(double mx, double my, InputConstants.Key key, InputWithModifiers with, boolean down) {
+    public boolean press(double mx, double my, InputConstants.Key key, int modifiers, boolean down) {
         // JEI calls it simulated when a button goes down, and real when it comes up; a key is real at once
-        return guard(() -> layout.getInputHandler().handleInput(mx, my, new Input(key, with, down && key.getType() == InputConstants.Type.MOUSE)));
+        return guard(() -> layout.getInputHandler().handleInput(mx, my, new Input(key, modifiers, down && key.getType() == InputConstants.Type.MOUSE)));
     }
 
     @Override
@@ -125,30 +124,15 @@ final class JeiPage implements Source.Live {
         }
     }
 
-    private record Input(InputConstants.Key key, InputWithModifiers with, boolean isSimulate) implements IJeiUserInput {
-        @Override
-        public InputConstants.Key getKey() {
-            return key;
-        }
-
-        @Override
-        public int getModifiers() {
-            return with.modifiers();
-        }
-
-        @Override
-        public InputWithModifiers getInputWithModifiers() {
-            return with;
-        }
-
+    private record Input(InputConstants.Key getKey, int getModifiers, boolean isSimulate) implements IJeiUserInput {
         @Override
         public boolean is(KeyMapping mapping) {
-            return mapping.isActiveAndMatches(key);
+            return mapping.isActiveAndMatches(getKey);
         }
 
         @Override
         public boolean is(IJeiKeyMapping mapping) {
-            return mapping.isActiveAndMatches(key);
+            return mapping.isActiveAndMatches(getKey);
         }
     }
 }

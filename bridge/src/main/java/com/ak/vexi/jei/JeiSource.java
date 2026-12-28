@@ -29,9 +29,9 @@ import mezz.jei.api.recipe.IFocusFactory;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.transfer.IRecipeTransferManager;
-import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
@@ -44,13 +44,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
@@ -77,9 +76,6 @@ final class JeiSource implements Source {
     /** The parts of JEI that are asked. */
     record Jei(IRecipeManager recipes, IIngredientManager ingredients, IIngredientVisibility visible, IFocusFactory focuses, IRecipeTransferManager transfers, IScreenHelper screens) {}
 
-    /** VEXI has one page for all fuel. */
-    private static final Set<IRecipeType<?>> FUEL = Set.of(RecipeTypes.SMELTING_FUEL, RecipeTypes.SMOKING_FUEL, RecipeTypes.BLASTING_FUEL);
-    private static final Identifier VEXI_FUEL = Identifier.withDefaultNamespace("fuel");
     /** So many of VEXI's recipes are remembered as JEI has them. */
     private static final int KEEP = 64;
     private final Supplier<@Nullable Player> player;
@@ -135,16 +131,16 @@ final class JeiSource implements Source {
     void claim(AddRecipes event) {
         if (jei == null) return;
         jei.recipes.createRecipeCategoryLookup().includeHidden().get().forEach(c -> {   // hidden ones too, or VEXI would show what the pack hides
-            Identifier id = c.getRecipeType().getUid();
-            if (id.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) jei.recipes.createCraftingStationLookup(c.getRecipeType()).getItemStack().forEach(s -> event.addStations(id, s.getItem()));
-            RecipeType<?> type = typeOf(c);
-            if (type != null && !Identifier.DEFAULT_NAMESPACE.equals(BuiltInRegistries.RECIPE_TYPE.getKey(type).getNamespace())) event.claim(type);
+            ResourceLocation id = c.getRecipeType().getUid();
+            if (id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) jei.recipes.createRecipeCatalystLookup(c.getRecipeType()).getItemStack().forEach(s -> event.addStations(id, s.getItem()));
+            var type = typeOf(c);
+            if (type != null && !ResourceLocation.DEFAULT_NAMESPACE.equals(BuiltInRegistries.RECIPE_TYPE.getKey(type).getNamespace())) event.claim(type);
             // a tab may start with other recipes than its own, as uncrafting does with the crafting table's
-            else if (type != null && !id.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) BuiltInRegistries.RECIPE_TYPE.getOptional(id).ifPresent(event::claim);
+            else if (type != null && !id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) BuiltInRegistries.RECIPE_TYPE.getOptional(id).ifPresent(event::claim);
         });
     }
 
-    private <R> @Nullable RecipeType<?> typeOf(IRecipeCategory<R> category) {
+    private <R> net.minecraft.world.item.crafting.@Nullable RecipeType<?> typeOf(IRecipeCategory<R> category) {
         return jei.recipes.createRecipeLookup(category.getRecipeType()).includeHidden().get().findFirst().map(r -> r instanceof RecipeHolder<?> h ? h.value().getType() : r instanceof Recipe<?> p ? p.getType() : null)
                 .filter(t -> BuiltInRegistries.RECIPE_TYPE.getKey(t) != null).orElse(null);
     }
@@ -163,18 +159,18 @@ final class JeiSource implements Source {
     }
 
     private static List<RecipeIngredientRole> roles(boolean uses) {
-        return uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CRAFTING_STATION) : List.of(RecipeIngredientRole.OUTPUT);
+        return uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CATALYST) : List.of(RecipeIngredientRole.OUTPUT);
     }
 
     private List<Found> find(List<IFocus<?>> focuses, Known book) {
         forget();   // JEI may have been given more since
-        Set<Identifier> ours = new HashSet<>();
+        Set<ResourceLocation> ours = new HashSet<>();
         book.kinds().forEach(k -> ours.add(k.id()));
         IFocusGroup group = jei.focuses.createFocusGroup(focuses);
         List<Found> all = new ArrayList<>(), last = new ArrayList<>();
         Set<IRecipeCategory<?>> visible = Set.copyOf(tabs(focuses, false));
         tabs(focuses, true).forEach(c -> {
-            if (FUEL.contains(c.getRecipeType())) return;
+            if (c.getRecipeType().equals(RecipeTypes.FUELING)) return;   // VEXI has all of it
             try {
                 boolean known = ours.contains(c.getRecipeType().getUid());
                 if (!known && !visible.contains(c)) return;
@@ -229,7 +225,7 @@ final class JeiSource implements Source {
     }
 
     private List<ItemStack> stations(IRecipeCategory<?> category) {
-        return jei.recipes.createCraftingStationLookup(category.getRecipeType()).getItemStack().filter(s -> !s.isEmpty()).toList();
+        return jei.recipes.createRecipeCatalystLookup(category.getRecipeType()).getItemStack().filter(s -> !s.isEmpty()).toList();
     }
 
     private <R> @Nullable Made live(IRecipeCategory<R> category, R recipe, IFocusGroup group) {
@@ -248,7 +244,7 @@ final class JeiSource implements Source {
             Slot.Role role = switch (s.getRole()) {
                 case INPUT -> Slot.Role.IN;
                 case OUTPUT -> Slot.Role.OUT;
-                case CRAFTING_STATION -> Slot.Role.KEPT;
+                case CATALYST -> Slot.Role.KEPT;
                 default -> Slot.Role.SHOWN;
             };
             if (s.isEmpty() || role == Slot.Role.SHOWN) continue;
@@ -292,11 +288,14 @@ final class JeiSource implements Source {
         return null;
     }
 
+    /** What JEI makes of recipes the game says nothing about, and VEXI too. */
+    private static final List<String> MADE = List.of("/jei.tipped.arrow.", "jei.shulker.color.", "jei.suspicious.stew.");
+
     /** One of the game's own ways: only what VEXI does not have, and which of VEXI's are hidden in JEI. */
     private <R> Found joined(IRecipeCategory<R> category, boolean visible, Known book, List<IFocus<?>> focuses, IFocusGroup group) {
-        IRecipeType<R> type = category.getRecipeType();
+        RecipeType<R> type = category.getRecipeType();
         List<R> seen = !visible ? List.of() : jei.recipes.createRecipeLookup(type).limitFocus(focuses).get().toList();
-        Set<ResourceKey<Recipe<?>>> hidden = new HashSet<>();
+        Set<ResourceLocation> hidden = new HashSet<>();
         jei.recipes.createRecipeLookup(type).limitFocus(focuses).includeHidden().get().forEach(r -> {
             if (r instanceof RecipeHolder<?> h) hidden.add(h.id());
         });
@@ -305,7 +304,7 @@ final class JeiSource implements Source {
         for (R r : seen) {
             if (r instanceof RecipeHolder<?> h) {
                 hidden.remove(h.id());
-                if (book.has(h.id())) continue;
+                if (book.has(h.id()) || type.equals(RecipeTypes.CRAFTING) && MADE.stream().anyMatch(h.id().getPath()::startsWith)) continue;
             }
             if (r instanceof IJeiBrewingRecipe b && known(b, brews)) continue;
             more.add(r);
@@ -354,29 +353,29 @@ final class JeiSource implements Source {
     }
 
     /** All recipes of these tabs, as a click on a machine's arrow asks for. */
-    void open(List<IRecipeType<?>> types) {
+    void open(List<RecipeType<?>> types) {
         Topic topic = topic(types, Vexi.known());
         if (topic != null) Vexi.showTopic(topic, true);
     }
 
-    @Nullable Topic topic(List<IRecipeType<?>> asked, Known now) {
+    @Nullable Topic topic(List<RecipeType<?>> asked, Known now) {
         if (jei == null) return null;
-        List<IRecipeType<?>> types = asked.stream().filter(t -> jei.recipes.getRecipeType(t.getUid()).isPresent()).toList();   // JEI throws for a tab that nobody made
+        List<RecipeType<?>> types = asked.stream().filter(t -> jei.recipes.getRecipeType(t.getUid()).isPresent()).toList();   // JEI throws for a tab that nobody made
         if (types.isEmpty()) return null;
-        List<Identifier> ids = types.stream().map(t -> FUEL.contains(t) ? VEXI_FUEL : t.getUid()).distinct().toList();
+        List<ResourceLocation> ids = types.stream().map(RecipeType::getUid).distinct().toList();
         Topic topic = new Topic(ids, null, null, ids, false, uses -> jei == null ? List.of() : all(types, Vexi.known()));
         boolean any = now.kinds().stream().anyMatch(k -> ids.contains(k.id()));
         return any || all(types, now).stream().anyMatch(f -> f.count() > 0) ? topic : null;
     }
 
-    private List<Found> all(List<IRecipeType<?>> types, Known book) {
-        Set<Identifier> ours = new HashSet<>();
+    private List<Found> all(List<RecipeType<?>> types, Known book) {
+        Set<ResourceLocation> ours = new HashSet<>();
         book.kinds().forEach(k -> ours.add(k.id()));
         Set<IRecipeCategory<?>> visible = jei.recipes.createRecipeCategoryLookup().limitTypes(types).get().collect(Collectors.toSet());
         IFocusGroup none = jei.focuses.getEmptyFocusGroup();
         List<Found> all = new ArrayList<>();
-        for (IRecipeType<?> type : types) {
-            if (FUEL.contains(type)) continue;
+        for (RecipeType<?> type : types) {
+            if (type.equals(RecipeTypes.FUELING)) continue;
             jei.recipes.createRecipeCategoryLookup().limitTypes(List.of(type)).includeHidden().get().forEach(c -> {
                 boolean known = ours.contains(type.getUid());
                 if (known) all.add(joined(c, visible.contains(c), book, List.of(), none));
@@ -422,7 +421,7 @@ final class JeiSource implements Source {
     private record Brew(Object from, Object with, Object to) {}
 
     /** All of the book's, as one of JEI's may be for many ingredients at once. Kept until there is a new book. */
-    private Set<Brew> brews(Known book, Identifier id) {
+    private Set<Brew> brews(Known book, ResourceLocation id) {
         if (brewed == book) return brews;
         Set<Brew> all = new HashSet<>();
         for (Known.Entry e : book.all(id)) {
@@ -448,7 +447,7 @@ final class JeiSource implements Source {
     }
 
     /** A recipe of the game's own kinds in VEXI's look, or null if it holds more than such a page can show: then JEI draws it. */
-    static @Nullable Page page(IRecipeType<?> type, IRecipeSlotsView view) {
+    static @Nullable Page page(RecipeType<?> type, IRecipeSlotsView view) {
         if (!type.equals(RecipeTypes.CRAFTING) && !type.equals(RecipeTypes.STONECUTTING) && !type.equals(RecipeTypes.SMITHING)) return null;   // the others say more: a time, a chance
         List<Slot> in = new ArrayList<>();
         Slot out = null;
@@ -480,14 +479,14 @@ final class JeiSource implements Source {
 
     /** One of VEXI's own recipes, in a menu whose mod told only JEI how to fill it: a storage's crafting grid, a terminal that writes patterns. */
     @Override
-    public Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
+    public Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceLocation key, Page page) {
         Player who = player.get();
         if (jei == null || who == null) return null;
         IRecipeCategory<?> category = jei.recipes.createRecipeCategoryLookup().includeHidden().get().filter(c -> c.getRecipeType().getUid().equals(kind.id())).findFirst().orElse(null);
         return category == null ? null : offer(category, screen, key, page, who);
     }
 
-    private <R> Filler.@Nullable Offer offer(IRecipeCategory<R> category, AbstractContainerScreen<?> screen, @Nullable ResourceKey<Recipe<?>> key, Page page, Player who) {
+    private <R> Filler.@Nullable Offer offer(IRecipeCategory<R> category, AbstractContainerScreen<?> screen, @Nullable ResourceLocation key, Page page, Player who) {
         var handler = jei.transfers.getRecipeTransferHandler(screen.getMenu(), category).orElse(null);
         if (handler == null) return null;
         IRecipeSlotsView slots;
@@ -513,7 +512,7 @@ final class JeiSource implements Source {
 
     /** The recipe of this name as JEI has it, looked for among those that make the same thing, never among all. */
     @SuppressWarnings("unchecked")
-    private <R> @Nullable R twin(IRecipeCategory<R> category, ResourceKey<Recipe<?>> key, Page page) {
+    private <R> @Nullable R twin(IRecipeCategory<R> category, ResourceLocation key, Page page) {
         return (R) twins.computeIfAbsent(key, k -> {
             Slot by = page.slots().stream().filter(s -> s.role() == Slot.Role.OUT && !s.isEmpty()).findFirst().or(() -> page.slots().stream().filter(s -> s.role() == Slot.Role.IN && !s.isEmpty()).findFirst()).orElse(null);
             if (by == null) return Optional.empty();

@@ -9,7 +9,6 @@ import mezz.jei.api.recipe.vanilla.IJeiAnvilRecipe;
 import mezz.jei.api.recipe.vanilla.IVanillaRecipeFactory;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.library.plugins.vanilla.anvil.AnvilRecipeMaker;
-import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -33,9 +32,9 @@ final class AnvilCheck {
 
     /** Null with the real JEI, which has no such thing. */
     @SuppressWarnings("unchecked")
-    static @Nullable ISimpleRecipeManagerPlugin<IJeiAnvilRecipe> asked(IVanillaRecipeFactory factory, IIngredientManager items, ContextMap context, AnvilMenu menu) {
+    static @Nullable ISimpleRecipeManagerPlugin<IJeiAnvilRecipe> asked(IVanillaRecipeFactory factory, IIngredientManager items, AnvilMenu menu) {
         try {
-            return (ISimpleRecipeManagerPlugin<IJeiAnvilRecipe>) AnvilRecipeMaker.class.getMethod("asked", IVanillaRecipeFactory.class, IIngredientManager.class, ContextMap.class, Supplier.class).invoke(null, factory, items, context, (Supplier<AnvilMenu>) () -> menu);
+            return (ISimpleRecipeManagerPlugin<IJeiAnvilRecipe>) AnvilRecipeMaker.class.getMethod("asked", IVanillaRecipeFactory.class, IIngredientManager.class, Supplier.class).invoke(null, factory, items, (Supplier<AnvilMenu>) () -> menu);
         } catch (NoSuchMethodException e) {
             return null;
         } catch (ReflectiveOperationException e) {
@@ -44,12 +43,12 @@ final class AnvilCheck {
     }
 
     /** Looks up about this many things, evenly from all that occur, and says what is wrong; empty if all is right. */
-    static String compare(IVanillaRecipeFactory factory, IIngredientManager items, ContextMap context, AnvilMenu menu, int most) {
-        ISimpleRecipeManagerPlugin<IJeiAnvilRecipe> asked = asked(factory, items, context, menu);
+    static String compare(IVanillaRecipeFactory factory, IIngredientManager items, AnvilMenu menu, int most) {
+        ISimpleRecipeManagerPlugin<IJeiAnvilRecipe> asked = asked(factory, items, menu);
         if (asked == null) return "";
         IIngredientHelper<ItemStack> helper = items.getIngredientHelper(VanillaTypes.ITEM_STACK);
         long began = System.nanoTime();
-        List<IJeiAnvilRecipe> all = AnvilRecipeMaker.getAnvilRecipes(factory, items, context, menu);
+        List<IJeiAnvilRecipe> all = AnvilRecipeMaker.getAnvilRecipes(factory, items, menu);
         LOG.info("PACK anvil: all {} at once took {} ms", all.size(), (System.nanoTime() - began) / 1_000_000);
         Map<Object, ItemStack> things = new LinkedHashMap<>();
         Map<Object, Set<Object>> in = new HashMap<>(), out = new HashMap<>();

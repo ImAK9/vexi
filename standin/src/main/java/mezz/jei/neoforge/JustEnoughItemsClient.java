@@ -24,14 +24,12 @@ import mezz.jei.neoforge.network.NetworkHandler;
 import mezz.jei.neoforge.startup.ForgePluginFinder;
 import mezz.jei.neoforge.startup.StartEventObserver;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.crafting.SmeltingRecipe;
-import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
-import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
@@ -49,21 +47,22 @@ public class JustEnoughItemsClient {
         IConnectionToServer server = network.getConnectionToServer();
         List<IModPlugin> plugins = ForgePluginFinder.getModPlugins();
         starter = new JeiStarter(new StartData(plugins, server, settings));
-        StartEventObserver observer = new StartEventObserver(server, starter::start, starter::stop);
+        StartEventObserver observer = new StartEventObserver(starter::start, starter::stop);
         Internal.setRestartJeiRunnable(observer::restart);
         observer.register(events);
     }
 
     public void register() {
         Internal.setKeyMappings(Keys.make());
-        events.register(AddClientReloadListenersEvent.class, e -> e.addListener(Identifier.fromNamespaceAndPath(ModIds.JEI_ID, "jei_client"), (ResourceManagerReloadListener) JeiGuiColors::onResourceManagerReload));
+        events.register(RegisterClientReloadListenersEvent.class, e -> e.registerReloadListener((ResourceManagerReloadListener) JeiGuiColors::onResourceManagerReload));
         events.register(RegisterClientTooltipComponentFactoriesEvent.class, e -> {
             e.register(IngredientTooltipComponent.class, Function.identity());
             e.register(IngredientsTooltipComponent.class, Function.identity());
             e.register(RecipeSlotOptionsTooltipComponent.class, Function.identity());
             e.register(TagContentTooltipComponent.class, Function.identity());
         });
-        events.register(ClientStoppingEvent.class, e -> {
+        events.register(RecipesUpdatedEvent.class, e -> Internal.setClientSyncedRecipes(List.copyOf(e.getRecipeManager().getRecipes())));
+        events.register(GameShuttingDownEvent.class, e -> {
             starter.stop();
             Internal.onClientStopping();
         });
@@ -72,8 +71,8 @@ public class JustEnoughItemsClient {
 
         DeferredRegister<RecipeSerializer<?>> serializers = DeferredRegister.create(BuiltInRegistries.RECIPE_SERIALIZER, ModIds.JEI_ID);
         serializers.register(events.getModEventBus());
-        Supplier<RecipeSerializer<? extends CraftingRecipe>> shaped = serializers.register("jei_shaped", () -> JeiShapedRecipe.SERIALIZER);
-        Supplier<RecipeSerializer<? extends SmeltingRecipe>> smelting = serializers.register("jei_smelting", () -> JeiSmeltingRecipe.SERIALIZER);
+        Supplier<RecipeSerializer<?>> shaped = serializers.register("jei_shaped", JeiShapedRecipe.Serializer::new);
+        Supplier<RecipeSerializer<?>> smelting = serializers.register("jei_smelting", () -> JeiSmeltingRecipe.SERIALIZER);
         RecipeSerializers.register(shaped, smelting);
     }
 }

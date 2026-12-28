@@ -1,6 +1,7 @@
 package com.ak.vexi.jei;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.player.Inventory;
@@ -10,8 +11,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
-import org.joml.Matrix3x2fStack;
-import org.joml.Vector2f;
+import org.joml.Vector3f;
 import sun.misc.Unsafe;
 
 import java.util.ArrayList;
@@ -58,27 +58,30 @@ final class Fakes {
         }
 
         @Override
+        protected void renderBg(GuiGraphics g, float part, int mx, int my) {}
+
+        @Override
         public Bench getMenu() {
             return menu;
         }
 
         @Override
-        public int getLeftPos() {
+        public int getGuiLeft() {
             return 100;
         }
 
         @Override
-        public int getTopPos() {
+        public int getGuiTop() {
             return 50;
         }
 
         @Override
-        public int getImageWidth() {
+        public int getXSize() {
             return 176;
         }
 
         @Override
-        public int getImageHeight() {
+        public int getYSize() {
             return 166;
         }
     }
@@ -91,29 +94,29 @@ final class Fakes {
     }
 
     /** Writes down what is filled, where it ends up in the window. */
-    static final class Marks extends GuiGraphicsExtractor {
-        private Matrix3x2fStack pose;
+    static final class Marks extends GuiGraphics {
+        private PoseStack pose;
         List<String> all;
 
         private Marks() {
-            super(null, null, 0, 0);
+            super(null, null);
         }
 
         @Override
-        public Matrix3x2fStack pose() {
+        public PoseStack pose() {
             return pose;
         }
 
         @Override
         public void fill(int x0, int y0, int x1, int y1, int colour) {
-            Vector2f a = pose.transformPosition(new Vector2f(x0, y0)), b = pose.transformPosition(new Vector2f(x1, y1));
+            Vector3f a = pose.last().pose().transformPosition(new Vector3f(x0, y0, 0)), b = pose.last().pose().transformPosition(new Vector3f(x1, y1, 0));
             all.add((int) a.x + " " + (int) a.y + " " + (int) b.x + " " + (int) b.y);
         }
     }
 
     static Marks marks() {
         Marks m = make(Marks.class);
-        m.pose = new Matrix3x2fStack(16);
+        m.pose = new PoseStack();
         m.all = new ArrayList<>();
         return m;
     }

@@ -126,6 +126,18 @@ final class JeiScreens {
         public List<Either<FormattedText, TooltipComponent>> getLines() {
             return lines;
         }
+
+        @Override
+        @SuppressWarnings("removal")
+        public List<Component> toLegacyToComponents() {
+            return lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : (Component) Component.literal(t.getString())).toList();
+        }
+
+        @Override
+        @SuppressWarnings("removal")
+        public void removeAll(List<Component> gone) {
+            lines.removeIf(l -> l.left().filter(gone::contains).isPresent());
+        }
     }
 
     boolean send(Screen screen, Ask thing) {

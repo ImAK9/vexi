@@ -19,15 +19,13 @@ import com.ak.vexi.tree.Ways;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.FunctionGameTestInstance;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.TestData;
-import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -36,11 +34,9 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
-import net.minecraft.world.item.crafting.display.SlotDisplayContext;
-import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -49,6 +45,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -58,7 +55,7 @@ import java.util.function.Supplier;
 /** What VEXI gets from JEI, asked of JEI's own core. Run by gradlew.bat runGameTestServer; not in the jar. */
 @Mod(Bridge.ID)
 public final class BridgeTests {
-    private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(Registries.TEST_FUNCTION, Bridge.ID);
+    private static final List<TestFunction> ALL = new ArrayList<>();
 
     private static final DeferredRegister<RecipeType<?>> TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, "testmod");
     static final Supplier<RecipeType<Core.Squash>> SQUASHING = TYPES.register("squash", RecipeType::simple);
@@ -93,25 +90,29 @@ public final class BridgeTests {
     }
 
     private static void add(String name, Consumer<GameTestHelper> test) {
-        FUNCTIONS.register(name, () -> h -> {
-            test.accept(h);
+        ALL.add(new TestFunction(Bridge.ID, name, "vexi:test/floor", 400, 0, true, h -> {
+            try {
+                test.accept(h);
+            } finally {
+                PackRun.noClient();
+            }
             h.succeed();
-        });
+        }));
+    }
+
+    @GameTestGenerator
+    public static Collection<TestFunction> all() {
+        return ALL;
     }
 
     public BridgeTests(IEventBus bus) {
-        FUNCTIONS.register(bus);
         TYPES.register(bus);
         if (PackRun.isAsked()) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) -> PackRun.run(e.getServer().overworld()));
-        bus.addListener((RegisterGameTestsEvent event) -> {
-            Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Identifier.fromNamespaceAndPath(Bridge.ID, "plain"), new TestEnvironmentDefinition.AllOf(List.of()));
-            for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),
-                    new TestData<>(plain, Viewer.id("test/floor"), 400, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
-        });
+        bus.addListener((RegisterGameTestsEvent event) -> event.register(BridgeTests.class));
     }
 
     static void check(GameTestHelper h, boolean ok, String what) {
-        h.assertTrue(ok, Component.literal(what));
+        h.assertTrue(ok, what);
     }
 
     static List<ItemStack> all(GameTestHelper h) {
@@ -122,18 +123,18 @@ public final class BridgeTests {
     static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
-        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.getRecipeManager()), level.potionBrewing(), GameKinds.fuels(), items), id -> id);
     }
 
     @SuppressWarnings("unchecked")
     static List<RecipeHolder<CraftingRecipe>> crafting(GameTestHelper h) {
         List<RecipeHolder<CraftingRecipe>> all = new ArrayList<>();
-        for (RecipeHolder<?> r : h.getLevel().recipeAccess().recipeMap().values()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
+        for (RecipeHolder<?> r : h.getLevel().getRecipeManager().getRecipes()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
         return all;
     }
 
-    static ResourceKey<Recipe<?>> key(String id) {
-        return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
+    static ResourceLocation key(String id) {
+        return ResourceLocation.parse(id);
     }
 
     static RecipeHolder<CraftingRecipe> recipe(GameTestHelper h, String id) {
@@ -149,7 +150,7 @@ public final class BridgeTests {
     }
 
     static Source.Found tab(GameTestHelper h, List<Source.Found> found, String id) {
-        return found.stream().filter(f -> f.id().toString().equals(id)).findFirst().orElseThrow(() -> h.assertionException(Component.literal("no tab " + id + " in " + tabs(found))));
+        return found.stream().filter(f -> f.id().toString().equals(id)).findFirst().orElseThrow(() -> new GameTestAssertException("no tab " + id + " in " + tabs(found)));
     }
 
     /** VEXI finds a plugin by its mark alone, and leaves those that need a mod that is not there. */
@@ -271,7 +272,7 @@ public final class BridgeTests {
         check(h, wrong.isEmpty(), wrong);
     }
 
-    /** A mod's machine whose recipes come from files: JEI has its page, so VEXI makes no plain one, not even when the pack hides it. */
+    /** A mod's machine whose recipes come from files: only JEI has a page of it, and none when the pack hides it. */
     private static void machines(GameTestHelper h) {
         var recipe = new RecipeHolder<>(key("testmod:squash"), new Core.Squash(new ItemStack(Items.COAL), new ItemStack(Items.DIAMOND)));
         var level = h.getLevel();
@@ -281,8 +282,9 @@ public final class BridgeTests {
             jei.recipes.addRecipes(Core.SQUASH, List.of(recipe));
             if (round == 1) jei.recipes.hideRecipeCategory(Core.SQUASH);
             if (round == 2) jei.recipes.hideRecipes(Core.SQUASH, List.of(recipe));
-            AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(List.of(recipe)));
-            check(h, kinds(h, event, items).contains("testmod:squash"), "without JEI there is a plain page");
+            RecipeManager one = new RecipeManager(level.registryAccess());
+            one.replaceRecipes(List.of(recipe));
+            AddRecipes event = new AddRecipes(level.registryAccess(), one);
             jei.source.claim(event);
             check(h, event.isClaimed(SQUASHING.get()) && !kinds(h, event, items).contains("testmod:squash"), "with it there is none, round " + round);
             check(h, tabs(jei.source.find(ask(Items.DIAMOND), false, Book.EMPTY)).contains("testmod:squash") == (round == 0), "JEI's is there unless it is hidden, round " + round);
@@ -291,7 +293,7 @@ public final class BridgeTests {
 
     private static List<String> kinds(GameTestHelper h, AddRecipes event, List<ItemStack> items) {
         var level = h.getLevel();
-        return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().map(k -> k.id().toString()).toList();
+        return GameKinds.addTo(event, level.potionBrewing(), GameKinds.fuels(), items).stream().map(k -> k.id().toString()).toList();
     }
 
     private static void brewing(GameTestHelper h) {
@@ -333,11 +335,11 @@ public final class BridgeTests {
         Core jei = new Core(h, all(h));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
         var level = h.getLevel();
-        AddRecipes event = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes event = new AddRecipes(level.registryAccess(), level.getRecipeManager());
         jei.source.claim(event);
         check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
         List<ItemStack> items = all(h);
-        Kind<?> crafting = GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
+        Kind<?> crafting = GameKinds.addTo(event, level.potionBrewing(), GameKinds.fuels(), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
         check(h, crafting.stations().stream().filter(s -> s.is(Items.CRAFTING_TABLE)).count() == 1 && crafting.stations().stream().anyMatch(s -> s.is(Items.CARTOGRAPHY_TABLE)), "a mod's table is a station too, and none is there twice");
     }
 

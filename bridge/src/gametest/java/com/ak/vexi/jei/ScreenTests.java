@@ -164,7 +164,7 @@ final class ScreenTests {
     /** Another mod's arrow: what it says, and that a click asks VEXI for its tabs. */
     static void arrows(GameTestHelper h) {
         Core jei = new Core(h, all(h));
-        jei.screens.addGenericGuiScreenHandler(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, new JeiGui.Window());
+        jei.screens.addGuiScreenHandler(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, JeiGui::window);
         jei.screens.addRecipeClickArea(Fakes.BenchScreen.class, 80, 30, 24, 16, Core.PRESS);
         jei.ready();
         var screen = Fakes.bench(null);
@@ -193,7 +193,7 @@ final class ScreenTests {
         var found = press.find().find(true);
         int all = (int) jei.recipes.createRecipeLookup(Core.PRESS).get().count();
         check(h, found.size() == 1 && found.getFirst().count() == all && all > 0, "with all its recipes: " + all);
-        check(h, jei.source.topic(List.of(), book) == null && jei.source.topic(List.of(mezz.jei.api.recipe.types.IRecipeType.create("testmod", "nothing", String.class)), book) == null, "none for a tab that is not there");
+        check(h, jei.source.topic(List.of(), book) == null && jei.source.topic(List.of(mezz.jei.api.recipe.RecipeType.create("testmod", "nothing", String.class)), book) == null, "none for a tab that is not there");
         check(h, press.equals(press) && press.key().equals(jei.source.topic(List.of(Core.PRESS), book).key()), "asked twice it is the same one");
 
         Core.Press one = jei.recipes.createRecipeLookup(Core.PRESS).get().findFirst().orElseThrow();

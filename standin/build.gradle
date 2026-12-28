@@ -12,7 +12,7 @@ base {
     archivesName = 'vexi_jei_standin'
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
     maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' } }
@@ -24,18 +24,19 @@ configurations {
 }
 
 neoForge {
-    version = project.neo_version
+    version = project.bridge_neo_version
 }
 
 dependencies {
     core "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}@jar"
+    compileOnly 'org.jspecify:jspecify:1.0.0'
     compileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:${config_version}"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version_range: minecraft_version_range,
-            neo_version            : neo_version,
+            neo_version            : bridge_neo_version,
             jei_version            : jei_version,
             config_version         : config_version,
     ]
@@ -55,7 +56,7 @@ tasks.named('jar') {
     // ours come first, and what has the same name in JEI is left out
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from({ configurations.core.collect { zipTree(it) } }) {
-        exclude 'mezz/jei/gui/**', 'mezz/jei/modshade/**', 'META-INF/services/mezz.jei.modshade.*'
+        exclude 'mezz/jei/gui/**', 'mezz/jei/modshade/org/**', 'META-INF/services/mezz.jei.modshade.*'
         exclude 'mezz/jei/common/search/LuceneSearchStorage*.class'
         exclude 'mezz/jei/neoforge/JustEnoughItemsClient.class', 'mezz/jei/neoforge/JustEnoughItemsClient$*.class'
         exclude 'mezz/jei/neoforge/chat/JeiChatTooltipEventHandler*.class', 'mezz/jei/neoforge/plugins/neoforge/NeoForgeGuiPlugin*.class', 'mezz/jei/neoforge/startup/EventRegistration*.class'

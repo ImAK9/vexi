@@ -11,6 +11,7 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
@@ -18,10 +19,9 @@ import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
 import mezz.jei.api.recipe.transfer.IRecipeTransferListener;
 import mezz.jei.api.recipe.transfer.IRecipeTransferManager;
 import mezz.jei.api.recipe.transfer.RecipeTransferResult;
-import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IJeiKeyMapping;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -56,7 +56,7 @@ final class JeiPlus {
         IRecipeTransferHandler<C, R> handler = transfers.getRecipeTransferHandler(screen.getMenu(), category).orElse(null);
         if (handler == null || BROKEN.contains(handler)) return null;
         List<IRecipeTransferListener> listeners = transfers.getRecipeTransferListeners();
-        IRecipeType<R> type = category.getRecipeType();
+        RecipeType<R> type = category.getRecipeType();
         R what = (R) recipe;
         try {
             IRecipeTransferError error = handler.transferRecipe(new Transfer<>(next(), what, type, screen, slots, player, false, listeners), false);
@@ -136,10 +136,22 @@ final class JeiPlus {
         public List<Either<FormattedText, TooltipComponent>> getLines() {
             return lines;
         }
+
+        @Override
+        @SuppressWarnings("removal")
+        public List<Component> toLegacyToComponents() {
+            return lines.stream().flatMap(l -> l.left().stream()).map(t -> t instanceof Component c ? c : (Component) Component.literal(t.getString())).toList();
+        }
+
+        @Override
+        @SuppressWarnings("removal")
+        public void removeAll(List<Component> gone) {
+            lines.removeIf(l -> l.left().filter(gone::contains).isPresent());
+        }
     }
 
     /** One recipe on its way into one menu. */
-    private record Transfer<R, C extends AbstractContainerMenu>(int getTransferId, R getRecipe, IRecipeType<R> getRecipeType, AbstractContainerScreen<C> getScreen, IRecipeSlotsView getRecipeSlots,
+    private record Transfer<R, C extends AbstractContainerMenu>(int getTransferId, R getRecipe, RecipeType<R> getRecipeType, AbstractContainerScreen<C> getScreen, IRecipeSlotsView getRecipeSlots,
                                                                 Player getPlayer, boolean isMaxTransfer, List<IRecipeTransferListener> listeners) implements IRecipeTransferContext<R, C> {
         @Override
         public C getContainer() {
@@ -214,7 +226,7 @@ final class JeiPlus {
         }
 
         @Override
-        public void drawHighlight(GuiGraphicsExtractor g, int colour) {
+        public void drawHighlight(GuiGraphics g, int colour) {
             mark(g, at, colour);
         }
     }
@@ -228,7 +240,7 @@ final class JeiPlus {
             else for (ItemStack i : s.items()) ingredients.createTypedIngredient(VanillaTypes.ITEM_STACK, i, false).ifPresent(things::add);
             all.add(new Own(things, switch (s.role()) {
                 case IN -> RecipeIngredientRole.INPUT;
-                case KEPT -> RecipeIngredientRole.CRAFTING_STATION;
+                case KEPT -> RecipeIngredientRole.CATALYST;
                 case OUT -> RecipeIngredientRole.OUTPUT;
                 case SHOWN -> RecipeIngredientRole.RENDER_ONLY;
             }, s));
@@ -269,12 +281,12 @@ final class JeiPlus {
         }
 
         @Override
-        public void drawHighlight(GuiGraphicsExtractor g, int colour) {
+        public void drawHighlight(GuiGraphics g, int colour) {
             mark(g, at, colour);
         }
     }
 
-    private static void mark(GuiGraphicsExtractor g, @Nullable Slot at, int colour) {
+    private static void mark(GuiGraphics g, @Nullable Slot at, int colour) {
         if (at != null) g.fill(at.x() + 1, at.y() + 1, at.x() + at.size() - 1, at.y() + at.size() - 1, colour);
     }
 }

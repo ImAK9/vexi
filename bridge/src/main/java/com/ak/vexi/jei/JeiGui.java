@@ -1,23 +1,24 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.client.Vexi;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.IRecipeLayoutDrawable;
+import mezz.jei.api.gui.buttons.ButtonSnapshot;
 import mezz.jei.api.gui.handlers.IGuiProperties;
-import mezz.jei.api.gui.handlers.IScreenHandler;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocus;
+import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.registration.IRuntimeRegistration;
 import mezz.jei.api.runtime.IBookmarkOverlay;
 import mezz.jei.api.runtime.IIngredientFilter;
 import mezz.jei.api.runtime.IIngredientListOverlay;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IRecipesGui;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.level.material.Fluids;
@@ -30,6 +31,9 @@ import java.util.Optional;
 
 /** VEXI in the places of JEI's own screens: a mod that asks JEI to show recipes, for the thing under the mouse or for what is typed in the search box gets VEXI's. */
 final class JeiGui implements IRecipesGui, IIngredientFilter {
+    /** Where VEXI's list and its buttons are is not told: this is for mods that draw something on JEI's. */
+    private static final ScreenRectangle NOWHERE = new ScreenRectangle(0, 0, 0, 0);
+    private static final ButtonSnapshot NO_BUTTON = new ButtonSnapshot(NOWHERE, false, false);
     private final JeiSource source;
     private final IIngredientManager ingredients;
 
@@ -53,6 +57,46 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
             public <T> @Nullable T getIngredientUnderMouse(IIngredientType<T> type) {
                 return null;
             }
+
+            @Override
+            public boolean isListDisplayed() {
+                return false;
+            }
+
+            @Override
+            public boolean hasRoom() {
+                return isListDisplayed();
+            }
+
+            @Override
+            public ScreenRectangle getBounds() {
+                return NOWHERE;
+            }
+
+            @Override
+            public ScreenRectangle getGridBounds() {
+                return NOWHERE;
+            }
+
+            @Override
+            public int getPageIndex() {
+                return 0;
+            }
+
+            @Override
+            public int getPageCount() {
+                return 0;
+            }
+
+            @Override
+            public ButtonSnapshot getNextButton() {
+                return NO_BUTTON;
+            }
+
+            @Override
+            public ButtonSnapshot getBackButton() {
+                return NO_BUTTON;
+            }
         });
         return gui;
     }
@@ -65,13 +109,55 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
     }
 
     @Override
-    public void showTypes(List<IRecipeType<?>> types) {
+    public void showTypes(List<RecipeType<?>> types) {
         source.open(types);
     }
 
     @Override
     public <T> void showRecipes(IRecipeCategory<T> category, List<T> recipes, List<IFocus<?>> focuses) {
         source.open(category, recipes, focuses);
+    }
+
+    @Override
+    public boolean isOpen() {
+        return Vexi.behind() != null;
+    }
+
+    // what is in the window is not told: VEXI's pages are not JEI's
+
+    @Override
+    public List<IFocus<?>> getFocuses() {
+        return List.of();
+    }
+
+    @Override
+    public List<IRecipeCategory<?>> getRecipeCategories() {
+        return List.of();
+    }
+
+    @Override
+    public Optional<IRecipeCategory<?>> getSelectedRecipeCategory() {
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean setRecipeCategory(RecipeType<?> type) {
+        return false;
+    }
+
+    @Override
+    public int getPageIndex() {
+        return 0;
+    }
+
+    @Override
+    public int getPageCount() {
+        return 0;
+    }
+
+    @Override
+    public List<IRecipeLayoutDrawable<?>> getVisibleRecipeLayouts() {
+        return List.of();
     }
 
     /** In the recipe window. */
@@ -101,6 +187,41 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
         @Override
         public boolean isListDisplayed() {
             return Vexi.isListed();
+        }
+
+        @Override
+        public boolean hasRoom() {
+            return isListDisplayed();
+        }
+
+        @Override
+        public ScreenRectangle getBounds() {
+            return NOWHERE;
+        }
+
+        @Override
+        public ScreenRectangle getGridBounds() {
+            return NOWHERE;
+        }
+
+        @Override
+        public int getPageIndex() {
+            return 0;
+        }
+
+        @Override
+        public int getPageCount() {
+            return 0;
+        }
+
+        @Override
+        public ButtonSnapshot getNextButton() {
+            return NO_BUTTON;
+        }
+
+        @Override
+        public ButtonSnapshot getBackButton() {
+            return NO_BUTTON;
         }
 
         @Override
@@ -146,13 +267,10 @@ final class JeiGui implements IRecipesGui, IIngredientFilter {
     }
 
     /** Where the window of a screen with slots is: other mods' places are told from its corner. */
-    static final class Window implements IScreenHandler<AbstractContainerScreen<?>> {
-        private record Area(Class<? extends Screen> screenClass, int guiLeft, int guiTop, int guiXSize, int guiYSize, int screenWidth, int screenHeight) implements IGuiProperties {}
-
-        @Override
-        public @Nullable IGuiProperties apply(AbstractContainerScreen<?> s) {
-            int x = Math.max(0, s.getLeftPos()), y = Math.max(0, s.getTopPos()), w = s.getLeftPos() + s.getImageWidth() - x, h = s.getTopPos() + s.getImageHeight() - y;
-            return s.width <= 0 || s.height <= 0 || w <= 0 || h <= 0 ? null : new Area(s.getClass(), x, y, w, h, s.width, s.height);
-        }
+    static @Nullable IGuiProperties window(AbstractContainerScreen<?> s) {
+        int x = Math.max(0, s.getGuiLeft()), y = Math.max(0, s.getGuiTop()), w = s.getGuiLeft() + s.getXSize() - x, h = s.getGuiTop() + s.getYSize() - y;
+        return s.width <= 0 || s.height <= 0 || w <= 0 || h <= 0 ? null : new Area(s.getClass(), x, y, w, h, s.width, s.height);
     }
+
+    private record Area(Class<? extends Screen> screenClass, int guiLeft, int guiTop, int guiXSize, int guiYSize, int screenWidth, int screenHeight) implements IGuiProperties {}
 }

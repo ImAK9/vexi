@@ -11,18 +11,19 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
 import mezz.jei.api.recipe.transfer.IRecipeTransferListener;
 import mezz.jei.api.recipe.transfer.IUniversalRecipeTransferHandler;
 import mezz.jei.api.recipe.transfer.RecipeTransferResult;
-import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.common.network.packets.PacketRecipeTransferResult;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
@@ -57,7 +58,7 @@ final class PlusTests {
 
     private static Page page(GameTestHelper h, Book book, String recipe) {
         for (Book.Tab t : book.all(kind(book, "minecraft:crafting"))) for (int r : t.recipes()) if (key(recipe).equals(book.key(r))) return book.page(r);
-        throw h.assertionException(Component.literal("no page of " + recipe));
+        throw new GameTestAssertException("no page of " + recipe);
     }
 
     /** Where the marks of an offer go: slot by slot, as x, y, right, bottom. */
@@ -155,7 +156,7 @@ final class PlusTests {
         }
 
         @Override
-        public IRecipeType<Core.Press> getRecipeType() {
+        public RecipeType<Core.Press> getRecipeType() {
             return Core.PRESS;
         }
 
@@ -203,7 +204,7 @@ final class PlusTests {
             }
 
             @Override
-            public void showError(GuiGraphicsExtractor g, int mx, int my, IRecipeSlotsView slots, int x, int y) {
+            public void showError(GuiGraphics g, int mx, int my, IRecipeSlotsView slots, int x, int y) {
                 g.fill(x, y, x + slots.getSlotViews().size(), y + 1, 0);
             }
         };
@@ -241,7 +242,7 @@ final class PlusTests {
         jei.ready();
         var screen = Fakes.bench(new Fakes.Bench(player.getInventory()));
         Page page = Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(Items.IRON_INGOT, 3)), Slot.item(Slot.Role.KEPT, new ItemStack(Items.BOWL)), Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 250))), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.CLOCK))), 20, List.of());
-        Kind<Page> press = new Kind<>(Identifier.parse("testmod:press"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
+        Kind<Page> press = new Kind<>(ResourceLocation.parse("testmod:press"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
         Filler.Offer offer = jei.source.offer(screen, press, null, page);
         check(h, offer != null && offer.can(), "it takes a page JEI does not have");
         offer.run().accept(false);
@@ -249,7 +250,7 @@ final class PlusTests {
         terminal.got.clear();
         jei.source.offer(screen, kind(book, "minecraft:crafting"), key("minecraft:piston"), page(h, book, "minecraft:piston")).run().accept(false);
         check(h, terminal.got.getFirst().equals(recipe(h, "minecraft:piston")), "the game's recipe itself");
-        Kind<Page> unknown = new Kind<>(Identifier.parse("testmod:unknown"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
+        Kind<Page> unknown = new Kind<>(ResourceLocation.parse("testmod:unknown"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
         check(h, jei.source.offer(screen, unknown, null, page) == null, "what JEI has no tab for, as what a chest holds, has no +");
     }
 

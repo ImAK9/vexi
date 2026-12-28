@@ -39,7 +39,6 @@ import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
 import sun.misc.Unsafe;
@@ -95,14 +94,14 @@ final class PackRun {
                 : Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{m.getReturnType()}, (key, k, a) -> k.getReturnType() == boolean.class ? (Object) false : null)));
         set(Internal.class, null, "textures", new Textures(null));
         IConnectionToServer server = (IConnectionToServer) Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{IConnectionToServer.class}, (self, m, args) -> m.getReturnType() == boolean.class ? (Object) true : null);
-        Internal.setClientSyncedRecipes(level.recipeAccess().recipeMap());
+        Internal.setClientSyncedRecipes(List.copyOf(level.getRecipeManager().getRecipes()));
         List<IModPlugin> plugins = ForgePluginFinder.getModPlugins();
         LOG.info("PACK {} plugins", plugins.size());
         IJeiRuntime[] got = {null};
         plugins.add(new IModPlugin() {
             @Override
-            public net.minecraft.resources.Identifier getPluginUid() {
-                return net.minecraft.resources.Identifier.fromNamespaceAndPath("vexi_jei", "pack");
+            public net.minecraft.resources.ResourceLocation getPluginUid() {
+                return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("vexi_jei", "pack");
             }
 
             @Override
@@ -120,7 +119,7 @@ final class PackRun {
             if (i == 0) count(got[0]);
             if (i == 1) {
                 var jei = got[0].getJeiHelpers();
-                String wrong = AnvilCheck.compare(jei.getVanillaRecipeFactory(), jei.getIngredientManager(), SlotDisplayContext.fromLevel(Minecraft.getInstance().level), AnvilHelper.getFakeAnvilMenu(), 1200);
+                String wrong = AnvilCheck.compare(jei.getVanillaRecipeFactory(), jei.getIngredientManager(), AnvilHelper.getFakeAnvilMenu(), 1200);
                 if (!wrong.isEmpty()) LOG.error("PACK failed: the anvil's {}", wrong);
             }
             if (i == 2) trees(got[0], level);
@@ -133,14 +132,14 @@ final class PackRun {
         JeiSource source = new JeiSource(() -> Minecraft.getInstance().player);
         source.ready(new JeiSource.Jei(runtime.getRecipeManager(), runtime.getIngredientManager(), runtime.getJeiHelpers().getIngredientVisibility(), runtime.getJeiHelpers().getFocusFactory(), runtime.getRecipeTransferManager(), runtime.getScreenHelper()));
         List<ItemStack> items = List.copyOf(runtime.getIngredientManager().getAllItemStacks());
-        AddRecipes kinds = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes kinds = new AddRecipes(level.registryAccess(), level.getRecipeManager());
         source.claim(kinds);
         com.ak.vexi.client.Plugins.load();   // Industry's among them, if it is there
         com.ak.vexi.client.Plugins.each("recipes", p -> p.recipes(kinds));
         java.util.Set<String> direct = new java.util.HashSet<>();   // as in ClientBook
         kinds.finish().forEach(k -> direct.add(k.id().getNamespace()));
         direct.remove("minecraft");
-        Book book = Book.make(items, GameKinds.addTo(kinds, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+        Book book = Book.make(items, GameKinds.addTo(kinds, level.potionBrewing(), GameKinds.fuels(), items), id -> id);
         Ways.More more = (t, to) -> Lookups.give(source.find(t.ask(), false, book).stream().filter(f -> !direct.contains(f.id().getNamespace())).toList(), t, book, to);
         List<String> slow = new ArrayList<>();
         List<Long> times = new ArrayList<>();
@@ -187,7 +186,7 @@ final class PackRun {
             problem = " " + e;
         }
         if (!problem.isEmpty()) all[2]++;
-        LOG.info("PACK tab {}: {} recipes, {} machines{}", category.getRecipeType().getUid(), recipes.size(), runtime.getRecipeManager().createCraftingStationLookup(category.getRecipeType()).get().count(), problem);
+        LOG.info("PACK tab {}: {} recipes, {} machines{}", category.getRecipeType().getUid(), recipes.size(), runtime.getRecipeManager().createRecipeCatalystLookup(category.getRecipeType()).get().count(), problem);
     }
 
     /** Where the time goes: looks every 2 ms at what the plugins are doing. */
@@ -226,12 +225,16 @@ final class PackRun {
 
     // ---- the puppet ----
 
-    private static void client(ServerLevel level, Player who) {
+    static void noClient() {
+        set(Minecraft.class, null, "instance", null);
+    }
+
+    static void client(ServerLevel level, Player who) {
         ClientPacketListener net = make(ClientPacketListener.class);
         set(ClientPacketListener.class, net, "registryAccess", level.registryAccess());
         set(ClientPacketListener.class, net, "enabledFeatures", level.enabledFeatures());
         set(ClientPacketListener.class, net, "potionBrewing", level.potionBrewing());
-        set(ClientPacketListener.class, net, "fuelValues", level.fuelValues());
+        set(ClientPacketListener.class, net, "recipeManager", level.getRecipeManager());
         Connection wire = make(Connection.class);
         set(Connection.class, wire, "channel", new EmbeddedChannel());
         set(ClientCommonPacketListenerImpl.class, net, "connection", wire);
@@ -252,7 +255,7 @@ final class PackRun {
         mc.player = player;
         set(Minecraft.class, mc, "options", options);
         set(Minecraft.class, mc, "font", font);
-        set(Minecraft.class, mc, "user", new User("Tester", new UUID(0, 1), "", Optional.empty(), Optional.empty()));
+        set(Minecraft.class, mc, "user", new User("Tester", new UUID(0, 1), "", Optional.empty(), Optional.empty(), User.Type.LEGACY));
         set(Minecraft.class, mc, "gameThread", Thread.currentThread());
         set(Minecraft.class, null, "instance", mc);
     }
@@ -285,7 +288,7 @@ final class PackRun {
     }
 
     @SuppressWarnings("removal")
-    private static void set(Class<?> type, Object on, String name, Object value) {
+    static void set(Class<?> type, Object on, String name, Object value) {
         try {
             Field f = type.getDeclaredField(name);
             boolean still = Modifier.isStatic(f.getModifiers());
