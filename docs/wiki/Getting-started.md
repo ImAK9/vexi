@@ -4,18 +4,18 @@
 
 VEXI is in no public Maven repository yet. Download [its code](https://github.com/ImAK9/vexi), run `gradlew build` there, and put these jars from `build/libs` into a folder `libs` of your project:
 
-- `vexi-1.21.1-0.2.1-api.jar`: what you compile against. Only the API is in it, so you can not use anything else by mistake.
-- `vexi-1.21.1-0.2.1.jar`: the mod, to run the game with it.
-- `vexi-1.21.1-0.2.1-api-sources.jar`: attach it in your editor to read the notes on every method.
+- `vexi-1.21.1-0.2.2-api.jar`: what you compile against. Only the API is in it, so you can not use anything else by mistake.
+- `vexi-1.21.1-0.2.2.jar`: the mod, to run the game with it.
+- `vexi-1.21.1-0.2.2-api-sources.jar`: attach it in your editor to read the notes on every method.
 
 ```groovy
 dependencies {
-    compileOnly files('libs/vexi-1.21.1-0.2.1-api.jar')
-    runtimeOnly files('libs/vexi-1.21.1-0.2.1.jar')
+    compileOnly files('libs/vexi-1.21.1-0.2.2-api.jar')
+    runtimeOnly files('libs/vexi-1.21.1-0.2.2.jar')
 }
 ```
 
-On Fabric take the jar from `fabric/build/libs` instead: `vexi-fabric-1.21.1-0.2.1.jar` is both, there is no jar with only the API.
+On Fabric take the jar from `fabric/build/libs` instead: `vexi-fabric-1.21.1-0.2.2.jar` is both, there is no jar with only the API.
 
 Your mod does not have to need VEXI. On NeoForge say in `neoforge.mods.toml` that it is optional:
 
