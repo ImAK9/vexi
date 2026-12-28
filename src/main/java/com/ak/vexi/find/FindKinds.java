@@ -42,6 +42,11 @@ public final class FindKinds {
         };
     }
 
+    /** Where a tab stands: how a thing is made, then where it is found, then JEI's lists of the tags it is in. */
+    public static int rank(Identifier tab) {
+        return isPlace(tab) ? 1 : tab.getPath().startsWith("tag_recipes/") ? 2 : 0;
+    }
+
     public static List<Kind<?>> of(Finds finds) {
         List<Kind<?>> kinds = new ArrayList<>();
         if (!finds.ores().isEmpty()) kinds.add(new Kind<>(Viewer.id("ores"), Component.translatable("vexi.found_anywhere"), new ItemStack(Items.GRASS_BLOCK), List.of(), finds.ores(), FindKinds::ore, o -> null));

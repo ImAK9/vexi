@@ -409,7 +409,7 @@ final class TreeScreen extends Screen {
             }
             if (g.folded) continue;
             for (Trees.Tree t : g.trees) {
-                var name = font.split(Component.literal(t.title()), room - 24 - font.width(number(t.count)));
+                var name = font.split(Component.literal(t.title()), room - 28 - font.width(number(t.count)));
                 all.add(new Row(g, t, name, y, name.size() * 10 + 10));
                 y += name.size() * 10 + 11;
             }

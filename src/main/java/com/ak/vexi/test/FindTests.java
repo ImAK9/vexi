@@ -263,6 +263,7 @@ final class FindTests {
         same(h, b.kinds().stream().map(k -> k.id().getPath()).toList(), List.of("ores", "blocks", "mobs", "chests"), "kinds");
         check(h, b.kinds().stream().allMatch(k -> FindKinds.isPlace(k.id())), "a kind counts as a recipe");
         same(h, java.util.stream.Stream.of("vexi:build", "minecraft:crafting", "jeresources:worldgen", "jeresources:enchantment", "jei_biome:biome_blocks", "twilightforest:ores").filter(t -> FindKinds.isPlace(net.minecraft.resources.Identifier.parse(t))).toList(), List.of("jeresources:worldgen", "jei_biome:biome_blocks"), "other tabs");
+        same(h, java.util.stream.Stream.of("minecraft:tag_recipes/block", "jeresources:worldgen", "minecraft:crafting").sorted(java.util.Comparator.comparingInt(t -> FindKinds.rank(net.minecraft.resources.Identifier.parse(t)))).toList(), List.of("minecraft:crafting", "jeresources:worldgen", "minecraft:tag_recipes/block"), "the order of the tabs");
         for (int i = 0; i < b.size(); i++) {
             Page p = b.page(i);
             check(h, p != null && p.extra().from() != null, "a page says not where it is from");

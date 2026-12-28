@@ -232,7 +232,7 @@ final class RecipeScreen extends Screen {
             if (there != null) there.more.add(f);
             else if (f.count() > 0) all.put(f.id(), new Tab(f));
         }
-        return all.entrySet().stream().filter(t -> t.getValue().count() > 0).sorted(Comparator.comparing(t -> FindKinds.isPlace(t.getKey()))).map(Map.Entry::getValue).toList();   // how to make it comes before where to find it
+        return all.entrySet().stream().filter(t -> t.getValue().count() > 0).sorted(Comparator.comparingInt(t -> FindKinds.rank(t.getKey()))).map(Map.Entry::getValue).toList();   // how to make it comes before where to find it
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
