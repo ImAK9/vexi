@@ -669,6 +669,10 @@ final class TreeScreen extends Screen {
         }
         offX = Math.clamp(offX, -boardRight(), -boardLeft());
         offY = Math.clamp(offY, -Math.max(0, bottom - 30), Math.max(0, (height - TOP) / Math.max(0.1, scale()) - 60));
+        // a tree is mostly gaps, so its edges alone may still leave nothing but one of them to see
+        double[] by = Spread.intoSight(spots, Spot::x, Spot::y, Spot::w, Spot::h, inX(left() + 4), inY(TOP), inX(right() - 4), inY(openBottom()), 20);
+        offX += by[0];
+        offY += by[1];
     }
 
     private double originX() {

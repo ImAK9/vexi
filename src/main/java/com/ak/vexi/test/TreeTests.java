@@ -442,6 +442,12 @@ final class TreeTests {
             for (boolean piles : new boolean[]{true, false}) {
             Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), piles, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
             same(h, s.boxes.getFirst().x, 0, "the top box");
+            for (int[] at : new int[][] {{0, 0}, {s.left - 900, 0}, {s.right + 900, s.bottom + 900}, {s.left, s.bottom + 300}, {s.right - 100, -700}, {s.right - 90, s.bottom - 30}}) {   // wherever one looks, some of a box comes into sight
+                double[] by = Spread.intoSight(s.boxes, b -> b.left(), b -> b.y, b -> b.width, b -> b.height, at[0], at[1], at[0] + 100, at[1] + 60, 20);
+                check(h, s.boxes.stream().anyMatch(b -> b.left() + by[0] <= at[0] + 80.01 && b.right() + by[0] >= at[0] + 19.99 && b.y + by[1] <= at[1] + 40.01 && b.y + b.height + by[1] >= at[1] + 19.99), "no box is in sight for " + i);
+                boolean seen = s.boxes.stream().anyMatch(b -> b.left() <= at[0] + 80 && b.right() >= at[0] + 20 && b.y <= at[1] + 40 && b.y + b.height >= at[1] + 20);
+                same(h, by[0] == 0 && by[1] == 0, seen, "whether the tree moves for " + i);
+            }
             for (var a : s.boxes) {
                 check(h, a.left() >= s.left && a.right() <= s.right && a.y + a.height <= s.bottom, "a box is outside for " + i);
                 check(h, a.kids.isEmpty() || a.pile >= 0 || a.kids.stream().anyMatch(k -> k.left() <= a.x) && a.kids.stream().anyMatch(k -> k.right() >= a.x), "a box is not over its own for " + i);

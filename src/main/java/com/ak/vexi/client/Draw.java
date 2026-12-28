@@ -5,6 +5,7 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
+import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,6 +16,8 @@ import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -313,8 +316,18 @@ final class Draw {
         more.addAll(List.of(under));
         lines.addAll(Math.min(1, lines.size()), more);
         String mod = ClientBook.modName(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
-        if (lines.stream().skip(1).noneMatch(l -> l.getString().equals(mod))) lines.add(Component.literal(mod).withStyle(ChatFormatting.BLUE));
+        if (lines.stream().skip(1).noneMatch(l -> l.getString().equals(mod))) lines.add(named = Component.literal(mod).withStyle(ChatFormatting.BLUE));
         return lines;
+    }
+
+    /** The mod's name we put at the end of a tooltip last. */
+    private static @Nullable Component named;
+
+    /** Some mods, Jade for one, put the mod's name there only when the tooltip is drawn: then ours goes. */
+    static void nameOnce(List<Either<FormattedText, TooltipComponent>> lines) {
+        Component ours = named;
+        if (ours == null || lines.stream().noneMatch(l -> l.left().orElse(null) == ours)) return;
+        if (lines.stream().skip(1).map(l -> l.left().orElse(null)).anyMatch(t -> t != null && t != ours && t.getString().equals(ours.getString()))) lines.removeIf(l -> l.left().orElse(null) == ours);
     }
 
     /** The same for what is no item. */

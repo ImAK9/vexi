@@ -100,6 +100,27 @@ public final class Spread<T> {
         bottom = d;
     }
 
+    /** How far all boxes have to move right and down so that at least a bit of one of them, the nearest, is within these edges. 0 if one is. */
+    public static <B> double[] intoSight(List<B> boxes, ToIntFunction<B> x, ToIntFunction<B> y, ToIntFunction<B> width, ToIntFunction<B> height, double left, double top, double right, double bottom, int bit) {
+        double[] best = {0, 0};
+        double least = Double.MAX_VALUE;
+        for (B b : boxes) {
+            double dx = into(x.applyAsInt(b), width.applyAsInt(b), left, right, bit), dy = into(y.applyAsInt(b), height.applyAsInt(b), top, bottom, bit);
+            double far = Math.hypot(dx, dy);
+            if (far == 0) return new double[2];
+            if (far < least) {
+                least = far;
+                best = new double[] {dx, dy};
+            }
+        }
+        return best;
+    }
+
+    private static double into(int at, int size, double from, double to, int bit) {
+        double see = Math.min(Math.min(bit, size), to - from);
+        return at + size < from + see ? from + see - at - size : at > to - see ? to - see - at : 0;
+    }
+
     private Box<T> box(T of, @Nullable Box<T> up, Function<T, List<T>> kids, ToIntFunction<T> width, ToIntFunction<T> height) {
         Box<T> b = new Box<>(of, up, width.applyAsInt(of), height.applyAsInt(of), up == null ? 0 : up.depth + 1);
         boxes.add(b);
