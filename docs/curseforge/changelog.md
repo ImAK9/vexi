@@ -8,7 +8,12 @@ The first version. Something looks wrong? Tell us which item you looked up, and 
 - Machine recipes show how long they take. If the mod tells VEXI, also how much power they use and how fast each machine is.
 - Where to find things: ores by height, and what chests, mobs and blocks give.
 - + fills the crafting grid. Shift for as many as fit.
-- Favourites, top left.
+- Favourites, top left: items, and whole recipes that show again when you point at them. Below them, what you looked up last.
+- The crafting table beside the search bar shows only what you can make now.
+- Hide items you never need from the list.
+- Cheat mode, for players who may use commands: click an item in the list to take it.
+- Settings for the list, the search bar, recipes, trees and keys.
+- In ten languages. Is something translated badly? Tell us.
 
 **Plan**
 - T opens an item's tree, with everything it takes and every step in the right order.
@@ -21,5 +26,5 @@ The first version. Something looks wrong? Tell us which item you looked up, and 
 - An API for recipes, items, screens and + buttons.
 
 **Good to know**
-- For NeoForge on Minecraft 26.1.2, on the client and the server.
+- For NeoForge on Minecraft 26.1.2, on the client and the server. Without it on the server, crafting recipes, ores and loot are missing.
 - For recipes from mods made for JEI, add VEXI JEI Bridge.
