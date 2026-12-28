@@ -8,6 +8,7 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.GameKinds;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -17,9 +18,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.List;
@@ -39,11 +40,11 @@ final class BookTests {
 
     static Book make(GameTestHelper h, Consumer<AddRecipes> more) {
         var level = h.getLevel();
-        AddRecipes event = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(level.recipeAccess().getRecipes()));
         more.accept(event);
         List<ItemStack> items = items(h);
         return Book.make(items, GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items),
-                id -> ModList.get().getModContainerById(id).map(m -> m.getModInfo().getDisplayName()).orElse(id));
+                Loader::name);
     }
 
     static Book game(GameTestHelper h) {

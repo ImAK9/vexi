@@ -17,7 +17,7 @@ final class Creative {
     static boolean can(@Nullable Screen screen, boolean cheat) {
         if (inCreative(screen)) return true;
         var player = Minecraft.getInstance().player;
-        return cheat && player != null && !player.isSpectator() && screen instanceof AbstractContainerScreen<?> && TakeItem.allowed(false, player.permissions()) && player.connection.hasChannel(TakeItem.TYPE);
+        return cheat && player != null && !player.isSpectator() && screen instanceof AbstractContainerScreen<?> && TakeItem.allowed(false, player.permissions()) && ClientLoader.hears(TakeItem.TYPE);
     }
 
     static boolean inCreative(@Nullable Screen screen) {
@@ -33,7 +33,7 @@ final class Creative {
         if (!held.isEmpty() && !ItemStack.isSameItemSameComponents(held, wanted)) return;
         ItemStack stack = wanted.copyWithCount(one ? Math.min(held.getCount() + 1, wanted.getMaxStackSize()) : wanted.getMaxStackSize());
         if (screen instanceof CreativeModeInventoryScreen) menu.setCarried(stack);   // the server knows nothing of this window
-        else if (player.connection.hasChannel(TakeItem.TYPE)) {
+        else if (ClientLoader.hears(TakeItem.TYPE)) {
             menu.setCarried(stack);
             ClientLoader.send(new TakeItem(stack));
         } else {   // a server without the viewer: into a free slot, which the game can do itself

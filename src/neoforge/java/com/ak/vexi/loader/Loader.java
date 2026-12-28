@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
@@ -86,5 +87,10 @@ public final class Loader {
     /** A player nobody plays, for the tests. */
     public static ServerPlayer nobody(ServerLevel level, GameProfile profile) {
         return FakePlayerFactory.get(level, profile);
+    }
+
+    /** Whether this goes into a brewing stand's lower slots. */
+    public static boolean bottle(PotionBrewing brewing, ItemStack stack) {
+        return brewing.isInput(stack);
     }
 }

@@ -20,7 +20,7 @@ final class GridFiller implements Filler {
     public @Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
         Minecraft mc = Minecraft.getInstance();
         var recipes = ClientBook.recipes();
-        if (key == null || recipes == null || !(menu instanceof RecipeBookMenu grid) || mc.player == null || !mc.player.connection.hasChannel(FillGrid.TYPE)) return null;
+        if (key == null || recipes == null || !(menu instanceof RecipeBookMenu grid) || mc.player == null || !ClientLoader.hears(FillGrid.TYPE)) return null;
         var holder = recipes.byKey(key);
         if (holder == null || !FillGrid.fits(menu, holder.value())) return null;
         StackedItemContents have = new StackedItemContents();

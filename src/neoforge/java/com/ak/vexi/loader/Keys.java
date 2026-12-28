@@ -52,4 +52,9 @@ public final class Keys {
     public static boolean forWindows(KeyMapping mapping) {
         return mapping.getKeyConflictContext() != KeyConflictContext.UNIVERSAL && mapping.getKeyConflictContext() != KeyConflictContext.IN_GAME;
     }
+
+    public static void reset(KeyMapping mapping) {
+        mapping.setToDefault();
+        KeyMapping.resetMapping();
+    }
 }

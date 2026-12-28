@@ -8,7 +8,7 @@ Pages are data. A game test can make every one of them:
 ```java
 /** From a game test: makes every page of a plugin and throws if one can not be made. */
 public static void check(ServerLevel level, Plugin plugin) {
-    AddRecipes recipes = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
+    AddRecipes recipes = new AddRecipes(level.registryAccess(), RecipeMap.create(level.recipeAccess().getRecipes()));
     plugin.recipes(recipes);
     for (Kind<?> kind : recipes.finish()) check(kind);
 }

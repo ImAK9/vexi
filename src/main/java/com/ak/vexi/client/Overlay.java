@@ -33,7 +33,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The item list beside any screen with slots, and beside the recipe window: icons, a page line, a search box, the favourites on
@@ -271,15 +270,16 @@ final class Overlay implements ScreenListener {
             taken = new ArrayList<>();
         }
         if (s instanceof AbstractContainerScreen<?> c) {
-            x = c.getLeftPos();
-            w = c.getImageWidth();
-            bottom = c.getTopPos() + c.getImageHeight() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
+            Area at = ClientLoader.window(c);
+            x = at.x();
+            w = at.w();
+            bottom = at.y() + at.h() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
             to = x;
             if (s instanceof AbstractRecipeBookScreen<?> && x != (s.width - w) / 2) to = (s.width - 147) / 2 - 86 - 32;   // the recipe book is open, with its tabs
             var player = Minecraft.getInstance().player;
             if (s.showsActiveEffects() && player != null && !player.getActiveEffects().isEmpty()) {
                 int n = player.getActiveEffects().size();
-                taken.add(new Area(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
+                taken.add(new Area(x + w + 2, at.y(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
             }
         } else if (window != null) {
             x = window.x();
@@ -524,7 +524,7 @@ final class Overlay implements ScreenListener {
 
     /** What another mod's arrow says. */
     private void hint(GuiGraphicsExtractor g, int mx, int my) {
-        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || c.getHoveredSlot() != null) return;
+        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || ClientLoader.hovered(c) != null) return;
         List<Component> hint = ViewerClient.hint(c, mx, my);
         if (!hint.isEmpty()) g.setComponentTooltipForNextFrame(Minecraft.getInstance().font, hint, mx, my);
     }
@@ -658,12 +658,12 @@ final class Overlay implements ScreenListener {
                 all.add(Either.left(own != null && own.name() != null ? Component.translatable(own.name()) : tip.getHoverName()));
                 if (group.part() == Shelf.Part.CLOSED) all.add(Either.right(new GroupTip.Of(preview(group))));
                 for (Component line : under) all.add(Either.left(line));
-                g.setComponentTooltipFromElementsForNextFrame(font, all, mx, my, ItemStack.EMPTY);
+                ClientLoader.show(g, font, all, ItemStack.EMPTY, mx, my);
             } else if (card(of) != null) {
                 List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
                 for (Component line : Draw.tooltip(tip, under.toArray(Component[]::new))) all.add(Either.left(line));
                 all.add(Math.min(2, all.size()), Either.right(new CardTip.Of(card)));   // under its name and what makes it
-                g.setComponentTooltipFromElementsForNextFrame(font, all, mx, my, tip);
+                ClientLoader.show(g, font, all, tip, mx, my);
             } else Draw.show(g, font, tip, Draw.tooltip(tip, under.toArray(Component[]::new)), mx, my);
         }
     }
@@ -1002,7 +1002,7 @@ final class Overlay implements ScreenListener {
         Ask mine = mine(mx, my);
         if (mine != null) return mine;
         if (s instanceof RecipeScreen r) return r.under(mx, my);
-        if (s instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() != null) return Ask.of(c.getHoveredSlot().getItem());
+        if (s instanceof AbstractContainerScreen<?> c && ClientLoader.hovered(c) instanceof net.minecraft.world.inventory.Slot slot) return Ask.of(slot.getItem());
         return ViewerClient.at(s, mx, my);
     }
 }

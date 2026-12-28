@@ -4,9 +4,9 @@ import com.ak.vexi.Viewer;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.fml.ModList;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import static com.ak.vexi.test.BookTests.check;
@@ -19,15 +19,14 @@ final class EarlyTests {
 
     private EarlyTests() {}
 
-    /** Loads every class of ours; called once the mods are there and before the world is. */
-    static void load() {
+    /** Loads those of these classes that are ours; called once the mods are there and before the world is. */
+    static void load(Collection<String> classes) {
         try {
             new ItemStack(Items.CHEST);
         } catch (NullPointerException e) {
             early = true;
         }
-        for (var scan : ModList.get().getAllScanData()) for (var c : scan.getClasses()) {
-            String name = c.clazz().getClassName();
+        for (String name : classes) {
             if (!name.startsWith("com.ak.vexi.") || name.contains(".test.") || name.contains(".jei.") || name.contains(".mixin.")) continue;   // the bridge's tests have classes that need the pack
             try {
                 Class.forName(name, true, EarlyTests.class.getClassLoader());

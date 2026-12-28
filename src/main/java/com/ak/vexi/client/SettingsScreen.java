@@ -124,8 +124,7 @@ final class SettingsScreen extends Screen {
             }
             case KEYS -> {
                 for (KeyMapping k : keys) rows.add(new Row(Component.translatable(k.getName()), word("key.tip"), () -> k == waits ? word("press") : k.getTranslatedKeyMessage(), by -> waits = k == waits ? null : k, false, () -> {
-                    k.setToDefault();
-                    KeyMapping.resetMapping();
+                    Keys.reset(k);
                 }));
             }
         }

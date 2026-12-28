@@ -1,5 +1,6 @@
 package com.ak.vexi.test;
 
+import com.ak.vexi.loader.Loader;
 import com.ak.vexi.net.FillGrid;
 import com.ak.vexi.net.TakeItem;
 import com.mojang.authlib.GameProfile;
@@ -8,6 +9,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -21,8 +23,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -40,15 +40,15 @@ final class FillTests {
         return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
     }
 
-    static FakePlayer player(GameTestHelper h, ItemStack... items) {
-        FakePlayer p = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.randomUUID(), "fill_test"));
+    static ServerPlayer player(GameTestHelper h, ItemStack... items) {
+        ServerPlayer p = Loader.nobody(h.getLevel(), new GameProfile(UUID.randomUUID(), "fill_test"));
         p.setGameMode(GameType.SURVIVAL);
         p.setPos(h.absoluteVec(TABLE.getCenter()));
         for (ItemStack s : items) p.getInventory().add(s);
         return p;
     }
 
-    private static CraftingMenu table(GameTestHelper h, FakePlayer p) {
+    private static CraftingMenu table(GameTestHelper h, ServerPlayer p) {
         h.setBlock(TABLE, Blocks.CRAFTING_TABLE);
         CraftingMenu menu = new CraftingMenu(7, p.getInventory(), ContainerLevelAccess.create(h.getLevel(), h.absolutePos(TABLE)));
         p.containerMenu = menu;
@@ -56,7 +56,7 @@ final class FillTests {
     }
 
     static void fills(GameTestHelper h) {
-        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 10), new ItemStack(Items.STICK, 5));
+        ServerPlayer p = player(h, new ItemStack(Items.COBBLESTONE, 10), new ItemStack(Items.STICK, 5));
         CraftingMenu menu = table(h, p);
         check(h, new FillGrid(7, recipe("stone_pickaxe"), false).apply(p), "refused");
         check(h, menu.getSlot(0).getItem().is(Items.STONE_PICKAXE), "the table makes " + menu.getSlot(0).getItem());
@@ -69,7 +69,7 @@ final class FillTests {
 
     /** FastWorkbench's result slot takes nothing from the game and waits for the grid to change: the result has to be found for it again. */
     static void fillsOther(GameTestHelper h) {
-        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.STICK, 2));
+        ServerPlayer p = player(h, new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.STICK, 2));
         h.setBlock(TABLE, Blocks.CRAFTING_TABLE);
         ItemStack[] told = {ItemStack.EMPTY};
         CraftingMenu menu = new CraftingMenu(7, p.getInventory(), ContainerLevelAccess.create(h.getLevel(), h.absolutePos(TABLE))) {
@@ -89,7 +89,7 @@ final class FillTests {
     }
 
     static void fillsAll(GameTestHelper h) {
-        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 64));
+        ServerPlayer p = player(h, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 64));
         CraftingMenu menu = table(h, p);
         check(h, new FillGrid(7, recipe("lever"), true).apply(p), "refused");
         same(h, p.getInventory().countItem(Items.COBBLESTONE), 0, "cobblestone left");
@@ -98,7 +98,7 @@ final class FillTests {
 
     /** A stack from the list onto the mouse: only in creative mode or for who may cheat, and never in place of something else. */
     static void creative(GameTestHelper h) {
-        FakePlayer p = player(h);
+        ServerPlayer p = player(h);
         PermissionSet none = PermissionSet.NO_PERMISSIONS;
         TakeItem stone = new TakeItem(new ItemStack(Items.STONE, 64));
         check(h, !stone.apply(p, none) && p.containerMenu.getCarried().isEmpty(), "given in survival");
@@ -125,7 +125,7 @@ final class FillTests {
 
     /** What a step of a tree needs: so many, or as many as there are. */
     static void fillsSome(GameTestHelper h) {
-        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 20));
+        ServerPlayer p = player(h, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 20));
         CraftingMenu menu = table(h, p);
         check(h, new FillGrid(7, recipe("lever"), 12).apply(p), "refused");
         same(h, laid(menu), "12 12", "for twelve levers");
@@ -148,7 +148,7 @@ final class FillTests {
         same(h, p.containerMenu.getSlot(0).getItem().getCount(), 24, "raw iron in the furnace");
     }
 
-    private static int most(GameTestHelper h, FakePlayer p, String id) {
+    private static int most(GameTestHelper h, ServerPlayer p, String id) {
         StackedItemContents have = new StackedItemContents();
         p.getInventory().fillStackedContents(have);
         p.containerMenu.slots.stream().filter(s -> s.container != p.getInventory() && s.index > 0).forEach(s -> have.accountStack(s.getItem()));
@@ -159,12 +159,12 @@ final class FillTests {
         return menu.getInputGridSlots().stream().filter(Slot::hasItem).map(s -> String.valueOf(s.getItem().getCount())).collect(Collectors.joining(" "));
     }
 
-    private static int count(FakePlayer p, CraftingMenu menu, Item item) {
+    private static int count(ServerPlayer p, CraftingMenu menu, Item item) {
         return p.getInventory().countItem(item) + menu.getInputGridSlots().stream().map(Slot::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
     static void refuses(GameTestHelper h) {
-        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 10), new ItemStack(Items.STICK, 5), new ItemStack(Items.RAW_IRON, 5));
+        ServerPlayer p = player(h, new ItemStack(Items.COBBLESTONE, 10), new ItemStack(Items.STICK, 5), new ItemStack(Items.RAW_IRON, 5));
         table(h, p);
         check(h, !new FillGrid(8, recipe("stone_pickaxe"), false).apply(p), "another menu's number is taken");
         check(h, !new FillGrid(7, recipe("other:none"), false).apply(p), "no such recipe");
@@ -183,7 +183,7 @@ final class FillTests {
     }
 
     static void losesNothing(GameTestHelper h) {
-        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 2), new ItemStack(Items.OAK_PLANKS, 9));
+        ServerPlayer p = player(h, new ItemStack(Items.COBBLESTONE, 2), new ItemStack(Items.OAK_PLANKS, 9));
         CraftingMenu menu = table(h, p);
         menu.getSlot(1).set(new ItemStack(Items.DIAMOND, 3));   // something in the grid already
         new FillGrid(7, recipe("stone_pickaxe"), true).apply(p);   // too little for it

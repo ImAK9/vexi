@@ -196,7 +196,7 @@ public final class ClientBook {
             if (built) {
                 // the creative screen fills its search only when it built the tabs itself, so it is done here for it
                 var search = mc.player.connection.searchTrees();
-                CreativeModeTabs.allTabs().stream().filter(CreativeModeTab::hasSearchBar).forEach(tab -> ClientLoader.search(search, registries, tab, List.copyOf(tab.getDisplayItems())));
+                CreativeModeTabs.allTabs().stream().filter(ClientLoader::searched).forEach(tab -> ClientLoader.search(search, registries, tab, List.copyOf(tab.getDisplayItems())));
             }
         } catch (RuntimeException | LinkageError e) {
             Viewer.LOG.error("The creative tabs could not be read, so the item list may lack items", e);

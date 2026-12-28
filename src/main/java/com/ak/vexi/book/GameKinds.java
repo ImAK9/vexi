@@ -4,6 +4,7 @@ import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -134,7 +135,7 @@ public final class GameKinds {
         List<ItemStack> bottles = new ArrayList<>();
         for (Item container : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION))
             event.registries().lookupOrThrow(net.minecraft.core.registries.Registries.POTION).listElements().forEach((Holder.Reference<Potion> p) -> bottles.add(PotionContents.createItemStack(container, p)));
-        for (ItemStack s : items) if (!s.is(Items.POTION) && !s.is(Items.SPLASH_POTION) && !s.is(Items.LINGERING_POTION) && brewing.isInput(s)) bottles.add(s);
+        for (ItemStack s : items) if (!s.is(Items.POTION) && !s.is(Items.SPLASH_POTION) && !s.is(Items.LINGERING_POTION) && Loader.bottle(brewing, s)) bottles.add(s);
         List<Brew> brews = new ArrayList<>();
         for (ItemStack bottle : bottles)
             for (ItemStack ingredient : ingredients)

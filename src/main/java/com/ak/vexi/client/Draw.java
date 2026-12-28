@@ -6,6 +6,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.loader.ClientLoader;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -74,7 +75,7 @@ final class Draw {
                     mc.getItemModelResolver().updateForTopItem(look, stack, ItemDisplayContext.GUI, mc.level, null, 0);
                     until = now + KEEP + (System.identityHashCode(this) & 127);   // not all in the same frame
                 }
-                g.guiRenderState.addItem(new GuiItemRenderState(whole(new Matrix3x2f(g.pose()), x, y), look, x, y, g.peekScissorStack()));
+                g.guiRenderState.addItem(new GuiItemRenderState(whole(new Matrix3x2f(g.pose()), x, y), look, x, y, ClientLoader.cut(g)));
                 if (stack.isBarVisible()) g.itemDecorations(Minecraft.getInstance().font, stack, x, y, "");
             } catch (RuntimeException | LinkageError e) {
                 broken(stack, e);
@@ -376,7 +377,7 @@ final class Draw {
         Fluid f = stack.getFluid();
         try {
             var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(f.defaultFluidState());
-            int tint = model.fluidTintSource() != null ? model.fluidTintSource().color(f.defaultFluidState()) : -1;
+            int tint = ClientLoader.colour(f);
             g.blitSprite(RenderPipelines.GUI_TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, tint | 0xFF000000);
         } catch (RuntimeException | LinkageError e) {
             g.fill(x, y, x + 16, y + 16, 0xFF3F76E4);   // another mod's liquid that can not be drawn: plain blue, its name is in the tooltip
@@ -423,6 +424,9 @@ final class Draw {
     }
 
     static void show(GuiGraphicsExtractor g, Font font, ItemStack stack, List<Component> lines, int mx, int my) {
-        g.setTooltipForNextFrame(font, lines, stack.isEmpty() ? java.util.Optional.empty() : stack.getTooltipImage(), stack, mx, my);
+        List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
+        for (Component line : lines) all.add(Either.left(line));
+        if (!stack.isEmpty()) stack.getTooltipImage().ifPresent(image -> all.add(Math.min(1, all.size()), Either.right(image)));
+        ClientLoader.show(g, font, all, stack, mx, my);
     }
 }

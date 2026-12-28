@@ -1,18 +1,26 @@
 package com.ak.vexi.loader;
 
+import com.ak.vexi.api.Area;
 import com.mojang.datafixers.util.Either;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.SessionSearchTrees;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.CreativeModeTabSearchRegistry;
@@ -25,6 +33,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Type;
 
 import java.lang.annotation.Annotation;
@@ -137,5 +146,41 @@ public final class ClientLoader {
         bus.addListener((ScreenEvent.Preedit.Pre e) -> {
             if (l.composing(e.getScreen(), e.getPreeditEvent())) e.setCanceled(true);
         });
+    }
+
+    /** Whether the server takes this; only while the player is in a world. */
+    public static boolean hears(CustomPacketPayload.Type<?> type) {
+        return Minecraft.getInstance().getConnection().hasChannel(type);
+    }
+
+    /** Whether the creative tab has a search bar. */
+    public static boolean searched(CreativeModeTab tab) {
+        return tab.hasSearchBar();
+    }
+
+    /** Where the window of a screen with slots lies. */
+    public static Area window(AbstractContainerScreen<?> screen) {
+        return new Area(screen.getLeftPos(), screen.getTopPos(), screen.getImageWidth(), screen.getImageHeight());
+    }
+
+    /** The slot under the mouse. */
+    public static @Nullable Slot hovered(AbstractContainerScreen<?> screen) {
+        return screen.getHoveredSlot();
+    }
+
+    /** What drawing is cut to right now. */
+    public static @Nullable ScreenRectangle cut(GuiGraphicsExtractor g) {
+        return g.peekScissorStack();
+    }
+
+    /** What a liquid's texture is coloured with. */
+    public static int colour(Fluid fluid) {
+        var source = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(fluid.defaultFluidState()).fluidTintSource();
+        return source != null ? source.color(fluid.defaultFluidState()) : -1;
+    }
+
+    /** A tooltip of text and pictures beside the mouse, in lines that fit on the screen. of: the item it is about, or none. */
+    public static void show(GuiGraphicsExtractor g, Font font, List<Either<FormattedText, TooltipComponent>> lines, ItemStack of, int mx, int my) {
+        g.setComponentTooltipFromElementsForNextFrame(font, lines, mx, my, of);
     }
 }

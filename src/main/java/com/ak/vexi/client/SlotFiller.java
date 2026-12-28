@@ -20,7 +20,7 @@ record SlotFiller(Class<?> menu, Identifier of, int[] slots) implements Filler {
     @Override
     public @Nullable Offer offer(AbstractContainerMenu open, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> recipe, Page page) {
         Minecraft mc = Minecraft.getInstance();
-        if (!menu.isInstance(open) || !kind.id().equals(of) || mc.player == null || !mc.player.connection.hasChannel(FillSlots.TYPE) || !FillSlots.fits(open, mc.player, slots, page)) return null;
+        if (!menu.isInstance(open) || !kind.id().equals(of) || mc.player == null || !ClientLoader.hears(FillSlots.TYPE) || !FillSlots.fits(open, mc.player, slots, page)) return null;
         int most = FillSlots.most(open, mc.player, slots, page);
         return new Offer(most > 0, Component.translatable(most > 0 ? "vexi.fill.machine" : "vexi.fill.missing"), max -> send(open, page, max ? most : 1), null, null, new Times(most, times -> send(open, page, Math.min(times, most))));
     }

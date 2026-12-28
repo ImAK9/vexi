@@ -27,6 +27,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeMap;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,7 +47,7 @@ final class ShelfTests {
 
     /** One the game does not know is broken: it can not be filled. */
     static void broken(GameTestHelper h) {
-        CreativeModeTab broken = CreativeModeTab.builder().title(Component.literal("Broken")).icon(() -> new ItemStack(Items.STONE)).build();
+        CreativeModeTab broken = CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0).title(Component.literal("Broken")).icon(() -> new ItemStack(Items.STONE)).build();
         CreativeModeTab good = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(CreativeModeTabs.REDSTONE_BLOCKS), search = CreativeModeTabs.searchTab();
         Tabs.fill(List.of(search, broken, good), new CreativeModeTab.ItemDisplayParameters(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess()));
         check(h, good.contains(new ItemStack(Items.REPEATER)), "a tab after a broken one is empty");
@@ -399,7 +400,7 @@ final class ShelfTests {
             items.add(s.getItem());
         }
         StringBuilder all = new StringBuilder();
-        Makeable.of(book, h.getLevel().recipeAccess().recipeMap(), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
+        Makeable.of(book, RecipeMap.create(h.getLevel().recipeAccess().getRecipes()), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
         return all.toString();
     }
 

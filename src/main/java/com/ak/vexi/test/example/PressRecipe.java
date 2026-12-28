@@ -1,7 +1,9 @@
 package com.ak.vexi.test.example;
 
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.PlacementInfo;
@@ -12,13 +14,18 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.function.Supplier;
 
 /** A recipe of the example mod: a thing and a mold go in, one thing comes out. */
 public record PressRecipe(Ingredient ingredient, int count, Ingredient mold, ItemStack result, int ticks) implements Recipe<SingleRecipeInput> {
-    public static final DeferredRegister<RecipeType<?>> TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, "example");
-    public static final DeferredHolder<RecipeType<?>, RecipeType<PressRecipe>> TYPE = TYPES.register("press", () -> RecipeType.simple(Identifier.parse("example:press")));
+    private static final RecipeType<PressRecipe> PRESS = new RecipeType<>() {};
+    public static final Supplier<RecipeType<PressRecipe>> TYPE = () -> PRESS;
+    public static final RecipeSerializer<PressRecipe> SERIALIZER = new RecipeSerializer<>(
+            RecordCodecBuilder.mapCodec(r -> r.group(Ingredient.CODEC.fieldOf("ingredient").forGetter(PressRecipe::ingredient), Codec.INT.fieldOf("count").forGetter(PressRecipe::count),
+                    Ingredient.CODEC.fieldOf("mold").forGetter(PressRecipe::mold), ItemStack.CODEC.fieldOf("result").forGetter(PressRecipe::result), Codec.INT.fieldOf("ticks").forGetter(PressRecipe::ticks)).apply(r, PressRecipe::new)),
+            StreamCodec.composite(Ingredient.CONTENTS_STREAM_CODEC, PressRecipe::ingredient, ByteBufCodecs.VAR_INT, PressRecipe::count, Ingredient.CONTENTS_STREAM_CODEC, PressRecipe::mold,
+                    ItemStack.STREAM_CODEC, PressRecipe::result, ByteBufCodecs.VAR_INT, PressRecipe::ticks, PressRecipe::new));
 
     @Override
     public boolean matches(SingleRecipeInput input, Level level) {
@@ -42,7 +49,7 @@ public record PressRecipe(Ingredient ingredient, int count, Ingredient mold, Ite
 
     @Override
     public RecipeSerializer<PressRecipe> getSerializer() {
-        throw new UnsupportedOperationException("The example is never sent");
+        return SERIALIZER;
     }
 
     @Override
