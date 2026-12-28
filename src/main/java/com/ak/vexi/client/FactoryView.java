@@ -228,7 +228,6 @@ final class FactoryView {
     void drawFoot(GuiGraphics g, int mx, int my, boolean free, long now) {
         if (factory.lines.isEmpty()) return;
         int left = screen.left() + 10, top = screen.height - 3 - footHeight;
-        g.fill(screen.left() + 7, top - 6, screen.right() - 7, top - 5, Draw.LINE);
         g.drawString(font, Component.translatable("vexi.factory.in"), left, top, Draw.SOFT, false);
         if (overAt >= 0) g.drawString(font, Component.translatable("vexi.factory.over"), left, overAt, Draw.SOFT, false);
         Foot on = free ? footOf(mx, my) : null;
@@ -294,7 +293,7 @@ final class FactoryView {
     }
 
     private static void wire(GuiGraphics g, int[] p, boolean on) {
-        int colour = on ? Draw.TEXT : Draw.MID, wide = on ? 2 : 1;
+        int colour = on ? Draw.TEXT : Draw.SOFT, wide = on ? 2 : 1;
         for (int i = 2; i < p.length; i += 2) {
             int x0 = p[i - 2], x1 = p[i], y0 = Math.min(p[i - 1], p[i + 1]), y1 = Math.max(p[i - 1], p[i + 1]);
             if (x0 != x1 || y0 != y1) g.fill(x0, y0, x1 + (y0 == y1 ? 0 : wide), y1 + wide, colour);
@@ -320,9 +319,9 @@ final class FactoryView {
         for (int i = 0; i < Math.min(ICONS, raw.size()); i++) small(g, raw.get(i).thing, rawX(b, i), y + (b.h - 12) / 2, now);
         if (runs(l)) {
             int m = y + b.h / 2;
-            g.fill(x + w, m, x + w + 12, m + 1, Draw.MID);
-            for (int i = 0; i < 4; i++) g.fill(x + w + 11 + i, m - 3 + i, x + w + 12 + i, m + 4 - i, Draw.MID);
-            g.drawString(font, behind(l), x + w + 20, m - 4, Draw.SOFT, false);
+            g.fill(x + w, m, x + w + 12, m + 1, Draw.SOFT);
+            for (int i = 0; i < 4; i++) g.fill(x + w + 11 + i, m - 3 + i, x + w + 12 + i, m + 4 - i, Draw.SOFT);
+            g.drawString(font, behind(l), x + w + 20, m - 4, Draw.TEXT, false);
         }
     }
 
