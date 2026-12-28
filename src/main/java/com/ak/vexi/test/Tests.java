@@ -40,6 +40,7 @@ public final class Tests {
         add("a_station_shows_what_it_makes", BookTests::stations);
         add("another_mods_kind", BookTests::otherKind);
         add("a_broken_recipe_is_left_out", BookTests::broken);
+        add("hidden_recipes_beside_nameless_ones", BookTests::without);
         add("search_ranks", ShelfTests::ranks);
         add("search_words", ShelfTests::words);
         add("families_share_a_cell", ShelfTests::groups);
