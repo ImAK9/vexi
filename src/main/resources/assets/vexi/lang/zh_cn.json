@@ -211,7 +211,7 @@
   "vexi.factory.of": "工厂：%s",
   "vexi.no_recipes": "没有配方能制作它",
   "vexi.no_uses": "它没有任何用途",
-  "vexi.no_server": "此服务器没有安装 VEXI，因此缺少配方",
+  "vexi.no_server": "此服务器没有安装 VEXI，因此缺少矿石和战利品信息",
   "vexi.made_in": "制作于：%s",
   "vexi.used_in": "用于：%s",
   "vexi.makes": "它能制作的",

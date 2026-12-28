@@ -211,7 +211,7 @@
   "vexi.factory.of": "工場：%s",
   "vexi.no_recipes": "これを作るレシピはありません",
   "vexi.no_uses": "これから作れるものはありません",
-  "vexi.no_server": "このサーバーには VEXI がないため、レシピが不足しています",
+  "vexi.no_server": "このサーバーには VEXI がないため、鉱石と戦利品の情報がありません",
   "vexi.made_in": "作る場所：%s",
   "vexi.used_in": "使う場所：%s",
   "vexi.makes": "作れるもの",

@@ -787,7 +787,7 @@ final class RecipeScreen extends Screen {
         if (tabAt(mx, my) >= 0) Draw.tip(g, font, tabs.get(tabAt(mx, my)).title, mx, my);
     }
 
-    /** Whether the server has no VEXI: it only sends the recipes some mod asks for. */
+    /** Whether the server has no VEXI: then nobody says where things are found. */
     private boolean unsent() {
         return minecraft.player != null && !minecraft.player.connection.hasChannel(com.ak.vexi.net.FillGrid.TYPE);
     }

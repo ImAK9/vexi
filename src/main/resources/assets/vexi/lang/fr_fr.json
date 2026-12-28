@@ -211,7 +211,7 @@
   "vexi.factory.of": "Usine : %s",
   "vexi.no_recipes": "Aucune recette ne donne ceci",
   "vexi.no_uses": "Rien n'est fait avec ceci",
-  "vexi.no_server": "Ce serveur n'a pas VEXI, des recettes manquent donc",
+  "vexi.no_server": "Ce serveur n'a pas VEXI, les minerais et le butin manquent donc",
   "vexi.made_in": "Fait avec : %s",
   "vexi.used_in": "Utilisé dans : %s",
   "vexi.makes": "Ce qu'elle fabrique",
