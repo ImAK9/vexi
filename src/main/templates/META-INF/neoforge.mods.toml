@@ -6,6 +6,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="AK"
+iconFile="vexi_icon.png"
 description='''
 Every item and how it is made, in one clean window. Works with any mod.
 '''

@@ -59,6 +59,10 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 }
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
+// The picture in the game's mod list is the one of the CurseForge page.
+tasks.named('processResources') {
+    from('docs/curseforge/images') { include 'logo.png'; rename { 'vexi_icon.png' } }
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
