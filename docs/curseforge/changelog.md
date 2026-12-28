@@ -1,3 +1,8 @@
+## 0.2.2
+
+**Fixed**
+- Works with older versions of NeoForge and Fabric API
+
 ## 0.2.1
 
 **Added**
