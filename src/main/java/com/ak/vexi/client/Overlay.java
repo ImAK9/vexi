@@ -21,6 +21,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -189,10 +190,18 @@ final class Overlay implements ScreenListener {
     @Override
     public boolean keyBefore(Screen s, KeyEvent e) {
         if (ready(s) && type(e)) return true;
+        if (!jei && s == screen && repeats(s, e)) return key(s, e);
         if (!jei || s != screen) return false;
         if (!Keys.is(ViewerClient.TOGGLE, InputConstants.getKey(e))) return key(screen, e);
         toggle(screen);   // and JEI switches its own
         return false;
+    }
+
+    /** The game repeats the last recipe or trade with a key that is on R too: on a thing ours comes first, elsewhere the game's. */
+    private boolean repeats(Screen s, KeyEvent e) {
+        if (!(s instanceof AbstractRecipeBookScreen<?>) && !(s instanceof MerchantScreen) || s.isInputCaptured() || !Minecraft.getInstance().options.keyRepeatRecipeOrTrade.matches(e)) return false;
+        Ask under = under(s);
+        return under != null && !under.isEmpty();
     }
 
     @Override
