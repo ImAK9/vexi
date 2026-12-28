@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "com.ak.vexi.mixin.fabric",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "client": ["ContainerScreenMixin", "EffectsMixin", "GuiMixin", "KeyMappingMixin", "KeyboardMixin", "MinecraftMixin", "MouseMixin", "RecipesMixin", "ScreenMixin"],
+  "injectors": {"defaultRequire": 1}
+}

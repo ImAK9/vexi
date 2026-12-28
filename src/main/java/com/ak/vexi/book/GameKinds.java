@@ -9,9 +9,11 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -161,7 +163,7 @@ public final class GameKinds {
         List<ItemStack> boxes = Stream.concat(Stream.of(ShulkerBoxBlock.getBlockByColor(null)), Arrays.stream(DyeColor.values()).map(ShulkerBoxBlock::getBlockByColor)).map(ItemStack::new).toList();
         for (DyeColor c : DyeColor.values()) {
             ItemStack made = new ItemStack(ShulkerBoxBlock.getBlockByColor(c));
-            to.add(new Shown(null, () -> Page.grid(List.of(Slot.items(Slot.Role.IN, boxes.stream().filter(b -> !b.is(made.getItem())).toList()), in(Ingredient.of(c.getTag()))), 3, Slot.item(Slot.Role.OUT, made), ANY_ORDER)));
+            to.add(new Shown(null, () -> Page.grid(List.of(Slot.items(Slot.Role.IN, boxes.stream().filter(b -> !b.is(made.getItem())).toList()), in(Ingredient.of(TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "dyes/" + c.getName()))))), 3, Slot.item(Slot.Role.OUT, made), ANY_ORDER)));
         }
     }
 
@@ -221,7 +223,7 @@ public final class GameKinds {
         for (Item item : BuiltInRegistries.ITEM) {
             if (item == Items.AIR) continue;
             try {
-                int ticks = new ItemStack(item).getBurnTime(RecipeType.SMELTING);
+                int ticks = Loader.burns(new ItemStack(item));
                 if (ticks > 0) all.put(item, ticks);
             } catch (RuntimeException | LinkageError e) {
                 // a mod's item that can not say: no fuel

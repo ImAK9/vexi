@@ -3,6 +3,7 @@ package com.ak.vexi.tree;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -65,7 +66,7 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
 
     /** What is left of it in the grid. */
     private static ItemStack remains(Thing t) {
-        return t.stack.getCraftingRemainingItem();
+        return Loader.left(t.stack);
     }
 
     private static List<Thing> things(Slot s) {

@@ -1,5 +1,10 @@
 pluginManagement {
     repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+            content { includeGroupAndSubgroups 'net.fabricmc' }
+        }
         gradlePluginPortal()
     }
 }
@@ -14,3 +19,5 @@ rootProject.name = 'vexi'
 include 'bridge'
 // what stands in for JEI, inside the bridge's jar
 include 'standin'
+// VEXI for Fabric: the same code, with a class or two for what only the loader knows
+include 'fabric'

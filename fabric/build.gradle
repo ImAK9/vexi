@@ -1,0 +1,92 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = "${mod_id}-fabric-${minecraft_version}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// The same code as for NeoForge. Fabric has no class for so much of a liquid, so ours stands there, in the api.
+var shared = tasks.register('shared', Sync) {
+    from(rootProject.file('src/main/java')) {
+        exclude 'com/ak/vexi/test/**', 'com/ak/vexi/mixin/**'   // the game's own methods for text are others than NeoForge's
+        filter { it.replace('net.neoforged.neoforge.fluids.FluidStack', 'com.ak.vexi.api.FluidStack') }
+    }
+    filteringCharset = 'UTF-8'
+    into layout.buildDirectory.dir('generated/shared')
+}
+sourceSets.main.java.srcDir shared
+
+// The same game tests too: gradlew :fabric:runGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'vexi_test'
+        enableClientGameTests = false
+        eula = true
+    }
+}
+var sharedTests = tasks.register('sharedTests', Sync) {
+    from(rootProject.file('src/main/java')) {
+        include 'com/ak/vexi/test/**'
+        filter { it.replace('net.neoforged.neoforge.fluids.FluidStack', 'com.ak.vexi.api.FluidStack').replace('getGuiLeft()', 'leftPos').replace('getGuiTop()', 'topPos') }
+    }
+    filteringCharset = 'UTF-8'
+    into layout.buildDirectory.dir('generated/sharedTests')
+}
+sourceSets.gametest.java.srcDir sharedTests
+tasks.named('processGametestResources') {
+    from(rootProject.file('src/main/resources')) { include 'data/*/structure/test/**' }
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/vexi.accesswidener')
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+repositories {
+    maven {
+        name = 'Terraformers'
+        url = 'https://maven.terraformersmc.com/'
+        content { includeGroup 'com.terraformersmc' }
+    }
+}
+
+// some tests look at classes of the client, which a server has no keyboard library for
+configurations { keyboard }
+tasks.named('runGameTest') { classpath configurations.keyboard }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+    for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) keyboard "org.lwjgl:$part:3.3.3$os"
+    modCompileOnly("com.terraformersmc:modmenu:${modmenu_version}") { transitive = false }   // the settings in its list
+}
+
+tasks.named('processResources') {
+    var values = [mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version, minecraft_version: minecraft_version, loader_version: loader_version, fabric_api_version: fabric_api_version]
+    inputs.properties values
+    from(rootProject.file('src/main/resources')) { exclude 'META-INF/**', 'data/*/structure/test/**' }
+    from(rootProject.file('docs/curseforge/images')) { include 'logo.png'; rename { 'vexi_icon.png' } }
+    filesMatching('fabric.mod.json') { expand values }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar') {
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}

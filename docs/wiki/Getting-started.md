@@ -15,7 +15,9 @@ dependencies {
 }
 ```
 
-Your mod does not have to need VEXI. Say in `neoforge.mods.toml` that it is optional:
+On Fabric take the jar from `fabric/build/libs` instead: `vexi-fabric-1.21.1-0.2.0.jar` is both, there is no jar with only the API.
+
+Your mod does not have to need VEXI. On NeoForge say in `neoforge.mods.toml` that it is optional:
 
 ```toml
 [[dependencies.mymod]]
@@ -28,7 +30,13 @@ Your mod does not have to need VEXI. Say in `neoforge.mods.toml` that it is opti
 
 ## 2. Write a plugin
 
-One class with `@VexiPlugin` on it and a constructor without parameters. VEXI finds it by itself. There is nothing to register.
+One class with `@VexiPlugin` on it and a constructor without parameters. On NeoForge VEXI finds it by itself. On Fabric name it in `fabric.mod.json` as well:
+
+```json
+"entrypoints": {
+    "vexi": ["com.example.mymod.vexi.HelloPlugin"]
+}
+```
 
 <!-- code: hello -->
 ```java
@@ -85,4 +93,8 @@ The list and the recipes are read when a player joins a world, and again when th
 Nobody but VEXI loads your plugin class, so a mod with a plugin runs without VEXI and on a server. Two rules keep it so:
 
 - Nothing else in your mod names the plugin class or a class of VEXI.
-- If you want to [call VEXI](Asking-VEXI) from a button, put the call into a class of its own and ask `ModList.get().isLoaded("vexi")` first.
+- If you want to [call VEXI](Asking-VEXI) from a button, put the call into a class of its own and ask `ModList.get().isLoaded("vexi")` first, on Fabric `FabricLoader.getInstance().isModLoaded("vexi")`.
+
+## The same plugin on both
+
+A plugin's code is the same on NeoForge and Fabric, but for one class: `FluidStack` is NeoForge's own there, and `com.ak.vexi.api.FluidStack` on Fabric. Both count in mB, 1000 to a bucket.

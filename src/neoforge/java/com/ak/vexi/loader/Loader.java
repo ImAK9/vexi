@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
@@ -76,5 +77,15 @@ public final class Loader {
     /** Whether this goes into a brewing stand's lower slots. */
     public static boolean bottle(PotionBrewing brewing, ItemStack stack) {
         return brewing.isInput(stack);
+    }
+
+    /** How many ticks it burns in a furnace. */
+    public static int burns(ItemStack fuel) {
+        return fuel.getBurnTime(RecipeType.SMELTING);
+    }
+
+    /** What is left of it in the grid once something is crafted. */
+    public static ItemStack left(ItemStack used) {
+        return used.getCraftingRemainingItem();
     }
 }
