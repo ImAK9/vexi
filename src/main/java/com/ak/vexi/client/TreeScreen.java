@@ -243,7 +243,21 @@ final class TreeScreen extends Screen {
 
     /** Where the part that shows ends; the factory has its foot below. */
     private int openBottom() {
-        return factory == null || factory.footHeight() == 0 ? height - 10 : height - 10 - factory.footHeight();
+        if (factory != null && factory.footHeight() > 0) return height - 10 - factory.footHeight();
+        return height - (view() == View.TREE || factory != null ? 14 : 10);
+    }
+
+    /** Where the part that shows starts: a tree or a factory lies on a ground of its own. */
+    private int openTop() {
+        return isBoard() ? 55 : TOP;
+    }
+
+    private int openLeft() {
+        return left() + (isBoard() ? 8 : 4);
+    }
+
+    private int openRight() {
+        return right() - (isBoard() ? 8 : 4);
     }
 
     private void work() {
@@ -306,7 +320,7 @@ final class TreeScreen extends Screen {
 
     private boolean fits(Plan.Node root) {
         Spread<Plan.Node> s = spread(root);
-        return s.right - s.left <= room() && s.bottom <= (height - TOP - 24) / least();
+        return s.right - s.left <= room() && s.bottom <= (height - TOP - 28) / least();
     }
 
     /** What is below it, but for water, which is everywhere. A branch only from what is left over has nothing in it. */
@@ -446,7 +460,7 @@ final class TreeScreen extends Screen {
     }
 
     private int openWidth() {
-        return right() - left() - 8;
+        return right() - left() - (view() == View.TREE || view() == View.FACTORY ? 16 : 8);
     }
 
     /** Places the tree or the lines. The middle is 0. */
@@ -688,7 +702,7 @@ final class TreeScreen extends Screen {
         offX = Math.clamp(offX, -boardRight(), -boardLeft());
         offY = Math.clamp(offY, -Math.max(0, bottom - 30), Math.max(0, (height - TOP) / Math.max(0.1, scale()) - 60));
         // a tree is mostly gaps, so its edges alone may still leave nothing but one of them to see
-        double[] by = Spread.intoSight(spots, Spot::x, Spot::y, Spot::w, Spot::h, inX(left() + 4), inY(TOP), inX(right() - 4), inY(openBottom()), 20);
+        double[] by = Spread.intoSight(spots, Spot::x, Spot::y, Spot::w, Spot::h, inX(openLeft()), inY(openTop()), inX(openRight()), inY(openBottom()), 20);
         offX += by[0];
         offY += by[1];
     }
@@ -707,7 +721,7 @@ final class TreeScreen extends Screen {
     }
 
     private boolean inOpen(double mx, double my) {
-        return mx >= left() + 4 && mx < right() - 4 && my >= TOP && my < openBottom();
+        return mx >= openLeft() && mx < openRight() && my >= openTop() && my < openBottom();
     }
 
     private @Nullable Spot spot(double mx, double my) {
@@ -785,7 +799,8 @@ final class TreeScreen extends Screen {
         boolean free = popup == null;
         Draw.panel(g, 6, 6, listWidth(), height - 12);
         Draw.panel(g, left(), 6, right() - left(), height - 12);
-        g.enableScissor(left() + 4, TOP, right() - 4, openBottom());
+        if (isBoard()) Draw.canvas(g, openLeft() - 1, openTop() - 1, openRight() - openLeft() + 2, openBottom() - openTop() + 2);
+        g.enableScissor(openLeft(), openTop(), openRight(), openBottom());
         g.pose().pushMatrix();
         g.pose().translate((float) originX(), TOP + 8);
         g.pose().scale(scale(), scale());
@@ -843,7 +858,7 @@ final class TreeScreen extends Screen {
 
     private void open(GuiGraphicsExtractor g, @Nullable Spot under, long now) {
         // only what is in sight
-        double l = inX(left()), r = inX(right()), t = inY(TOP), b = inY(height);
+        double l = inX(left()), r = inX(right()), t = inY(openTop()), b = inY(openBottom());
         if (factory != null) {
             factory.draw(g, under, now, l, t, r, b);
             return;
@@ -854,14 +869,14 @@ final class TreeScreen extends Screen {
             if (y > b) continue;
             int from1 = Math.min(box.x, box.kids.getFirst().line()), to1 = box.x;
             for (var kid : box.kids) if (kid.pile <= 0) to1 = Math.max(to1, kid.line());
-            g.fill(box.x, y, box.x + 1, down - 10, Draw.MID);
-            g.fill(from1, down - 10, to1 + 1, down - 9, Draw.MID);
+            g.fill(box.x, y, box.x + 1, down - 10, Draw.SOFT);
+            g.fill(from1, down - 10, to1 + 1, down - 9, Draw.SOFT);
             for (var kid : box.kids) {
-                int c = state(kid.of.left, kid.of.need), at = kid.line();
+                int c = kid.of.left == 0 ? GREEN : Draw.SOFT, at = kid.line();
                 if (kid.pile < 0) g.fill(at, down - 9, at + 1, down, c);
                 else {
                     int middle = kid.y + kid.height / 2, over = kid.pile == 0 ? down - 9 : box.kids.get(box.kids.indexOf(kid) - 1).y + box.kids.get(box.kids.indexOf(kid) - 1).height / 2 + 1;
-                    g.fill(at, over, at + 1, middle + 1, Draw.MID);
+                    g.fill(at, over, at + 1, middle + 1, Draw.SOFT);
                     g.fill(at + 1, middle, kid.left(), middle + 1, c);
                 }
             }
@@ -990,7 +1005,7 @@ final class TreeScreen extends Screen {
 
     private void head(GuiGraphicsExtractor g, int mx, int my, long now) {
         int x = left() + 10, end = right() - 10;
-        g.fill(left() + 7, 53, right() - 7, 54, Draw.LINE);
+        if (!isBoard()) g.fill(left() + 7, 53, right() - 7, 54, Draw.LINE);
         int tab = x;
         for (View v : views()) {
             int w = font.width(word(v)) + 14;
