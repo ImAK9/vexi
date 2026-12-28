@@ -4,7 +4,7 @@ import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -54,18 +54,31 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
     }
 
     private Places part(int from, int high, int to) {
-        int[] in = java.util.stream.IntStream.range(0, ys.length).filter(i -> ys[i] >= from && ys[i] < to).toArray();
-        return new Places(x, from, columns, high, java.util.Arrays.stream(in).map(i -> xs[i]).toArray(), java.util.Arrays.stream(in).map(i -> ys[i]).toArray());
+        int[] inX = new int[xs.length], inY = new int[ys.length];
+        int n = 0;
+        for (int i = 0; i < ys.length; i++) if (ys[i] >= from && ys[i] < to) {
+            inX[n] = xs[i];
+            inY[n++] = ys[i];
+        }
+        return new Places(x, from, columns, high, Arrays.copyOf(inX, n), Arrays.copyOf(inY, n));
     }
 
     private static Places of(int x, int y, int columns, int rows, List<Area> taken) {
-        List<int[]> free = new ArrayList<>(columns * rows);
+        int[] freeX = new int[columns * rows], freeY = new int[columns * rows];
+        int n = 0;
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < columns; c++) {
                 int cx = x + c * CELL, cy = y + r * CELL;
-                if (taken.stream().noneMatch(t -> t.meets(cx, cy, CELL))) free.add(new int[]{cx, cy});
+                if (meets(taken, cx, cy)) continue;
+                freeX[n] = cx;
+                freeY[n++] = cy;
             }
-        return new Places(x, y, columns, rows, free.stream().mapToInt(p -> p[0]).toArray(), free.stream().mapToInt(p -> p[1]).toArray());
+        return new Places(x, y, columns, rows, Arrays.copyOf(freeX, n), Arrays.copyOf(freeY, n));
+    }
+
+    private static boolean meets(List<Area> taken, int cx, int cy) {
+        for (Area t : taken) if (t.meets(cx, cy, CELL)) return true;
+        return false;
     }
 
     /**
