@@ -2,7 +2,7 @@
 
 **VEXI** is a clean recipe viewer for Minecraft: how to make it, where to find it and everything it takes.
 
-For NeoForge on Minecraft 26.1.2. The first beta comes to CurseForge soon.
+For NeoForge on Minecraft 1.21.1. Other versions are on their own branches. The first beta comes to CurseForge soon.
 
 ## What it does
 
@@ -19,7 +19,7 @@ For NeoForge on Minecraft 26.1.2. The first beta comes to CurseForge soon.
 
 ## Install
 
-Put VEXI into the `mods` folder of the client and the server. Without it on the server, crafting recipes, ores and loot are missing.
+Put VEXI into the `mods` folder of the client and the server. Without it on the server, ores and loot are missing.
 
 **VEXI JEI Bridge** is a mod of its own. It shows the recipes of mods made for JEI, and takes JEI's place.
 
@@ -33,7 +33,7 @@ Add your recipes, items, screens and + buttons with one class.
 
 ## Build it
 
-With a Java 25 JDK:
+With a Java 21 JDK:
 
 ```
 gradlew build

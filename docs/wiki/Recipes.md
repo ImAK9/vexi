@@ -16,7 +16,7 @@ recipes.add(Kind.of(recipes.recipes(), PressRecipe.TYPE.get(), r -> Page.flow(
         .build());
 ```
 
-`Kind.of(map, type, page)` takes every recipe of the type. The kind has the type's id, and each recipe keeps its own name, so the + and a player's choices in trees work by themselves. Do not forget to [send the recipes](Getting-started#send-your-recipes).
+`Kind.of(map, type, page)` takes every recipe of the type. The kind has the type's id, and each recipe keeps its own name, so the + and a player's choices in trees work by themselves.
 
 ## From anything else
 
@@ -90,7 +90,7 @@ And what more there is to say about it:
 
 <!-- code: stations -->
 ```java
-recipes.addStations(Identifier.withDefaultNamespace("smelting"), Items.MAGMA_BLOCK);
+recipes.addStations(ResourceLocation.withDefaultNamespace("smelting"), Items.MAGMA_BLOCK);
 ```
 
 Works for the game's kinds and for other mods'. The ids are under [Changing other pages](Changing-pages#the-ids).
@@ -116,7 +116,7 @@ Tabs stand in the order they were added, the game's first. To put yours before a
 
 <!-- code: before -->
 ```java
-recipes.putBefore(PRESS, Identifier.withDefaultNamespace("crafting"));
+recipes.putBefore(PRESS, ResourceLocation.withDefaultNamespace("crafting"));
 ```
 
 ## Good to know

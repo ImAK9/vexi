@@ -20,8 +20,8 @@ Use `flow` if you can. Players know it, and it looks like every other mod's page
 
 <!-- code: altar -->
 ```java
-Identifier moon = Identifier.withDefaultNamespace("textures/mob_effect/night_vision.png");
-Identifier flame = Identifier.withDefaultNamespace("textures/gui/sprites/container/furnace/lit_progress.png");
+ResourceLocation moon = ResourceLocation.withDefaultNamespace("textures/mob_effect/night_vision.png");
+ResourceLocation flame = ResourceLocation.withDefaultNamespace("textures/gui/sprites/container/furnace/lit_progress.png");
 recipes.add(Kind.of(ALTAR, List.of(Items.DIAMOND), gem -> Page.canvas(120, 58)
                 .image(moon, 0, 0, 18, 18)
                 .text(Component.literal("At night"), 22, 5)
@@ -77,8 +77,8 @@ For what no part can say, such as a turning mob or a bar that follows the mouse,
 ```java
 screens.paint(ALTAR, new Painter() {
     @Override
-    public void over(GuiGraphicsExtractor g, Painter.Shown page) {
-        if (page.over(24, 24, 18, 18)) g.outline(page.x() + 23, page.y() + 23, 20, 20, 0xFF7A3FD0);
+    public void over(GuiGraphics g, Painter.Shown page) {
+        if (page.over(24, 24, 18, 18)) g.renderOutline(page.x() + 23, page.y() + 23, 20, 20, 0xFF7A3FD0);
     }
 });
 ```

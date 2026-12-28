@@ -9,7 +9,7 @@ Use one if your recipes can not be listed: too many combinations, or another pro
 screens.source((ask, uses, known) -> {
     if (uses || !ask.stack().is(Items.ENCHANTED_BOOK)) return List.of();
     Page page = Page.flow(List.of(Slot.item(Slot.Role.IN, Items.BOOK, 1)), List.of(Slot.item(Slot.Role.OUT, ask.stack())), 0, List.of());
-    return List.of(new Source.Found(Identifier.parse("example:scribe"), Component.literal("Scribe"), null,
+    return List.of(new Source.Found(ResourceLocation.parse("example:scribe"), Component.literal("Scribe"), null,
             List.of(new ItemStack(Items.LECTERN)), 1, n -> Source.Made.of(page), Set.of()));
 });
 ```

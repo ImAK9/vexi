@@ -7,9 +7,9 @@ If your gas is a fluid in the game's registry, you do not need this. Use `Slot.f
 <!-- code: stuff -->
 ```java
 public static final Stuff MANA = Stuff.of(
-        Identifier.parse("example:mana"),
+        ResourceLocation.parse("example:mana"),
         Component.literal("Mana"),
-        new Stuff.Icon.Texture(Identifier.withDefaultNamespace("textures/item/heart_of_the_sea.png"), 0xFFFFFFFF),
+        new Stuff.Icon.Texture(ResourceLocation.withDefaultNamespace("textures/item/heart_of_the_sea.png"), 0xFFFFFFFF),
         "");                                    // the unit behind amounts, "mB" for a gas
 ```
 

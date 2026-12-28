@@ -32,7 +32,7 @@ Maybe not.
 
 - **Your items** are in the list if they are in a creative tab.
 - **Recipes of the game's own types** (crafting, smelting, stonecutting, smithing and so on) show by themselves, from data packs too.
-- **Your own recipe types** show by themselves if `Recipe.display()` gives one of the game's displays and your mod [sends them to the client](Getting-started#send-your-recipes).
+- **Your own recipe types** need a [plugin](Getting-started): on Minecraft 1.21.1 a recipe does not say how it looks.
 - **A JEI plugin** you already have works through the VEXI JEI Bridge, a mod of its own.
 
 A plugin gives you more: a page that looks right, a +, the planner, and the fastest lookups.

@@ -31,7 +31,7 @@ VEXI puts things that belong together into one cell with a small +: colours, kin
 
 <!-- code: family -->
 ```java
-items.addFamily(Identifier.parse("example:music"), stack -> stack.has(DataComponents.JUKEBOX_PLAYABLE));
+items.addFamily(ResourceLocation.parse("example:music"), stack -> stack.has(DataComponents.JUKEBOX_PLAYABLE));
 items.alone(stack -> stack.is(ItemTags.PICKAXES));
 ```
 

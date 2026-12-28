@@ -34,10 +34,10 @@ Where a plugin tells how its screens and the viewer go together. What is said ab
 - **`<S extends Screen> void under(Class<S> screen, Under<S> under)`**<br>What lies in this screen without being a slot, as the liquid in a tank: the keys for recipes, uses and the tree work on it. Item slots work by themselves.
 - **`<S extends Screen> void drops(Class<S> screen, BiFunction<S, Ask, List<Source.Drop>> places)`**<br>Where a thing from the item list may be dropped, as a filter's slots. Asked when the player picks one up; an empty list for nowhere. The places light up while it is dragged.
 - **`<S extends Screen> void send(Class<S> screen, BiPredicate<S, Ask> taken)`**<br>Shift and a click on a thing in the item list: whether your screen took it, as into its first free filter slot.
-- **`void plus(Class<? extends AbstractContainerMenu> menu, Identifier kind, int... slots)`**<br>The + for a machine's window: it lays a recipe of this kind into these slots from what the player carries, Shift as often as fits. Everything on the server is done as if the player had moved it by hand. Works if VEXI is on the server too.
+- **`void plus(Class<? extends AbstractContainerMenu> menu, ResourceLocation kind, int... slots)`**<br>The + for a machine's window: it lays a recipe of this kind into these slots from what the player carries, Shift as often as fits. Everything on the server is done as if the player had moved it by hand. Works if VEXI is on the server too.
   - `slots`: the numbers of the menu's slots that take what the page's IN and KEPT slots hold, in the page's order. Slots of the page with a liquid or stuff are passed over and need no number
 - **`void plus(Filler filler)`**<br>A + that does whatever you like, as locking a machine to the recipe. Asked before all others.
-- **`void paint(Identifier kind, Painter painter)`**<br>Draws on the pages of a kind, your own or another's.
+- **`void paint(ResourceLocation kind, Painter painter)`**<br>Draws on the pages of a kind, your own or another's.
 - **`void source(Source source)`**<br>Recipes that are looked up only when asked for. Rarely needed: see `Source`.
 
 #### AddScreens.Arrow
@@ -47,9 +47,9 @@ Where a click on a machine's screen shows its recipes, and the kinds it shows: t
 Its parts:
 
 - `area` (`Area`)
-- `kinds` (`Identifier...`)
+- `kinds` (`ResourceLocation...`)
 
-- **`Arrow(int x, int y, int w, int h, Identifier... kinds)`**
+- **`Arrow(int x, int y, int w, int h, ResourceLocation... kinds)`**
 
 #### AddScreens.Under
 
@@ -61,8 +61,8 @@ What lies at a point of a screen.
 
 Draws on the pages of a kind with code, for what `Page.Part` can not say: a turning mob, a bar that follows the mouse. Added with `AddScreens.paint`. The page still says what the recipe takes and makes. One that throws is not asked again.
 
-- **`void behind(GuiGraphicsExtractor g, Shown page)`**<br>Before anything else of the page.
-- **`void over(GuiGraphicsExtractor g, Shown page)`**<br>After everything else of the page.
+- **`void behind(GuiGraphics g, Shown page)`**<br>Before anything else of the page.
+- **`void over(GuiGraphics g, Shown page)`**<br>After everything else of the page.
 - **`boolean click(Shown page, int button)`**<br>A click on the page that hit no slot: whether it did something. button: 0 left, 1 right.
 
 #### Painter.Shown
@@ -84,7 +84,7 @@ Its parts:
 
 What the + on a recipe does in a menu. A mod adds its own with `AddScreens.plus`.
 
-- **`@Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> recipe, Page page)`**<br>What it can do for this recipe in this menu, or null for nothing: then there is no +.
+- **`@Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceLocation recipe, Page page)`**<br>What it can do for this recipe in this menu, or null for nothing: then there is no +.
 
 #### Filler.Offer
 
@@ -123,7 +123,7 @@ Its parts:
 
 #### Filler.Marks
 
-- **`void draw(GuiGraphicsExtractor g, int mx, int my, int x, int y)`**
+- **`void draw(GuiGraphics g, int mx, int my, int x, int y)`**
 
 ### Source
 
@@ -131,7 +131,7 @@ Recipes the viewer does not hold itself: they are looked up when someone asks, a
 
 - **`List<ItemStack> items(List<ItemStack> all)`**<br>The item list as it should be shown: some taken out, others added. Called each time the viewer reads its recipes.
 - **`List<Found> find(Ask ask, boolean uses, Known known)`**<br>What makes the thing, or what it goes into. known: what the viewer holds itself, so nothing is shown twice.
-- **`Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page)`**<br>What the + of one of the viewer's own recipes does in this menu, if no `Filler` knows it.
+- **`Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceLocation key, Page page)`**<br>What the + of one of the viewer's own recipes does in this menu, if no `Filler` knows it.
 - **`boolean look(Screen screen, double mx, double my, boolean uses)`**<br>R or U on something in this screen that is no slot, as the liquid in a tank: whether its recipes are open now.
 - **`boolean click(AbstractContainerScreen<?> screen, double mx, double my)`**<br>A click on something in this screen that shows recipes, as a machine's arrow: whether they are open now.
 - **`List<Component> hint(AbstractContainerScreen<?> screen, double mx, double my)`**<br>What such a place says while the mouse is on it, or nothing.
@@ -147,13 +147,13 @@ A tab. One with the id of a kind the viewer has joins that kind's tab.
 
 Its parts:
 
-- `id` (`Identifier`)
+- `id` (`ResourceLocation`)
 - `title` (`Component`)
 - `icon` (`Picture`, or null): on the tab, or null for the first station
 - `stations` (`List<ItemStack>`)
 - `count` (`int`): how many recipes
 - `recipe` (`IntFunction<Made>`, or null): makes one of them; called when it comes on screen. null if it can not be shown
-- `hidden` (`Set<ResourceKey<Recipe<?>>>`): the viewer's own recipes that should not be shown
+- `hidden` (`Set<ResourceLocation>`): the viewer's own recipes that should not be shown
 
 #### Source.Topic
 
@@ -164,7 +164,7 @@ Its parts:
 - `key` (`Object`): the same for the same thing
 - `title` (`Component`, or null): null for the name of the tab that is open, as its picture then
 - `picture` (`Picture`, or null)
-- `kinds` (`List<Identifier>`): the viewer's own kinds that are shown whole with it
+- `kinds` (`List<ResourceLocation>`): the viewer's own kinds that are shown whole with it
 - `both` (`boolean`): whether it has recipes and uses; else the two words at the foot are left out
 - `find` (`Lookup`)
 
@@ -176,7 +176,7 @@ Its parts:
 
 16 by 16 pixels.
 
-- **`void draw(GuiGraphicsExtractor g, int x, int y)`**
+- **`void draw(GuiGraphics g, int x, int y)`**
 
 #### Source.Made
 
@@ -224,13 +224,13 @@ One place where a thing may be dropped.
 A recipe on screen that draws itself and listens to the mouse. All places are the whole window's pixels.
 
 - **`void place(int x, int y)`**
-- **`void draw(GuiGraphicsExtractor g, int mx, int my)`**
+- **`void draw(GuiGraphics g, int mx, int my)`**
 - **`List<Area> solid()`**<br>Where its slots and pictures are on the screen. A long line of its text is made smaller to end before them.
-- **`void tip(GuiGraphicsExtractor g, int mx, int my)`**<br>Its tooltip; only called while the mouse is on it.
+- **`void tip(GuiGraphics g, int mx, int my)`**<br>Its tooltip; only called while the mouse is on it.
 - **`@Nullable Ask under(double mx, double my)`**<br>The thing under the mouse that can be looked up, or null.
 - **`boolean look(double mx, double my, boolean uses)`**<br>R, U or a click on something that is neither item nor liquid: whether its recipes are open now.
 - **`void tick()`**
-- **`boolean press(double mx, double my, InputConstants.Key key, InputWithModifiers with, boolean down)`**<br>A mouse button or key goes down, or comes up again: whether that did something.
+- **`boolean press(double mx, double my, InputConstants.Key key, int modifiers, boolean down)`**<br>A mouse button or key goes down, or comes up again: whether that did something.
 - **`boolean drag(double mx, double my, InputConstants.Key button, double dx, double dy)`**
 - **`boolean scroll(double mx, double my, double dx, double dy)`**
 
@@ -242,7 +242,7 @@ What a mod may ask of the viewer, and have it do, at any time on the game's thre
 - **`static void refresh()`**<br>Reads the items and recipes again beside the game, as a plugin would say something else now. The old ones stay until it is done.
 - **`static void showRecipes(Ask thing)`**<br>Opens what makes a thing, whether or not anything does.
 - **`static void showUses(Ask thing)`**<br>Opens what a thing goes into.
-- **`static boolean showKind(Identifier... kinds)`**<br>Opens all recipes of the first of these kinds there is, as a click on a machine's arrow does. False if there are none, or the viewer is switched off.
+- **`static boolean showKind(ResourceLocation... kinds)`**<br>Opens all recipes of the first of these kinds there is, as a click on a machine's arrow does. False if there are none, or the viewer is switched off.
 - **`static void showTopic(Source.Topic topic, boolean uses)`**<br>Opens something the viewer does not know itself: see `Source.Topic`.
 - **`static void showTree(Ask thing)`**<br>Opens the recipe tree of a thing; adds it to the player's trees if it is not among them.
 - **`static @Nullable Screen behind()`**<br>The screen the recipe window or the trees were opened from, or null if neither is open.
@@ -262,34 +262,34 @@ In `com.ak.vexi.api`.
 
 ### AddRecipes
 
-Where a plugin adds its recipes and changes others'. Given to it each time the server's recipes arrive, on the game's thread; the pages themselves are made beside it. A mod whose recipes answer Recipe.display() with one of the game's displays needs nothing: they are shown by themselves, as long as the mod sends them to the client (OnDatapackSyncEvent.sendRecipes).
+Where a plugin adds its recipes and changes others'. Given to it each time the server's recipes arrive, on the game's thread; the pages themselves are made beside it. Recipes of the game's own types (crafting, smelting, smithing and the like) need nothing: they are shown by themselves.
 
 What is said here about a kind goes for any kind VEXI holds: the game's, named after their recipe types (minecraft:smelting), and any plugin's, added before or after. It does not reach the tabs that come from JEI's plugins.
 
-- **`AddRecipes(RegistryAccess registries, RecipeMap recipes)`**
+- **`AddRecipes(RegistryAccess registries, RecipeManager recipes)`**
 - **`RegistryAccess registries()`**<br>Every registry, with what data packs added.
-- **`RecipeMap recipes()`**<br>Every recipe the server sent.
+- **`RecipeManager recipes()`**<br>Every recipe the server sent.
 - **`void add(Kind<?> kind)`**<br>Adds one, after those already there. One of the same id takes the other's place, the game's too.
-- **`void addStations(Identifier kind, ItemLike... blocks)`**<br>More blocks that do an existing kind: another furnace.
+- **`void addStations(ResourceLocation kind, ItemLike... blocks)`**<br>More blocks that do an existing kind: another furnace.
 - **`void addBuild(ItemLike controller, List<ItemStack> blocks)`**<br>The blocks a multiblock takes besides its controller. The controller gets a tab with them, and its recipe tree a branch.
 - **`void addAbout(Ask thing, Component... text)`**<br>A text about a thing, on a tab of its own: how it is found, what it is good for. Each call makes a page. Long lines are broken.
   - `thing`: what it is about: also a liquid or `Stuff`
 - **`void addAbout(ItemLike item, Component... text)`**
 - **`void addAbout(List<Ask> things, Component... text)`**<br>One text about several things.
-- **`void addWork(Identifier kind, Work.Worker worker)`**<br>How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it for a kind counts. The recipe window shows it too: the power under the time if all machines run on the same, and each machine's speed over the arrow.
+- **`void addWork(ResourceLocation kind, Work.Worker worker)`**<br>How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it for a kind counts. The recipe window shows it too: the power under the time if all machines run on the same, and each machine's speed over the arrow.
 - **`void addPlanned(Kind<?> kind)`**<br>Ways only the factory planner knows, without pages in the recipe window: what drips from a tree tap, what a turbine makes of steam. They need `addWork` too. Of a kind that has pages as well the planner takes these instead. The first way for a thing is the usual one; more of the same kind are for what is left over, as another fuel.
-- **`void claim(RecipeType<?> type)`**<br>Says that this mod shows a recipe type itself, so the viewer does not add a plain page for it. A kind with the type's id says so already.
-- **`void hideKind(Identifier kind)`**<br>Leaves out a whole kind.
-- **`void hide(ResourceKey<Recipe<?>> recipe)`**<br>Leaves out one recipe, wherever it is shown.
-- **`void change(Identifier kind, Change change)`**<br>Changes the pages of a kind, another mod's too: a line below, a note on a slot, a picture. Several change it one after another. Called away from the game's thread and again each time a page is looked at, so it may only read, and must be quick.
-- **`void putBefore(Identifier kind, Identifier other)`**<br>Puts a kind's tab before another's.
+- **`void claim(RecipeType<?> type)`**<br>Says that this mod shows one of the game's recipe types itself, so VEXI adds no pages for it. A kind with the type's id says so already.
+- **`void hideKind(ResourceLocation kind)`**<br>Leaves out a whole kind.
+- **`void hide(ResourceLocation recipe)`**<br>Leaves out one recipe, wherever it is shown.
+- **`void change(ResourceLocation kind, Change change)`**<br>Changes the pages of a kind, another mod's too: a line below, a note on a slot, a picture. Several change it one after another. Called away from the game's thread and again each time a page is looked at, so it may only read, and must be quick.
+- **`void putBefore(ResourceLocation kind, ResourceLocation other)`**<br>Puts a kind's tab before another's.
 - **`List<Kind<?>> finish()`**<br>The kinds that were added, with their stations and changes; those without recipes are left out. For your tests, too.
 
 #### AddRecipes.Change
 
 What changes a page.
 
-- **`@Nullable Page change(Page page, Object recipe, @Nullable ResourceKey<Recipe<?>> key)`**
+- **`@Nullable Page change(Page page, Object recipe, @Nullable ResourceLocation key)`**
   - `recipe`: as its kind knows it; for the game's kinds use the key
   - `key`: its name on the server, or null
   - gives the page to show, or null to leave this recipe out
@@ -315,7 +315,7 @@ Where a plugin changes the item list and says things about items. Given to it ea
 - **`void hide(ItemLike... all)`**<br>Takes items out of the list. Their recipes stay: see `AddRecipes.hide`.
 - **`void hide(Predicate<ItemStack> which)`**<br>Takes out every stack that fits, whoever added it.
 - **`void addWords(ItemLike item, String... more)`**<br>More words to find an item by, besides its name: "ebf". Also in the player's language, with Component.translatable(...).getString().
-- **`void addFamily(Identifier id, Predicate<ItemStack> has)`**<br>These share one cell with a + in the list. The first family that has an item takes it, before VEXI's own (colours, planks, pickaxes). May only read: it is asked away from the game's thread.
+- **`void addFamily(ResourceLocation id, Predicate<ItemStack> has)`**<br>These share one cell with a + in the list. The first family that has an item takes it, before VEXI's own (colours, planks, pickaxes). May only read: it is asked away from the game's thread.
 - **`void addFamily(TagKey<Item> tag)`**
 - **`void alone(Predicate<ItemStack> which)`**<br>These have a cell of their own each, though VEXI would put them together.
 - **`void variants(ItemLike item, Function<ItemStack, @Nullable Object> what)`**<br>Tells the stacks of one item apart by what is in them, so looking up one finds only its recipes: which gas a canister holds, but not how full it is. Potions and enchanted books are told apart already.
@@ -334,7 +334,7 @@ Which items share a cell: those of the same family. id: null for never together 
 
 Its parts:
 
-- `id` (`Identifier`, or null)
+- `id` (`ResourceLocation`, or null)
 - `has` (`Predicate<ItemStack>`)
 
 ### Kind
@@ -343,17 +343,17 @@ One way of making things, a tab in the recipe window: crafting, smelting, one ma
 
 Its parts:
 
-- `id` (`Identifier`)
+- `id` (`ResourceLocation`)
 - `title` (`Component`): the machine's name: "Made in ..."
 - `icon` (`ItemStack`): what stands on its tab
 - `stations` (`List<ItemStack>`): every block or tool that does it, the usual one first; none for what is no making in a machine, like fuel
 - `recipes` (`List<R>`): what it makes, any objects
 - `page` (`Function<R, Page>`, or null): draws one of them. Called away from the game's main thread, and again each time one is looked at, so it may only read; one that throws or gives null is left out
-- `key` (`Function<R, ResourceKey<Recipe<?>>>`, or null): the recipe's own key, for the + button and for telling recipes apart, or null
+- `key` (`Function<R, ResourceLocation>`, or null): the recipe's own key, for the + button and for telling recipes apart, or null
 
-- **`Kind(Identifier id, Component title, List<ItemStack> stations, List<R> recipes, Function<R, @Nullable Page> page, Function<R, @Nullable ResourceKey<Recipe<?>>> key)`**<br>With its first station on the tab.
-- **`static <I extends RecipeInput, T extends Recipe<I>> Builder<RecipeHolder<T>> of(RecipeMap recipes, RecipeType<T> type, Function<T, @Nullable Page> page)`**<br>Every recipe of one type that the server sent. The kind has the type's id and each recipe its own key, so the + and choices in trees work by themselves. The server only sends types some mod asks for: call `sendRecipes(yourType)` in NeoForge's OnDatapackSyncEvent.
-- **`static <R> Builder<R> of(Identifier id, Collection<R> recipes, Function<R, @Nullable Page> page)`**<br>Anything else that can be listed: any objects, and how a page is made of one.
+- **`Kind(ResourceLocation id, Component title, List<ItemStack> stations, List<R> recipes, Function<R, @Nullable Page> page, Function<R, @Nullable ResourceLocation> key)`**<br>With its first station on the tab.
+- **`static <I extends RecipeInput, T extends Recipe<I>> Builder<RecipeHolder<T>> of(RecipeManager recipes, RecipeType<T> type, Function<T, @Nullable Page> page)`**<br>Every recipe of one type that the server sent. The kind has the type's id and each recipe its own key, so the + and choices in trees work by themselves.
+- **`static <R> Builder<R> of(ResourceLocation id, Collection<R> recipes, Function<R, @Nullable Page> page)`**<br>Anything else that can be listed: any objects, and how a page is made of one.
 
 #### Kind.Builder
 
@@ -362,7 +362,7 @@ What makes a kind step by step. Only the stations matter for most; without a tit
 - **`Builder<R> stations(ItemLike... blocks)`**<br>The blocks or tools that do it, the usual one first.
 - **`Builder<R> title(Component title)`**
 - **`Builder<R> icon(ItemStack icon)`**<br>What stands on the tab, if not the first station.
-- **`Builder<R> key(Function<R, @Nullable ResourceKey<Recipe<?>>> key)`**<br>Each recipe's name on the server, if it has one.
+- **`Builder<R> key(Function<R, @Nullable ResourceLocation> key)`**<br>Each recipe's name on the server, if it has one.
 - **`Kind<R> build()`**
 
 ### Page
@@ -453,7 +453,7 @@ Its parts:
 - `y` (`int`)
 - `w` (`int`)
 - `h` (`int`)
-- `texture` (`Identifier`): the file, as "mymod:textures/gui/press.png"
+- `texture` (`ResourceLocation`): the file, as "mymod:textures/gui/press.png"
 - `u` (`int`): where the piece begins in the file, with v
 - `v` (`int`)
 - `fileW` (`int`): how large the whole file is, with fileH
@@ -538,7 +538,7 @@ What makes a page piece by piece. Parts are drawn in the order they were added, 
 - **`Canvas arrow(int x, int y, int ticks)`**<br>VEXI's arrow, 23 by 15 pixels, with the time under it; ticks: 0 for not said.
 - **`Canvas arrowNote(Component note)`**<br>The arrow's tooltip.
 - **`Canvas text(Component text, int x, int y)`**<br>Text in the window's dark grey.
-- **`Canvas image(Identifier texture, int x, int y, int w, int h)`**<br>A whole picture file of this size.
+- **`Canvas image(ResourceLocation texture, int x, int y, int w, int h)`**<br>A whole picture file of this size.
 - **`Canvas tip(int x, int y, int w, int h, Component... tip)`**<br>Where the mouse finds a tooltip.
 - **`Canvas add(Part part)`**<br>Any part.
 - **`Canvas line(Component line)`**<br>A line below the page.
@@ -595,12 +595,12 @@ Something that is neither an item nor a liquid: a gas, mana, souls. It lies in s
 
 Make one with `of`, or let your own class implement this.
 
-- **`Identifier id()`**<br>Its own id. The part before the colon is the mod whose name its tooltip shows.
+- **`ResourceLocation id()`**<br>Its own id. The part before the colon is the mod whose name its tooltip shows.
 - **`Component name()`**
 - **`Icon icon()`**
 - **`List<Component> tip()`**<br>More lines for its tooltip, below the amount.
 - **`String unit()`**<br>What stands behind an amount: "mB" gives "250 mB".
-- **`static Stuff of(Identifier id, Component name, Icon icon, String unit)`**<br>One that is only data.
+- **`static Stuff of(ResourceLocation id, Component name, Icon icon, String unit)`**<br>One that is only data.
 
 #### Stuff.Icon
 
@@ -620,7 +620,7 @@ A picture of 16 by 16 pixels.
 
 Its parts:
 
-- `texture` (`Identifier`): the file, as "mymod:textures/gui/mana.png"
+- `texture` (`ResourceLocation`): the file, as "mymod:textures/gui/mana.png"
 - `colour` (`int`): laid over it as 0xAARRGGBB; 0xFFFFFFFF leaves it as it is
 
 ### Ask
@@ -651,11 +651,11 @@ Its parts:
 Every recipe the viewer holds, to be asked. It never changes: when the server's recipes, the language or a plugin's answers change there is a new one, so do not keep it. Any thread may ask. What a `Source` looks up is not in it.
 
 - **`List<Kind<?>> kinds()`**<br>Every kind with recipes, in the tabs' order.
-- **`boolean has(ResourceKey<Recipe<?>> key)`**<br>Whether a page here shows this recipe.
+- **`boolean has(ResourceLocation key)`**<br>Whether a page here shows this recipe.
 - **`int size()`**<br>How many recipes there are.
 - **`List<Entry> making(Ask thing)`**<br>What makes it. Each page is made anew, so ask once, not on every frame.
 - **`List<Entry> using(Ask thing)`**<br>What it goes into, and what is made in it if it is a machine.
-- **`List<Entry> all(Identifier kind)`**<br>All of one kind; none if there is no such kind.
+- **`List<Entry> all(ResourceLocation kind)`**<br>All of one kind; none if there is no such kind.
 
 #### Known.Entry
 
@@ -665,7 +665,7 @@ Its parts:
 
 - `kind` (`Kind<?>`)
 - `recipe` (`Object`): as its kind knows it: what was given to `Kind`
-- `key` (`ResourceKey<Recipe<?>>`, or null): its name on the server, or null if it is no recipe of the server
+- `key` (`ResourceLocation`, or null): its name on the server, or null if it is no recipe of the server
 - `page` (`Page`)
 
 ### Work

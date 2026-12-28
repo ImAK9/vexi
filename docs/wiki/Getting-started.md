@@ -4,14 +4,14 @@
 
 VEXI is in no public Maven repository yet. Download [its code](https://github.com/ImAK9/vexi), run `gradlew build` there, and put these jars from `build/libs` into a folder `libs` of your project:
 
-- `vexi-0.1.0-api.jar`: what you compile against. Only the API is in it, so you can not use anything else by mistake.
-- `vexi-0.1.0.jar`: the mod, to run the game with it.
-- `vexi-0.1.0-api-sources.jar`: attach it in your editor to read the notes on every method.
+- `vexi-1.21.1-0.1.0-api.jar`: what you compile against. Only the API is in it, so you can not use anything else by mistake.
+- `vexi-1.21.1-0.1.0.jar`: the mod, to run the game with it.
+- `vexi-1.21.1-0.1.0-api-sources.jar`: attach it in your editor to read the notes on every method.
 
 ```groovy
 dependencies {
-    compileOnly files('libs/vexi-0.1.0-api.jar')
-    runtimeOnly files('libs/vexi-0.1.0.jar')
+    compileOnly files('libs/vexi-1.21.1-0.1.0-api.jar')
+    runtimeOnly files('libs/vexi-1.21.1-0.1.0.jar')
 }
 ```
 
@@ -40,7 +40,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.client.Plugin;
 import com.ak.vexi.api.client.VexiPlugin;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
@@ -53,7 +53,7 @@ public class HelloPlugin implements Plugin {
 
     @Override
     public void recipes(AddRecipes recipes) {
-        recipes.add(Kind.of(Identifier.parse("mymod:drying"), DRYING.entrySet(), e -> Page.flow(
+        recipes.add(Kind.of(ResourceLocation.parse("mymod:drying"), DRYING.entrySet(), e -> Page.flow(
                         List.of(Slot.item(Slot.Role.IN, e.getKey(), 1)),
                         List.of(Slot.item(Slot.Role.OUT, e.getValue(), 1)),
                         600, List.of()))
@@ -79,18 +79,6 @@ Override what you need. All are called on the game's thread.
 | `ready(Known)` | when all of it has been read | [asking what is there](Asking-VEXI) |
 
 The list and the recipes are read when a player joins a world, and again when the server's tags or recipes, the language or the resources change. So keep nothing from the last time.
-
-## Send your recipes
-
-Since Minecraft 1.21.2 a client does not know the server's recipes. VEXI asks for the game's own types. For yours, say so once:
-
-<!-- code: send -->
-```java
-// in your mod's constructor, on both sides
-NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> e.sendRecipes(PressRecipe.TYPE.get()));
-```
-
-This is NeoForge's event and needs no VEXI. If you forget it, `recipes.recipes()` holds none of yours and your tab stays away.
 
 ## Without VEXI
 

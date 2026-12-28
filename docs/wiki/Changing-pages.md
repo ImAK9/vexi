@@ -6,7 +6,7 @@ A plugin can change what VEXI and other mods' plugins show: for a mod that adds 
 
 <!-- code: change -->
 ```java
-recipes.change(Identifier.withDefaultNamespace("smelting"), (page, recipe, key) ->
+recipes.change(ResourceLocation.withDefaultNamespace("smelting"), (page, recipe, key) ->
         page.plus(Component.literal("Also works on a magma block")));
 ```
 
@@ -20,9 +20,9 @@ This runs away from the game's main thread and again each time a page is looked 
 
 <!-- code: hide -->
 ```java
-recipes.hide(ResourceKey.create(Registries.RECIPE, Identifier.withDefaultNamespace("bread")));
-recipes.hideKind(Identifier.withDefaultNamespace("fuel"));
-recipes.change(Identifier.withDefaultNamespace("stonecutting"), (page, recipe, key) ->
+recipes.hide(ResourceLocation.withDefaultNamespace("bread"));
+recipes.hideKind(ResourceLocation.withDefaultNamespace("fuel"));
+recipes.change(ResourceLocation.withDefaultNamespace("stonecutting"), (page, recipe, key) ->
         page.slots().getLast().items().getFirst().is(ItemTags.STAIRS) ? null : page);
 ```
 

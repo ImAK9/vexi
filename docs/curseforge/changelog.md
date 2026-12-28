@@ -26,5 +26,5 @@ The first version. Something looks wrong? Tell us which item you looked up, and 
 - An API for recipes, items, screens and + buttons.
 
 **Good to know**
-- For NeoForge on Minecraft 26.1.2, on the client and the server. Without it on the server, crafting recipes, ores and loot are missing.
+- For NeoForge on Minecraft 1.21.1, on the client and the server. Without it on the server, ores and loot are missing.
 - For recipes from mods made for JEI, add VEXI JEI Bridge.

@@ -116,7 +116,7 @@ public final class AddRecipes {
 
     // ---- changing what is there ----
 
-    /** Says that this mod shows a recipe type itself, so the viewer does not add a plain page for it. A kind with the type's id says so already. */
+    /** Says that this mod shows one of the game's recipe types itself, so VEXI adds no pages for it. A kind with the type's id says so already. */
     public void claim(RecipeType<?> type) {
         claimed.add(type);
     }

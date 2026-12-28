@@ -17,7 +17,7 @@ Asked every tick, so it may open and close. The list and the favourites make roo
 
 <!-- code: arrow -->
 ```java
-screens.arrow(PressScreen.class, screen -> new AddScreens.Arrow(screen.getLeftPos() + 84, screen.getTopPos() + 35, 24, 17, PRESS));
+screens.arrow(PressScreen.class, screen -> new AddScreens.Arrow(screen.getGuiLeft() + 84, screen.getGuiTop() + 35, 24, 17, PRESS));
 ```
 
 Name several kinds and the first that has recipes opens. Return `null` while there is no arrow.

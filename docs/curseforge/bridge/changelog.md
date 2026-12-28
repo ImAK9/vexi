@@ -9,5 +9,5 @@ The first version. Another mod's page looks wrong? Tell us which mod and which i
 - Brings the part of JEI that other mods need, so JEI can stay out of your pack.
 
 **Good to know**
-- Needs VEXI, for NeoForge on Minecraft 26.1.2, on the client and the server.
+- Needs VEXI, for NeoForge on Minecraft 1.21.1, on the client and the server.
 - Contains parts of Just Enough Items by mezz (MIT licence). Please report trouble here, not to the makers of JEI.
