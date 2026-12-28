@@ -291,6 +291,9 @@ final class JeiSource implements Source {
     /** What JEI makes of recipes the game says nothing about, and VEXI too. */
     private static final List<String> MADE = List.of("/jei.tipped.arrow.", "jei.shulker.color.", "jei.suspicious.stew.");
 
+    /** JEI's second recipe for a sponge, dried with a bucket as the fuel: VEXI's own page says so. */
+    private static final String SPONGE = "/sponge_with_bucket";
+
     /** One of the game's own ways: only what VEXI does not have, and which of VEXI's are hidden in JEI. */
     private <R> Found joined(IRecipeCategory<R> category, boolean visible, Known book, List<IFocus<?>> focuses, IFocusGroup group) {
         RecipeType<R> type = category.getRecipeType();
@@ -304,7 +307,7 @@ final class JeiSource implements Source {
         for (R r : seen) {
             if (r instanceof RecipeHolder<?> h) {
                 hidden.remove(h.id());
-                if (book.has(h.id()) || type.equals(RecipeTypes.CRAFTING) && MADE.stream().anyMatch(h.id().getPath()::startsWith)) continue;
+                if (book.has(h.id()) || h.id().getPath().equals(SPONGE) || type.equals(RecipeTypes.CRAFTING) && MADE.stream().anyMatch(h.id().getPath()::startsWith)) continue;
             }
             if (r instanceof IJeiBrewingRecipe b && known(b, brews)) continue;
             more.add(r);
