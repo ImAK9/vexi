@@ -279,6 +279,15 @@ final class Draw {
         for (int i = 2; i <= 8; i += 3) g.fill(x + i, y + 8, x + i + 3, y + 10, c);
     }
 
+    /** A 13 px button that turns a page: an arrow head to one side. */
+    static void turn(GuiGraphics g, int x, int y, boolean forward, boolean can, boolean hot) {
+        int c = button(g, x, y, can, hot);
+        for (int i = 0; i < 4; i++) {
+            int at = forward ? x + 5 + i : x + 7 - i;
+            g.fill(at, y + 3 + i, at + 1, y + 10 - i, c);
+        }
+    }
+
     /** A button of 13 pixels with the window's edge; returns the colour of what stands on it. */
     private static int button(GuiGraphics g, int x, int y, boolean can, boolean hot) {
         int edge = can ? 0xFF000000 : 0xFF8B8B8B;

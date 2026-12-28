@@ -1172,10 +1172,8 @@ final class RecipeScreen extends Screen {
         if (!paged) return;
         int on = pagerAt(mx, my), y = top + HEAD + 2;
         boolean before = page > 0, after = page + 1 < starts.length;
-        if (on < 0 && before) g.fill(left + 7, y - 3, left + 22, y + 10, 0xFFE3E3E3);
-        if (on > 0 && after) g.fill(left + wide - 22, y - 3, left + wide - 7, y + 10, 0xFFE3E3E3);
-        g.drawString(font, "<", left + 12, y, before ? Draw.TEXT : 0xFFABABAB, false);
-        g.drawString(font, ">", left + wide - 17, y, after ? Draw.TEXT : 0xFFABABAB, false);
+        Draw.turn(g, left + 7, y - 3, false, before, on < 0);
+        Draw.turn(g, left + wide - 20, y - 3, true, after, on > 0);
         Component text = Component.translatable("vexi.page", page + 1, starts.length);
         g.drawString(font, text, left + (wide - font.width(text)) / 2, y, 0xFF6A6A6A, false);
     }
@@ -1183,7 +1181,7 @@ final class RecipeScreen extends Screen {
     /** -1 on the arrow back, 1 on the one forward, else 0. */
     private int pagerAt(double mx, double my) {
         if (!paged || my < top + HEAD - 1 || my >= top + HEAD + 12) return 0;
-        return mx >= left + 7 && mx < left + 22 ? -1 : mx >= left + wide - 22 && mx < left + wide - 7 ? 1 : 0;
+        return mx >= left + 7 && mx < left + 20 ? -1 : mx >= left + wide - 20 && mx < left + wide - 7 ? 1 : 0;
     }
 
     private static Component word(int i) {
