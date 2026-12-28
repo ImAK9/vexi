@@ -15,15 +15,17 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
-/** What the + on a recipe does in a menu. A mod adds its own with {@link AddScreens#plus(Filler)}. */
+/** What the + button does for a menu. Add yours with {@link AddScreens#plus(Filler)}. */
 public interface Filler {
     /**
-     * @param can   whether it works now; if not, the + is grey and slots are marked red
-     * @param tip   what the + says
-     * @param run   does it, told whether shift is held
-     * @param wrong which slots are marked when it does not work, or null for those that lack something the player does not carry
-     * @param own   for one that marks and says things its own way, or null
-     * @param times for one that can lay out so many at once, or null
+     * What the + looks like and does.
+     *
+     * @param can   can it be used right now? If not, the + is grey and slots are marked red
+     * @param tip   the tooltip of the +
+     * @param run   runs on click, true if Shift is held
+     * @param wrong which slots to mark red when it can't be used. null marks everything the player doesn't have
+     * @param own   your own tooltip lines and markings, or null
+     * @param times set this if it can do several at once, otherwise null
      */
     record Offer(boolean can, Component tip, Consumer<Boolean> run, @Nullable Predicate<Slot> wrong, @Nullable Own own, @Nullable Times times) {
         public Offer(boolean can, Component tip, Consumer<Boolean> run, @Nullable Predicate<Slot> wrong, @Nullable Own own) {
@@ -38,22 +40,25 @@ public interface Filler {
             this(can, tip, run, null, null);
         }
 
-        /** It does not work, and these slots are why. */
+        /** A grey + with a reason. The slots you pick are marked red. */
         public static Offer no(Component why, Predicate<Slot> wrong) {
             return new Offer(false, why, shift -> {}, wrong);
         }
     }
 
-    /** more: lines under the tip. tint: laid over the +, 0 for nothing. marks: drawn on the recipe while the mouse is on the +; x and y are the recipe's place in the window. */
+    /**
+     * more: extra tooltip lines. tint: a color over the +, 0 for none. marks: drawn on the recipe while the mouse is over the +, x and y are the recipe's
+     * position in the window.
+     */
     record Own(List<Component> more, int tint, Marks marks) {}
 
-    /** most: how often the recipe can be made of what is there. run: lays it out this often. */
+    /** most: how many times the player can make it with what they have. run: fills it in that many times. */
     record Times(int most, IntConsumer run) {}
 
     interface Marks {
         void draw(GuiGraphicsExtractor g, int mx, int my, int x, int y);
     }
 
-    /** What it can do for this recipe in this menu, or null for nothing: then there is no +. */
+    /** What the + does for this recipe in this menu. Return null if it's not yours. */
     @Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> recipe, Page page);
 }

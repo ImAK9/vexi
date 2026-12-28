@@ -1,7 +1,7 @@
 /**
- * What other mods may use of VEXI. Start with {@link com.ak.vexi.api.client.VexiPlugin}; docs/wiki explains all of it with examples.
+ * The VEXI API. Start with {@link com.ak.vexi.api.client.VexiPlugin}, the wiki in docs/wiki explains the rest with examples.
  *
- * <p>Only the packages {@code com.ak.vexi.api} and {@code com.ak.vexi.api.client} are meant for others. Everything else may change with any version.
- * This package uses no client code. {@code api.client} may only be loaded on the client.
+ * <p>Only use {@code com.ak.vexi.api} and {@code com.ak.vexi.api.client}, everything else can change in any version. This package has no client code. {@code
+ * api.client} can only be loaded on the client.
  */
 package com.ak.vexi.api;

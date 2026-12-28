@@ -1,6 +1,6 @@
 # Items
 
-The list begins with what the creative search shows, in its order. In `items(AddItems)` you change it.
+The item list starts out the same as creative search. You can change it in `items(AddItems)`.
 
 ## Adding and hiding
 
@@ -13,21 +13,23 @@ named.set(DataComponents.CUSTOM_NAME, Component.literal("The Example"));
 items.addAfter(Items.DIAMOND_SWORD, named);
 ```
 
-- `add` puts stacks at the end, `addAfter` behind an item. Use them for what your creative tab lacks, such as a tool with its best upgrades.
-- `hide` takes stacks out, whoever added them. Their recipes stay. To hide those too see [Changing other pages](Changing-pages#hiding).
+- `add` puts items at the end, `addAfter` puts them behind another item. Useful for things that aren't in your creative tab, like a fully upgraded tool.
+- `hide` removes items from the list, but not their recipes. To hide those too, see [Changing other pages](Changing-pages#hiding).
 
-## More words to find it by
+## Extra search words
 
 <!-- code: words -->
 ```java
 items.addWords(Items.CRAFTING_TABLE, "workbench");
 ```
 
-The first letters of a name work already ("ebf" finds an Electric Blast Furnace), and so do `@mod`, `#tag` and `-word`.
+You don't need this for initials ("ebf" already finds the Electric Blast Furnace). Players can also search with `@mod`, `#tag` and `-word`.
 
-## One cell for many
+## Groups
 
-VEXI puts things that belong together into one cell with a small +: colours, kinds of planks, pickaxes. You can say what belongs together yourself:
+VEXI folds similar items into one group, like wool colors, planks or pickaxes. Click a group to open it, click its first item to close it again.
+
+You can add your own:
 
 <!-- code: family -->
 ```java
@@ -35,16 +37,14 @@ items.addFamily(Identifier.parse("example:music"), stack -> stack.has(DataCompon
 items.alone(stack -> stack.is(ItemTags.PICKAXES));
 ```
 
-- `addFamily` makes one cell of all that fit. `addFamily(tag)` takes a tag.
-- `alone` gives each a cell of its own, though VEXI would put them together.
-- The first one that has an item takes it, and all of them come before VEXI's own.
-- The many looks a chisel mod gives a block get a group each by themselves, if there is a tag of your mod named like the block: `yourmod:oak_planks` with at least four of your items.
+- `addFamily` groups everything that matches, or everything in a tag.
+- `alone` keeps items out of groups.
+- If an item matches more than one group, the first one gets it. Groups from mods go before VEXI's own.
+- If your mod adds a lot of variants of a block, like Chisel does, make a tag with the block's name, for example `yourmod:oak_planks`. With at least four of your items in it, it becomes a group on its own.
 
-A click on a group opens it in the list, another click on its first cell closes it.
+### Groups for modpacks
 
-### Groups of a pack
-
-A pack needs no plugin. Any resource pack can have files with groups, as `assets/<any name>/vexi_groups/<any name>.json` (with KubeJS under `kubejs/assets`):
+You don't need a mod for this. Put a file in any resource pack at `assets/<anything>/vexi_groups/<anything>.json`. With KubeJS that's `kubejs/assets/...`.
 
 ```json
 {
@@ -55,13 +55,13 @@ A pack needs no plugin. Any resource pack can have files with groups, as `assets
 }
 ```
 
-- `items` takes ids, `#` with a tag, `@` with a mod, and ids with `*` for any text.
-- `name` stands in the tooltip. It may be the key of a translation. Without it the first item's name does.
-- Of two groups with the same item the first takes it. They come before those of mods and of VEXI.
+- `items` can be item ids, tags with `#`, whole mods with `@`, and `*` matches any text.
+- `name` is optional and can be a translation key. Without it the group is named after its first item.
+- Pack groups go before the ones from mods and VEXI. If two groups want the same item, the first one gets it.
 
-### Changing groups that are there
+### Changing VEXI's groups
 
-VEXI's own groups are only a preset. A pack can change each of them or turn it off:
+The built-in groups are only a preset, so packs can change them or turn them off:
 
 ```json
 {
@@ -72,34 +72,35 @@ VEXI's own groups are only a preset. A pack can change each of them or turn it o
 }
 ```
 
-- `preset` is the group to change, `items` what is added to it and `without` what is taken out. All else stays in, also what a mod adds later.
-- `off` turns groups off. A file may have only this.
+`preset` is the group you're changing, `items` adds to it and `without` removes from it. Everything else stays in the group, including items from mods you add later. `off` turns whole groups off.
 
-You need not write any of it by hand. In the game, open Settings, List, Edit groups:
+The easy way is to do it in game: go to Settings, List, Edit groups.
 
 | Click | On a group | On an item |
 | --- | --- | --- |
-| Left | change it | put it in or take it out |
-| Right | turn it off or on, or reset it if you changed it | |
-| Shift + left | open or close it | the same for all like it |
-| Shift + right | | the same for all of its mod |
+| Left | edit it | add or remove it |
+| Right | turn it on or off, or reset it if you changed it | |
+| Shift + left | open or close it | add or remove everything like it |
+| Shift + right | | add or remove its whole mod |
 
-All of it is kept in `config/vexi_groups.json`, in the form above, so you can copy that file into your pack. What a player changes comes before what the pack does. With "Preset groups" set to Off, VEXI's and those of mods are gone, and the player's and the pack's stay.
+It's saved to `config/vexi_groups.json` in the same format, so you can copy that file into your pack.
+
+Players can still change things on top of what the pack does. If they turn "Preset groups" off, VEXI's and other mods' groups are gone but the pack's and their own stay.
 
 ## Variants
 
-Two stacks of one item can be two different things: a canister of oxygen and one of hydrogen. Say what tells them apart:
+Sometimes two stacks of the same item aren't really the same thing, like a canister of oxygen and a canister of hydrogen. Return whatever makes them different:
 
 <!-- code: variants -->
 ```java
 items.variants(Items.DIAMOND_SWORD, stack -> stack.get(DataComponents.CUSTOM_NAME));
 ```
 
-Now looking up one finds only its recipes. What you do not return does not matter, so a half empty canister of oxygen is still one of oxygen. Return `null` for a plain one, which then stands for all.
+Looking up one now only shows its own recipes. Leave out anything that doesn't matter, like how full it is. Return `null` for an empty one, that matches all of them.
 
-Potions and enchanted books are told apart already.
+Potions and enchanted books already work.
 
-## Lines in the tooltip
+## Tooltip lines
 
 <!-- code: tip -->
 ```java
@@ -108,4 +109,4 @@ items.addTip(thing -> thing.stack().is(Items.PISTON)
         : List.of());
 ```
 
-They stand right under the name, wherever VEXI shows a tooltip, and nowhere else in the game. This is asked on every frame while the mouse is on a thing, so look things up beforehand.
+These go right below the name, but only in VEXI's tooltips. It runs every frame while the player hovers the item, so don't do anything slow in it.

@@ -6,12 +6,13 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Put this on a class that implements {@link Plugin} and has a constructor without parameters. VEXI finds it by itself. Nobody else loads the class, so your
- * mod runs without VEXI too, and on a server, as long as nothing else in it names the class.
+ * Put this on your plugin class. It has to implement {@link Plugin} and have a public constructor with no parameters. NeoForge finds it on its own, on
+ * Fabric you also list it in fabric.mod.json. Only VEXI loads this class, so your mod still works without VEXI as long as you don't use the class anywhere
+ * else.
  */
 @Retention(RetentionPolicy.CLASS)
 @Target(ElementType.TYPE)
 public @interface VexiPlugin {
-    /** Ids of mods that must be there too, or the class is not loaded: for a plugin about another mod's things. */
+    /** Mod ids that have to be installed, otherwise the plugin is skipped. Use it for plugins about another mod. */
     String[] needs() default {};
 }

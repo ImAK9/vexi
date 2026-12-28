@@ -24,12 +24,12 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Where a plugin adds its recipes and changes others'. Given to it each time the server's recipes arrive, on the game's thread; the pages themselves are
- * made beside it. A mod whose recipes answer Recipe.display() with one of the game's displays needs nothing: they are shown by themselves, as long as the
- * mod sends them to the client (OnDatapackSyncEvent.sendRecipes).
+ * Add your recipes here, or change the ones from vanilla and other mods. You get a new one every time the server's recipes arrive. This runs on the main
+ * thread, the pages are created in the background. If your recipes return a vanilla display from Recipe.display() you don't have to add them, just send them
+ * to the client.
  *
- * <p>What is said here about a kind goes for any kind VEXI holds: the game's, named after their recipe types (minecraft:smelting), and any plugin's, added
- * before or after. It does not reach the tabs that come from JEI's plugins.
+ * <p>Everything you do to a tab here works on vanilla tabs and tabs from any plugin, no matter which one was added first. It doesn't work on tabs that come
+ * from JEI plugins.
  */
 public final class AddRecipes {
     private static final Logger LOG = LogUtils.getLogger();
@@ -52,7 +52,7 @@ public final class AddRecipes {
         this.recipes = recipes;
     }
 
-    /** Every registry, with what data packs added. */
+    /** All registries, including what data packs added. */
     public RegistryAccess registries() {
         return registries;
     }
@@ -64,25 +64,25 @@ public final class AddRecipes {
 
     // ---- adding ----
 
-    /** Adds one, after those already there. One of the same id takes the other's place, the game's too. */
+    /** Adds a tab after the existing ones. If the id is already taken it replaces that tab, vanilla ones too. */
     public void add(Kind<?> kind) {
         kinds.put(kind.id(), kind);
     }
 
-    /** More blocks that do an existing kind: another furnace. */
+    /** Adds more machines to an existing tab, like another furnace. */
     public void addStations(Identifier kind, ItemLike... blocks) {
         for (ItemLike b : blocks) stations.computeIfAbsent(kind, k -> new ArrayList<>()).add(new ItemStack(b));
     }
 
-    /** The blocks a multiblock takes besides its controller. The controller gets a tab with them, and its recipe tree a branch. */
+    /** The blocks a multiblock needs, without the controller. The controller gets a tab that shows them, and they're added to its recipe tree. */
     public void addBuild(ItemLike controller, List<ItemStack> blocks) {
         builds.put(controller.asItem(), List.copyOf(blocks));
     }
 
     /**
-     * A text about a thing, on a tab of its own: how it is found, what it is good for. Each call makes a page. Long lines are broken.
+     * Adds an info page with its own tab. Every call makes one page, and long lines wrap.
      *
-     * @param thing what it is about: also a liquid or {@link Stuff}
+     * @param thing what the page is about, can also be a fluid or {@link Stuff}
      */
     public void addAbout(Ask thing, Component... text) {
         if (!thing.isEmpty() && text.length > 0) abouts.add(new About(List.of(thing), List.of(text)));
@@ -92,7 +92,7 @@ public final class AddRecipes {
         addAbout(Ask.of(item), text);
     }
 
-    /** One text about several things. */
+    /** One info page for several things. */
     public void addAbout(List<Ask> things, Component... text) {
         List<Ask> all = things.stream().filter(t -> !t.isEmpty()).toList();
         if (!all.isEmpty() && text.length > 0) abouts.add(new About(all, List.of(text)));
@@ -101,17 +101,18 @@ public final class AddRecipes {
     // ---- for the factory planner ----
 
     /**
-     * How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it
-     * for a kind counts. The recipe window shows it too: the power under the time if all machines run on the same, and each machine's speed over the arrow.
+     * Sets how fast each machine is and what it runs on. Without it the planner uses the page's time and the first station. If two plugins set it for the
+     * same tab, the last one wins. The recipe window shows it too: the power under the time if every machine uses the same, and each machine's speed when
+     * you hover the arrow.
      */
     public void addWork(Identifier kind, Work.Worker worker) {
         works.put(kind, worker);
     }
 
     /**
-     * Ways only the factory planner knows, without pages in the recipe window: what drips from a tree tap, what a turbine makes of steam. They need
-     * {@link #addWork} too. Of a kind that has pages as well the planner takes these instead. The first way for a thing is the usual one; more of
-     * the same kind are for what is left over, as another fuel.
+     * Adds ways to make something that only the planner knows about, like a tree tap or a turbine. They need {@link #addWork} too. If the tab also has
+     * normal pages, the planner uses these instead. The first way to make something is the default, more of the same kind are used for leftovers, like a
+     * second fuel.
      */
     public void addPlanned(Kind<?> kind) {
         planned.add(kind);
@@ -119,49 +120,49 @@ public final class AddRecipes {
 
     // ---- changing what is there ----
 
-    /** Says that this mod shows a recipe type itself, so the viewer does not add a plain page for it. A kind with the type's id says so already. */
+    /** Tells VEXI that you show this recipe type yourself, so it doesn't add its own tab for it. You don't need this if your tab has the recipe type's id. */
     public void claim(RecipeType<?> type) {
         claimed.add(type);
     }
 
-    /** Leaves out a whole kind. */
+    /** Hides a whole tab. */
     public void hideKind(Identifier kind) {
         hiddenKinds.add(kind);
     }
 
-    /** Leaves out one recipe, wherever it is shown. */
+    /** Hides one recipe everywhere. */
     public void hide(ResourceKey<Recipe<?>> recipe) {
         hidden.add(recipe);
     }
 
     /**
-     * Changes the pages of a kind, another mod's too: a line below, a note on a slot, a picture. Several change it one after another. Called away from the
-     * game's thread and again each time a page is looked at, so it may only read, and must be quick.
+     * Edits the pages of a tab, for example to add a line or a picture. If several plugins do it they run one after the other. This doesn't run on the main
+     * thread, and it runs again whenever a page is opened, so only read data and keep it fast.
      */
     public void change(Identifier kind, Change change) {
         changes.computeIfAbsent(kind, k -> new ArrayList<>()).add(change);
     }
 
-    /** Puts a kind's tab before another's. */
+    /** Moves a tab in front of another one. */
     public void putBefore(Identifier kind, Identifier other) {
         before.put(kind, other);
     }
 
-    /** What changes a page. */
+    /** Edits a page. */
     @FunctionalInterface
     public interface Change {
         /**
-         * @param recipe as its kind knows it; for the game's kinds use the key
-         * @param key    its name on the server, or null
-         * @return the page to show, or null to leave this recipe out
+         * @param recipe the object the tab was made with. For vanilla tabs use the key instead
+         * @param key    the recipe's id, or null
+         * @return the page to show, or null to hide this recipe
          */
         @Nullable Page change(Page page, Object recipe, @Nullable ResourceKey<Recipe<?>> key);
     }
 
-    /** What {@link #addAbout} was told. */
+    /** One info page from {@link #addAbout}. */
     public record About(List<Ask> things, List<Component> text) {}
 
-    /** The kinds that were added, with their stations and changes; those without recipes are left out. For your tests, too. */
+    /** All added tabs with their stations and edits, without the empty ones. Useful in your tests. */
     public List<Kind<?>> finish() {
         List<Kind<?>> all = new ArrayList<>();
         for (Kind<?> k : kinds.values()) if (!k.recipes().isEmpty()) all.add(finished(k));

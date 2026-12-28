@@ -2,11 +2,11 @@
 
 ## 1. Add VEXI to your build
 
-VEXI is in no public Maven repository yet. Download [its code](https://github.com/ImAK9/vexi), run `gradlew build` there, and put these jars from `build/libs` into a folder `libs` of your project:
+VEXI isn't on a Maven yet, so for now you have to build it yourself. Download [the source](https://github.com/ImAK9/vexi), run `gradlew build` and copy these from `build/libs` into a `libs` folder in your project:
 
-- `vexi-0.2.2-api.jar`: what you compile against. Only the API is in it, so you can not use anything else by mistake.
-- `vexi-0.2.2.jar`: the mod, to run the game with it.
-- `vexi-0.2.2-api-sources.jar`: attach it in your editor to read the notes on every method.
+- `vexi-0.2.2-api.jar` to compile against
+- `vexi-0.2.2.jar` to run the game with
+- `vexi-0.2.2-api-sources.jar` if you want the docs in your IDE
 
 ```groovy
 dependencies {
@@ -15,9 +15,9 @@ dependencies {
 }
 ```
 
-On Fabric take the jars from `fabric/build/libs` instead: `vexi-fabric-26.1.2-0.2.2.jar` is both, there is no jar with only the API.
+On Fabric the jar is in `fabric/build/libs` instead. There's no separate API jar there, so use `vexi-fabric-26.1.2-0.2.2.jar` for both.
 
-Your mod does not have to need VEXI. On NeoForge say in `neoforge.mods.toml` that it is optional:
+You don't have to make VEXI a required dependency. On NeoForge, mark it as optional in `neoforge.mods.toml`:
 
 ```toml
 [[dependencies.mymod]]
@@ -30,7 +30,7 @@ Your mod does not have to need VEXI. On NeoForge say in `neoforge.mods.toml` tha
 
 ## 2. Write a plugin
 
-One class with `@VexiPlugin` on it and a constructor without parameters. On NeoForge VEXI finds it by itself. On Fabric name it in `fabric.mod.json` as well:
+Make a public class that implements `Plugin`, put `@VexiPlugin` on it and give it a public constructor with no parameters. NeoForge finds it on its own. On Fabric you also need to list it in `fabric.mod.json`:
 
 ```json
 "entrypoints": {
@@ -71,26 +71,26 @@ public class HelloPlugin implements Plugin {
 }
 ```
 
-Look up a sponge in the game: there is a tab "Campfire" with your recipe. The tree and the planner know it too.
+Start the game and look up a sponge. You should see a "Campfire" tab with your recipe, and it works in recipe trees and the planner too.
 
-`needs` names mods that must be there, or the class is not loaded. Use it for a plugin about another mod's things. Your own mod is there anyway, so you can leave it out.
+If your plugin is about another mod, put that mod's id in `needs`. The plugin is skipped when the mod isn't installed. You don't need to list your own mod.
 
 ## 3. The four methods
 
-Override what you need. All are called on the game's thread.
+You only override the ones you need. They all run on the main thread.
 
-| Method | When | What for |
+| Method | When it runs | Used for |
 |---|---|---|
-| `screens(AddScreens)` | once, when the game has loaded | [your screens](Screens), [the +](The-plus-button) |
-| `items(AddItems)` | each time the list is read | [the item list](Items) |
-| `recipes(AddRecipes)` | right after `items` | [recipes](Recipes), [texts](Recipes#a-text-about-an-item), [the planner](Planner-and-trees) |
-| `ready(Known)` | when all of it has been read | [asking what is there](Asking-VEXI) |
+| `screens(AddScreens)` | once, after the game has loaded | [your screens](Screens), [the + button](The-plus-button) |
+| `items(AddItems)` | every time the item list is built | [the item list](Items) |
+| `recipes(AddRecipes)` | right after `items` | [recipes](Recipes), [info pages](Recipes#info-pages), [the planner](Planner-and-trees) |
+| `ready(Known)` | when everything is loaded | [looking up recipes](Asking-VEXI) |
 
-The list and the recipes are read when a player joins a world, and again when the server's tags or recipes, the language or the resources change. So keep nothing from the last time.
+`items` and `recipes` run when you join a world, and again when tags, recipes, the language or resource packs change. Don't hold on to anything from an earlier run.
 
 ## Send your recipes
 
-Since Minecraft 1.21.2 a client does not know the server's recipes. VEXI asks for the game's own types. For yours, say so once:
+Since Minecraft 1.21.2 the client doesn't get the server's recipes anymore. VEXI asks for the vanilla types, but you have to send your own:
 
 <!-- code: send -->
 ```java
@@ -98,7 +98,7 @@ Since Minecraft 1.21.2 a client does not know the server's recipes. VEXI asks fo
 NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> e.sendRecipes(PressRecipe.TYPE.get()));
 ```
 
-On Fabric name the recipe's serializer instead:
+On Fabric it's the recipe's serializer:
 
 <!-- code: send_fabric -->
 ```java
@@ -106,15 +106,15 @@ On Fabric name the recipe's serializer instead:
 RecipeSynchronization.synchronizeRecipeSerializer(PressRecipe.SERIALIZER);
 ```
 
-Neither needs VEXI. If you forget it, `recipes.recipes()` holds none of yours and your tab stays away.
+This doesn't use any VEXI code, so it's fine if VEXI isn't installed. If you forget it, `recipes.recipes()` won't have your recipes and your tab won't show up.
 
 ## Without VEXI
 
-Nobody but VEXI loads your plugin class, so a mod with a plugin runs without VEXI and on a server. Two rules keep it so:
+Your mod still works without VEXI, and on servers, because only VEXI ever loads the plugin class. Just don't:
 
-- Nothing else in your mod names the plugin class or a class of VEXI.
-- If you want to [call VEXI](Asking-VEXI) from a button, put the call into a class of its own and ask `ModList.get().isLoaded("vexi")` first, on Fabric `FabricLoader.getInstance().isModLoaded("vexi")`.
+- use the plugin class, or any VEXI class, anywhere else in your mod
+- [call VEXI](Asking-VEXI) without checking for it. Put those calls in their own class and check `ModList.get().isLoaded("vexi")` first, or `FabricLoader.getInstance().isModLoaded("vexi")` on Fabric
 
-## The same plugin on both
+## Supporting both loaders
 
-A plugin's code is the same on NeoForge and Fabric, but for one class: `FluidStack` is NeoForge's own there, and `com.ak.vexi.api.FluidStack` on Fabric. Both count in mB, 1000 to a bucket.
+The same plugin code works on NeoForge and Fabric. The one difference is `FluidStack`: NeoForge has its own, on Fabric you use `com.ak.vexi.api.FluidStack`. Both count in mB, so 1000 is a bucket.

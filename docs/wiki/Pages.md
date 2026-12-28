@@ -1,22 +1,22 @@
 # Pages
 
-A `Page` is one recipe as it is drawn. It is only data, so you can make and test it without a screen.
+A `Page` is what one recipe looks like. It's only data, so you can create and test pages without opening a screen.
 
-## Which one
+## Ready-made layouts
 
-| Make it with | For |
-|---|---|
-| `Page.flow(in, out, ticks, lines)` | Nearly everything. What goes in on the left, the arrow with the time, what comes out on the right. It places all slots, and all pages of a kind get the same ones: as many as its recipes need, the unused ones empty. |
-| `Page.row(in, out)` | Up to three things whose order matters, like in a smithing table. |
-| `Page.grid(cells, columns, result, note)` | A crafting grid. |
-| `Page.text(lines, unseen)` | Only text. |
-| `Page.canvas(width, height)` | A page all your own. |
+- `Page.flow(in, out, ticks, lines)`: inputs on the left, an arrow, outputs on the right. Use this one if you can, it fits almost every machine and players already know it.
+- `Page.row(in, out)`: up to three inputs in a fixed order, like a smithing table.
+- `Page.grid(cells, columns, result, note)`: a crafting grid.
+- `Page.text(lines, unseen)`: only text.
+- `Page.canvas(width, height)`: [your own layout](#your-own-layout).
 
-Use `flow` if you can. Players know it, and it looks like every other mod's page.
+`ticks` is how long the recipe takes. It's shown under the arrow, the arrow fills up in that time (between 1 and 10 seconds), and the [planner](Planner-and-trees) uses it. Use 0 if there's no time to show.
 
-`ticks` is how long it takes, written under the arrow, which fills up in that time (one second at least, ten at most). 0 leaves it out. The [planner](Planner-and-trees) counts with it. `lines` stand below, small, and are broken where they are too long: "Needs a fire below".
+`lines` is small text below the recipe, for things like "Needs a fire below". Long lines wrap.
 
-## A page all your own
+With `flow`, every recipe in the tab gets the same number of slots, so nothing jumps around when you change pages.
+
+## Your own layout
 
 <!-- code: altar -->
 ```java
@@ -39,39 +39,40 @@ recipes.add(Kind.of(ALTAR, List.of(Items.DIAMOND), gem -> Page.canvas(120, 58)
 
 ![The altar's page](images/altar.png)
 
-- Places are pixels from the page's upper left corner. A slot is 18 pixels wide with its frame, a large one 26, the arrow 23 by 15.
-- Parts are drawn in the order you add them; the arrow and the slots go on top.
-- The window is 190 pixels wide and grows for a page over 174, or over 153 if it has a +.
-- The page still says what goes in and out, so lookups, trees and the planner work as for any other.
+Positions are in pixels from the top left corner of the page. A normal slot is 18 wide, a big one 26, and the arrow is 23x15. Parts are drawn in the order you add them, then the arrow and slots on top.
 
-### The parts
+The window is 190 wide. It grows if your page is wider than 174, or 153 if the page has a + button.
+
+Slots still say what goes in and out, so lookups, trees and the planner work like on any other page.
+
+### Parts
 
 | Part | What it is |
 |---|---|
-| `Words` | A line of text: colour, where it is aligned, small or not |
+| `Words` | Text, with color, alignment and an optional small size |
 | `Box` | A filled rectangle |
-| `Image` | A piece of a picture file, at its own size |
-| `Filling` | A picture that fills up over so many ticks, again and again: a flame, a bar |
-| `Cell` | An empty slot, one the machine has and this recipe leaves free |
-| `Hover` | A place with a tooltip |
+| `Image` | Part of a texture |
+| `Filling` | A texture that keeps filling up, like a flame or progress bar |
+| `Cell` | An empty slot |
+| `Hover` | An area with a tooltip |
 
-`.text`, `.image` and `.tip` are short for the usual ones. `.add` takes any part. `page.drawn(parts)` puts parts on a finished page, on a `flow` too.
+`.text`, `.image` and `.tip` are shortcuts for the common ones, `.add` takes any part. You can also add parts to a finished page with `page.drawn(parts)`, even one made with `flow`.
 
-## Changing a finished page
+## Editing a finished page
 
-Every page can give you a changed copy of itself:
+These return a changed copy:
 
 ```java
-page.plus(line)              // one more line below
-page.taking(200)             // another time
-page.arrowNoted(text)        // a tooltip on the arrow
-page.alsoFoundBy(slot)       // found by looking this up, though it has no slot for it
-page.drawn(part)             // something more drawn on it
+page.plus(line)              // add a line of text below
+page.taking(200)             // change the time
+page.arrowNoted(text)        // tooltip on the arrow
+page.alsoFoundBy(slot)       // also show up when looking this up
+page.drawn(part)             // draw something extra
 ```
 
 ## Drawing with code
 
-For what no part can say, such as a turning mob or a bar that follows the mouse, there is `Painter`:
+If the parts aren't enough, say you want a spinning mob, use a `Painter`:
 
 <!-- code: paint -->
 ```java
@@ -83,6 +84,6 @@ screens.paint(ALTAR, new Painter() {
 });
 ```
 
-`behind` draws before everything else of the page, `over` after it. `click` hears clicks that hit no slot. You get the recipe, the page, its corner in the window and the mouse. It works on other mods' kinds and the game's too.
+`behind` draws under the page and `over` on top of it. `click` runs when the player clicks somewhere that isn't a slot. You get the recipe, the page, its position and the mouse position. Painters also work on tabs from vanilla and other mods.
 
-A painter that throws is switched off until the game starts again. The page stays.
+If your painter throws an error it's turned off until the game restarts. The page itself keeps working.

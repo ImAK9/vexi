@@ -1,8 +1,8 @@
 # Changing other pages
 
-A plugin can change what VEXI and other mods' plugins show: for a mod that adds to another, or for a pack.
+You can also change recipes from vanilla and other mods. Handy for addons and modpacks.
 
-## Adding to pages
+## Editing pages
 
 <!-- code: change -->
 ```java
@@ -10,11 +10,11 @@ recipes.change(Identifier.withDefaultNamespace("smelting"), (page, recipe, key) 
         page.plus(Component.literal("Also works on a magma block")));
 ```
 
-You get each page of the kind and return the one to show. Use the ways to [change a finished page](Pages#changing-a-finished-page). Several plugins can change the same kind, one after another.
+You get every page in that tab and return the one to show, usually with one of the [edit methods](Pages#editing-a-finished-page). If more than one plugin edits a tab, they run one after the other.
 
-`recipe` is what the kind's own plugin gave: its recipe object. For the game's kinds use `key`, the recipe's name on the server.
+`recipe` is whatever object that tab was made with. For vanilla tabs use `key` instead, that's the recipe's id.
 
-This runs away from the game's main thread and again each time a page is looked at, so it may only read, and must be quick.
+This doesn't run on the main thread, and it runs again whenever a page is opened. Only read data in there and keep it fast.
 
 ## Hiding
 
@@ -26,24 +26,26 @@ recipes.change(Identifier.withDefaultNamespace("stonecutting"), (page, recipe, k
         page.slots().getLast().items().getFirst().is(ItemTags.STAIRS) ? null : page);
 ```
 
-- `hide` leaves out one recipe, wherever it is shown.
-- `hideKind` leaves out a whole tab.
-- A `change` that returns `null` leaves out that recipe.
+- `hide` hides one recipe everywhere.
+- `hideKind` hides a whole tab.
+- Returning `null` in `change` hides that recipe.
 
-What is hidden is not in recipe trees or the planner either. It can still be made in the game: VEXI only shows.
+Hidden recipes are also left out of trees and the planner. Players can still craft them, this only changes what VEXI shows.
 
-## The ids
+## Ids
 
-| Kind | Id |
+| Tab | Id |
 |---|---|
-| Crafting, furnaces and the like | the recipe type's: `minecraft:crafting`, `minecraft:smelting`, `minecraft:blasting`, `minecraft:smoking`, `minecraft:campfire_cooking`, `minecraft:stonecutting`, `minecraft:smithing` |
+| Crafting, furnaces etc. | `minecraft:crafting`, `minecraft:smelting`, `minecraft:blasting`, `minecraft:smoking`, `minecraft:campfire_cooking`, `minecraft:stonecutting`, `minecraft:smithing` |
 | Brewing | `minecraft:brewing` |
-| What burns | `minecraft:fuel` |
-| Another mod's recipes | its recipe type's, or what its plugin says |
-| Texts | `vexi:about` |
-| Where ores lie, what blocks and mobs drop, what lies in chests | `vexi:ores`, `vexi:blocks`, `vexi:mobs`, `vexi:chests` |
-| What a multiblock is built from | `vexi:multiblock` |
+| Fuel | `minecraft:fuel` |
+| Info pages | `vexi:about` |
+| Ores | `vexi:ores` |
+| Block and mob drops | `vexi:blocks`, `vexi:mobs` |
+| Chest loot | `vexi:chests` |
+| Multiblock parts | `vexi:multiblock` |
+| Other mods | the recipe type's id, or whatever their plugin uses |
 
-To see all that are there, print `known.kinds()` in [`ready`](Asking-VEXI).
+Not sure? Print `known.kinds()` in [`ready`](Asking-VEXI) to see all of them.
 
-None of this reaches the tabs that come from JEI plugins through the bridge.
+You can't change tabs that come from a JEI plugin through the bridge.

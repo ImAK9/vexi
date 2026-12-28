@@ -1,20 +1,20 @@
 - [Home](Home)
 - [Getting started](Getting-started)
 
-**Your things**
+**Showing your stuff**
 - [Recipes](Recipes)
 - [Pages](Pages)
-- [Gas, mana and the like](Stuff)
+- [Gas, mana and other stuff](Stuff)
 - [Items](Items)
 
-**Your machines**
+**Your screens**
 - [Your screens](Screens)
 - [The + button](The-plus-button)
 - [Planner and trees](Planner-and-trees)
 
 **More**
 - [Changing other pages](Changing-pages)
-- [Asking VEXI](Asking-VEXI)
+- [Calling VEXI](Asking-VEXI)
 - [Sources](Sources)
 - [Coming from JEI or EMI](Coming-from-JEI-or-EMI)
 - [Testing and problems](Testing-and-problems)
