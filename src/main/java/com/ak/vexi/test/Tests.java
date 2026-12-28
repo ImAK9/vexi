@@ -48,6 +48,7 @@ public final class Tests {
         add("looks_from_chisels_files", ShelfTests::chisel);
         add("open_groups", ShelfTests::open);
         add("own_groups", ShelfTests::own);
+        add("preset_groups", ShelfTests::preset);
         add("border_of_a_group", ShelfTests::border);
         add("list_places", ShelfTests::places);
         add("machines_at_the_side", ShelfTests::side);

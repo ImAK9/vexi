@@ -59,7 +59,32 @@ A pack needs no plugin. Any resource pack can have files with groups, as `assets
 - `name` stands in the tooltip. It may be the key of a translation. Without it the first item's name does.
 - Of two groups with the same item the first takes it. They come before those of mods and of VEXI.
 
-Players make their own under Settings, List, Own groups. Those are kept in `config/vexi_groups.json` in the same form, so you can make groups in the game and copy that file into your pack. A player's own groups come before the pack's.
+### Changing groups that are there
+
+VEXI's own groups are only a preset. A pack can change each of them or turn it off:
+
+```json
+{
+  "groups": [
+    {"preset": "#minecraft:wooden_stairs", "items": ["minecraft:stone_stairs"], "without": ["minecraft:oak_stairs"]}
+  ],
+  "off": ["#minecraft:planks"]
+}
+```
+
+- `preset` is the group to change, `items` what is added to it and `without` what is taken out. All else stays in, also what a mod adds later.
+- `off` turns groups off. A file may have only this.
+
+You need not write any of it by hand. In the game, open Settings, List, Edit groups:
+
+| Click | On a group | On an item |
+| --- | --- | --- |
+| Left | change it | put it in or take it out |
+| Right | turn it off or on, or reset it if you changed it | |
+| Shift + left | open or close it | the same for all like it |
+| Shift + right | | the same for all of its mod |
+
+All of it is kept in `config/vexi_groups.json`, in the form above, so you can copy that file into your pack. What a player changes comes before what the pack does. With "Preset groups" set to Off, VEXI's and those of mods are gone, and the player's and the pack's stay.
 
 ## Variants
 

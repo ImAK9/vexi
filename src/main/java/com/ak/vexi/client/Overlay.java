@@ -76,7 +76,7 @@ final class Overlay {
     private int[] found = {};
     private @Nullable Shelf foundIn;
     private String foundFor = "";
-    private boolean together;
+    private boolean together, preset;
     /** Only what can be made now shows: these, for what was carried then. */
     private boolean making;
     private java.util.@Nullable BitSet can, foundWith;
@@ -354,10 +354,11 @@ final class Overlay {
             foundIn = shelf;
             foundFor = typed;
         }
-        boolean share = saved().alike && !picking && (typed.isBlank() && can == null || found.length > list.size());   // while searching, what fits on one page is shown one by one
+        boolean groups = picking && saved.own.editing() != null, share = groups || !picking && (typed.isBlank() && can == null || found.length > list.size());   // while searching, what fits on one page is shown one by one
         int own = saved.own.changes();
-        if (again || share != together || own != ownThen || folds != foldsThen)
-            cells = shelf.cells(found, share, share || saved.own.editing() != null ? saved.own.in(shelf) : null, picking ? Set.of() : saved.open);
+        if (again || share != together || saved.alike != preset || own != ownThen || folds != foldsThen)
+            cells = shelf.cells(found, share ? saved.own.in(shelf, saved.alike, groups) : null, saved.open);
+        preset = saved.alike;
         ownThen = own;
         foldsThen = folds;
         together = share;
@@ -442,16 +443,17 @@ final class Overlay {
         if (level != null) saved.grouped(level.registryAccess());
     }
 
-    /** What the player picks things for. */
-    private com.ak.vexi.book.Hidden picks() {
-        return saved.own.editing() != null ? saved.own.editing().things() : saved.hidden;
+    /** What is picked by now. */
+    private java.util.BitSet picked() {
+        Shelf shelf = ClientBook.book().shelf;
+        return saved.own.editing() != null ? saved.own.picked(shelf) : saved.hidden.of(shelf);
     }
 
     private boolean onDone(double mx, double my) {
         return picking && search != null && mx >= search.getX() + search.getWidth() + 2 && mx < search.getX() + search.getWidth() + 36 && my >= search.getY() && my < search.getY() + 16;
     }
 
-    /** A click on the list while picking: one thing, with Shift all that are like it, with the right button its whole mod. */
+    /** A click on the list while picking: one thing, with Shift all that are like it, with the right button its whole mod. For a group that needs Shift too. On a group: changes it, with Shift opens it, with the right button turns it off. */
     private boolean pick(double mx, double my, MouseButtonEvent e) {
         if (onDone(mx, my)) {
             click();
@@ -463,20 +465,31 @@ final class Overlay {
         if (at >= shown.length || e.button() > 1 || !carried().isEmpty()) return true;
         Shelf shelf = ClientBook.book().shelf;
         int thing = shown[at].cell.first();
-        click();
-        if (shown[at].cell.folds()) {   // another group of the player's: on with that one
-            saved.own.edit(saved.own.get(shown[at].cell.group()));
+        if (!shown[at].cell.folds() || e.button() == 1 || !e.hasShiftDown()) click();   // else fold does
+        if (shown[at].cell.folds()) {
+            String group = shown[at].cell.group();
+            if (e.button() == 0 && e.hasShiftDown()) {
+                fold(shown[at].cell);
+                return true;
+            }
+            if (e.button() == 0) saved.own.edit(group);
+            else if (saved.own.isChanged(group)) saved.own.reset(group);
+            else if (!saved.own.isOwn(group)) saved.own.flip(group);
             keepGroups();
             find();
             return true;
         }
-        if (e.button() == 1) picks().toggle(shelf, com.ak.vexi.book.Hidden.mod(shelf.item(thing)));
-        else picks().toggle(shelf, e.hasShiftDown() ? shelf.alike(thing) : new int[]{thing});
-        if (saved.own.editing() == null) saved.hid(Minecraft.getInstance().level.registryAccess());
-        else {
-            saved.own.changed();
+        String mod = com.ak.vexi.book.Hidden.mod(shelf.item(thing));
+        int[] things = e.hasShiftDown() ? shelf.alike(thing) : new int[]{thing};
+        if (saved.own.editing() == null) {
+            if (e.button() == 1) saved.hidden.toggle(shelf, mod);
+            else saved.hidden.toggle(shelf, things);
+            saved.hid(Minecraft.getInstance().level.registryAccess());
+        } else {
+            if (e.button() == 0) saved.own.pick(shelf, things);
+            else if (e.hasShiftDown()) saved.own.pick(shelf, mod);   // the right button alone is for groups: one missed must not fill this one
+            else return true;
             keepGroups();
-            find();
         }
         return true;
     }
@@ -513,9 +526,10 @@ final class Overlay {
             }
             g.nextStratum();   // the signs and the frame over every icon at once
             if (picking) {
-                java.util.BitSet picked = picks().of(ClientBook.book().shelf);
+                java.util.BitSet picked = picked();
                 boolean in = saved.own.editing() != null;
-                for (int i = 0; i < shown.length; i++) if (!shown[i].cell.folds() && picked.get(shown[i].cell.first())) {
+                for (int i = 0; i < shown.length; i++) if (shown[i].cell.group() != null && saved.own.isOff(shown[i].cell.group())) g.fill(list.xs()[i], list.ys()[i], list.xs()[i] + 18, list.ys()[i] + 18, 0xC0101010);
+                else if (!shown[i].cell.folds() && picked.get(shown[i].cell.first())) {
                     int x = list.xs()[i], y = list.ys()[i];
                     g.fill(x, y, x + 18, y + 18, in ? 0x5050C850 : 0xC0101010);
                     if (in) g.outline(x, y, 18, 18, 0xFF50C850);
@@ -600,12 +614,15 @@ final class Overlay {
             List<Component> under = new ArrayList<>();
             if (!saved.hints) more = 0;
             if (of != null && of.recipe() != null) under.add(Component.translatable("vexi.made_in", madeIn(of)).withStyle(ChatFormatting.GRAY));
-            if (picking && group != null) under.add(Component.translatable("vexi.group.change").withStyle(ChatFormatting.WHITE));
-            else if (picking && list.at(mx, my) >= 0) {
-                boolean in = saved.own.editing() != null, has = picks().has(tip);
+            if (picking && group != null) {
+                under.add(Component.translatable("vexi.group.change").withStyle(ChatFormatting.WHITE));
+                if (!saved.own.isOwn(group.group())) under.add(Component.translatable(saved.own.isChanged(group.group()) ? "vexi.group.reset" : saved.own.isOff(group.group()) ? "vexi.group.turn_on" : "vexi.group.turn_off").withStyle(ChatFormatting.GRAY));
+                under.add(Component.translatable("vexi.group.unfold").withStyle(ChatFormatting.GRAY));
+            } else if (picking && list.at(mx, my) >= 0) {
+                boolean in = saved.own.editing() != null, has = picked().get(shown[list.at(mx, my)].cell.first());
                 under.add(Component.translatable(in ? has ? "vexi.group.out" : "vexi.group.in" : has ? "vexi.hide.back" : "vexi.hide").withStyle(ChatFormatting.WHITE));
                 under.add(Component.translatable("vexi.hide.alike").withStyle(ChatFormatting.GRAY));
-                under.add(Component.translatable("vexi.hide.mod", ClientBook.modName(com.ak.vexi.book.Hidden.mod(tip))).withStyle(ChatFormatting.GRAY));
+                under.add(Component.translatable(in ? "vexi.group.mod" : "vexi.hide.mod", ClientBook.modName(com.ak.vexi.book.Hidden.mod(tip))).withStyle(ChatFormatting.GRAY));
             } else if (more > 0) under.add(group.part() == Shelf.Part.HEAD ? Component.translatable("vexi.less").withStyle(ChatFormatting.GRAY)
                     : (more < GroupTip.MOST ? Component.translatable("vexi.group.open") : Component.translatable("vexi.more", more + 1 - GroupTip.MOST)).withStyle(ChatFormatting.GRAY));
             else if (saved.hints && Creative.can(screen, saved.cheat)) under.add(Component.translatable(saved.cheat ? "vexi.take.click" : "vexi.take").withStyle(ChatFormatting.GRAY));
