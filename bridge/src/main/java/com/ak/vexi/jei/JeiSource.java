@@ -292,6 +292,9 @@ final class JeiSource implements Source {
         return null;
     }
 
+    /** JEI's second recipe for a sponge, dried with a bucket as the fuel: VEXI's own page says so. */
+    private static final String SPONGE = "/sponge_with_bucket";
+
     /** One of the game's own ways: only what VEXI does not have, and which of VEXI's are hidden in JEI. */
     private <R> Found joined(IRecipeCategory<R> category, boolean visible, Known book, List<IFocus<?>> focuses, IFocusGroup group) {
         IRecipeType<R> type = category.getRecipeType();
@@ -305,7 +308,7 @@ final class JeiSource implements Source {
         for (R r : seen) {
             if (r instanceof RecipeHolder<?> h) {
                 hidden.remove(h.id());
-                if (book.has(h.id())) continue;
+                if (book.has(h.id()) || h.id().identifier().getPath().equals(SPONGE)) continue;
             }
             if (r instanceof IJeiBrewingRecipe b && known(b, brews)) continue;
             more.add(r);
