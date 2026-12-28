@@ -44,6 +44,20 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
         return columns < 1 || rows < 1 ? NONE : of(right ? width - 8 - columns * CELL : 8, TOP, columns, rows, taken);
     }
 
+    /** As many rows as these things need, one empty, then so many rows for something of their own; without those if there is no room. */
+    public Places[] split(int things, int more) {
+        int first = 0;
+        while (first < rows && part(y, first, y + first * CELL).size() < things) first++;
+        int from = first == 0 ? 0 : first + 1;
+        if (from + more > rows) return new Places[]{this, NONE};
+        return new Places[]{part(y, first, y + first * CELL), part(y + from * CELL, more, y + (from + more) * CELL)};
+    }
+
+    private Places part(int from, int high, int to) {
+        int[] in = java.util.stream.IntStream.range(0, ys.length).filter(i -> ys[i] >= from && ys[i] < to).toArray();
+        return new Places(x, from, columns, high, java.util.Arrays.stream(in).map(i -> xs[i]).toArray(), java.util.Arrays.stream(in).map(i -> ys[i]).toArray());
+    }
+
     private static Places of(int x, int y, int columns, int rows, List<Area> taken) {
         List<int[]> free = new ArrayList<>(columns * rows);
         for (int r = 0; r < rows; r++)

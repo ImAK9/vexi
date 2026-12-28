@@ -45,6 +45,7 @@ public final class Tests {
         add("list_places", ShelfTests::places);
         add("machines_at_the_side", ShelfTests::side);
         add("what_can_be_made_now", ShelfTests::makeable);
+        add("hide_from_the_list", ShelfTests::hidden);
         add("take_in_creative", FillTests::creative);
         add("languages", LangTests::same);
         add("quick_on_big_lists", ShelfTests::quick);

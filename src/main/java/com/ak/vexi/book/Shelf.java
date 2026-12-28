@@ -96,6 +96,11 @@ public final class Shelf {
         return items[i];
     }
 
+    /** All that share a cell with this one, itself too. */
+    public int[] alike(int i) {
+        return groups[i] < 0 ? new int[]{i} : java.util.stream.IntStream.range(0, items.length).filter(n -> groups[n] == groups[i]).toArray();
+    }
+
     /** The number of this thing, else of the first of its item, or -1. */
     int at(ItemStack stack) {
         if (numbers == null) {

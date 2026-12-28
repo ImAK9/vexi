@@ -120,7 +120,10 @@ public final class ViewerClient {
             for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, CHEAT, PIN)) e.register(k);
         });
         modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
-        modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> e.register(PaceTip.Of.class, t -> new PaceTip(t.rows())));
+        modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> {
+            e.register(PaceTip.Of.class, t -> new PaceTip(t.rows()));
+            e.register(CardTip.Of.class, t -> new CardTip(t.card()));
+        });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (RenderTooltipEvent.GatherComponents e) -> Draw.nameOnce(e.getTooltipElements()));

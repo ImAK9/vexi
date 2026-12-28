@@ -205,6 +205,14 @@ final class Draw {
         g.fill(x + 13, y + 10, x + 14, y + 15, WHITE);
     }
 
+    /** The small star on a recipe that is a favourite, in the corner the + of {@link #many} is not in. */
+    static void star(GuiGraphicsExtractor g, int x, int y) {
+        for (int[] r : new int[][]{{3, 0, 4}, {2, 1, 5}, {0, 2, 7}, {1, 3, 6}, {1, 4, 6}, {1, 5, 3}, {4, 5, 6}}) {
+            g.fill(x + r[0], y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, 0xFF202020);
+            g.fill(x + r[0], y + r[1], x + r[2], y + r[1] + 1, 0xFFFFD83D);
+        }
+    }
+
     /** A scale at which text is smaller but its pixels stay whole. */
     static float small() {
         int gui = Minecraft.getInstance().getWindow().getGuiScale();

@@ -7,6 +7,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.book.Hidden;
 import com.ak.vexi.book.Makeable;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
@@ -95,6 +96,12 @@ final class ShelfTests {
                 check(h, x >= potions.x() + potions.w() || y >= potions.y() + potions.h() || y + 18 <= potions.y(), "a cell on the potion effects");
                 check(h, list.at(x, y) == i && list.at(x + 17.9, y + 17.9) == i, "the cell under the mouse is another");
             }
+            for (int kept : new int[]{0, 1, 9, fav.size()}) {   // what was looked up last, below the favourites with a row between
+                Places[] parts = fav.split(kept, 2);
+                int rows = fav.columns() == 0 ? 0 : (kept + fav.columns() - 1) / fav.columns(), from = rows == 0 ? 0 : rows + 1;
+                check(h, from + 2 > fav.rows() ? parts[0] == fav && parts[1] == Places.NONE : parts[0].size() == rows * fav.columns() && parts[1].size() == 2 * fav.columns() && parts[1].ys()[0] == fav.y() + from * 18, "split after " + kept + " in " + w + "x" + height);
+                for (int i = 0; i < parts[1].size(); i++) check(h, fav.at(parts[1].xs()[i], parts[1].ys()[i]) >= 0 && parts[1].at(parts[1].xs()[i] + 1, parts[1].ys()[i] + 1) == i && parts[0].at(parts[1].xs()[i], parts[1].ys()[i]) < 0, "a recent one is not where it should be");
+            }
             for (int i = 0; i < fav.size(); i++) check(h, fav.xs()[i] >= 0 && fav.xs()[i] + 18 <= left, "a favourite on the window");
             same(h, list.at(left, 100), -1, "a cell on the window");
         }
@@ -129,6 +136,43 @@ final class ShelfTests {
         check(h, Makeable.covers(page, List.of(new ItemStack(Items.GOLD_INGOT, 2), new ItemStack(Items.IRON_INGOT, 3), stick)), "gold for the second");
         check(h, !Makeable.covers(page, List.of(new ItemStack(Items.IRON_INGOT, 4), stick)), "four iron do for five");
         check(h, !Makeable.covers(page, List.of(new ItemStack(Items.IRON_INGOT, 9))), "without the stick");
+    }
+
+    /** Single things, all that are alike, whole mods, and one of a hidden mod shown again. */
+    static void hidden(GameTestHelper h) {
+        Shelf shelf = BookTests.game(h).shelf;
+        Hidden hidden = new Hidden();
+        int stone = number(shelf, new ItemStack(Items.STONE)), planks = number(shelf, new ItemStack(Items.OAK_PLANKS));
+        same(h, hidden.of(shelf).cardinality(), 0, "nothing hidden");
+        hidden.toggle(shelf, stone);
+        same(h, hidden.of(shelf).toString(), "{" + stone + "}", "stone hidden");
+        hidden.toggle(shelf, stone);
+        same(h, hidden.of(shelf).cardinality(), 0, "stone back");
+        int[] alike = shelf.alike(planks);
+        check(h, alike.length > 5 && Arrays.stream(alike).anyMatch(i -> i == planks), "planks alike: " + alike.length);
+        hidden.toggle(shelf, planks);
+        hidden.toggle(shelf, alike);   // one is hidden already: all of them now
+        same(h, hidden.of(shelf).cardinality(), alike.length, "all planks hidden");
+        hidden.toggle(shelf, alike);
+        same(h, hidden.of(shelf).cardinality(), 0, "all planks back");
+        int potion = Arrays.stream(shelf.find("potion of")).filter(i -> shelf.item(i).is(Items.POTION)).findFirst().orElseThrow();
+        hidden.toggle(shelf, potion);
+        same(h, hidden.of(shelf).toString(), "{" + potion + "}", "one potion of many");
+        long game = java.util.stream.IntStream.range(0, shelf.size()).filter(i -> Hidden.mod(shelf.item(i)).equals("minecraft")).count();
+        hidden.toggle(shelf, "minecraft");
+        same(h, (long) hidden.of(shelf).cardinality(), game, "a whole mod");
+        same(h, hidden.mods() + " " + hidden.plain().size() + " " + hidden.special().size(), "[minecraft] 0 0", "the mod stands for its things");
+        hidden.toggle(shelf, stone);
+        same(h, (long) hidden.of(shelf).cardinality(), game - 1, "stone alone back");
+        check(h, !hidden.of(shelf).get(stone) && hidden.mods().isEmpty(), "stone is still hidden");
+        hidden.toggle(shelf, "minecraft");
+        same(h, (long) hidden.of(shelf).cardinality(), game, "all of it again");
+        hidden.toggle(shelf, "minecraft");
+        same(h, hidden.of(shelf).cardinality(), 0, "all of it back");
+    }
+
+    private static int number(Shelf shelf, ItemStack stack) {
+        return java.util.stream.IntStream.range(0, shelf.size()).filter(i -> ItemStack.isSameItemSameComponents(shelf.item(i), stack)).findFirst().orElseThrow();
     }
 
     private static String made(GameTestHelper h, Book book, net.minecraft.world.inventory.AbstractContainerMenu menu, ItemStack... carried) {

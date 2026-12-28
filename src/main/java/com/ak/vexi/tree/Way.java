@@ -37,7 +37,7 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
     }
 
     /** The same, also what comes from nothing and what makes nothing but power. */
-    static @Nullable Way readAny(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, List<Work> works) {
+    public static @Nullable Way readAny(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, List<Work> works) {
         if (page.extra().from() != null) return null;
         List<Part> in = new ArrayList<>();
         List<Gives> out = new ArrayList<>(), left = new ArrayList<>();

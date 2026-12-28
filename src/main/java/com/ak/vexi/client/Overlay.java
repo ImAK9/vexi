@@ -8,6 +8,7 @@ import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import com.ak.vexi.tree.Thing;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -19,6 +20,8 @@ import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -46,8 +49,15 @@ final class Overlay {
     private List<Shelf.Cell> cells = List.of();
     private int page;
     private Shown[] shown = {};
-    private Draw.Icon[] favourites = {};
-    private Places list = Places.NONE, left = Places.NONE;
+    private Draw.Icon[] favourites = {}, recents = {};
+    /** beside: all the room on the favourites' side, which they share with what was looked up last. */
+    private Places list = Places.NONE, beside = Places.NONE, left = Places.NONE, recent = Places.NONE;
+    private List<Area> inTheWay = List.of();
+    /** The list is there to pick what it should not show. */
+    private boolean hiding;
+    /** The screen it was last beside, also while the settings are open over it. */
+    private @Nullable Screen before;
+    private int hiddenThen;
     /** The screen these places are for, and what was in the way. */
     private @Nullable Screen screen;
     private @Nullable Object placedFor;
@@ -75,6 +85,8 @@ final class Overlay {
         bus.addListener((ClientTickEvent.Post e) -> {
             Screen now = Minecraft.getInstance().screen;
             if (now == null) {
+                before = null;
+                hiding = false;
                 if (!saved().keepSearch && !typed.isEmpty()) {
                     typed = "";
                     page = 0;
@@ -91,6 +103,8 @@ final class Overlay {
             pressed = -1;
             putBack();
             if (search != null) search.setFocused(false);
+            var level = Minecraft.getInstance().level;
+            if (level != null) saved().closed(level.registryAccess());
         });
         bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
             saved().open(e.getPlayer().registryAccess());
@@ -258,23 +272,24 @@ final class Overlay {
             pressed = -1;
             putBack();
         }
-        screen = s;
+        screen = before = s;
         placedFor = around;
         int first = page * list.size();
         boolean onLeft = saved.listLeft;
         int bar = saved.searchBar;
         if (bar == 2 && bottom > s.height - 27) bar = 0;   // no room below the window
         list = Places.list(!onLeft, onLeft ? to : x + w, s.width, s.height, saved.columns, bar == 1 ? 43 : Places.TOP, bar == 0 ? Places.BOTTOM : 8, saved.part, taken);
-        left = saved.showFavourites ? Places.favourites(onLeft, onLeft ? x + w : to, s.width, s.height, saved.favouriteColumns, taken) : Places.NONE;
+        inTheWay = taken;
+        beside = saved.showFavourites || saved.showRecent ? Places.favourites(onLeft, onLeft ? x + w : to, s.width, s.height, saved.favouriteColumns, taken) : Places.NONE;
         page = list.size() == 0 ? 0 : first / list.size();   // what was at the top stays on the page
         Font font = Minecraft.getInstance().font;
         EditBox old = search;
-        if (making && !saved.buttons) {   // nothing left to switch it off with
+        if (making && (!saved.buttons || hiding)) {   // nothing left to switch it off with
             making = false;
             can = null;
         }
         int room = bar == 2 ? Math.min(176, s.width - 12) : list.width();
-        buttons = !saved.buttons ? 0 : room >= 108 ? 2 : room >= 72 ? 1 : 0;
+        buttons = hiding ? 2 : !saved.buttons ? 0 : room >= 108 ? 2 : room >= 72 ? 1 : 0;
         int barX = bar == 2 ? Math.clamp(x + (w - room) / 2, 6, s.width - 6 - room) : list.x(), barY = bar == 1 ? 22 : bar == 0 && saved.part < 4 ? list.y() + list.rows() * Places.CELL + 6 : s.height - 24;
         search = new EditBox(font, barX, barY, Math.max(20, room - buttons * 18), 16, Component.translatable("vexi.search"));
         search.setMaxLength(128);
@@ -328,18 +343,27 @@ final class Overlay {
     private void find() {
         popup = null;
         Shelf shelf = ClientBook.book().shelf;
-        boolean again = shelf != foundIn || !typed.equals(foundFor) || can != foundWith;
+        int hidden = hiding ? -1 : saved().hidden.changes();   // while picking them all are there
+        boolean again = shelf != foundIn || !typed.equals(foundFor) || can != foundWith || hidden != hiddenThen;
         if (again) {
-            found = shelf.find(typed);
+            found = search(shelf);
+            hiddenThen = hidden;
             if (can != null) found = java.util.Arrays.stream(found).filter(can::get).toArray();
             foundWith = can;
             foundIn = shelf;
             foundFor = typed;
         }
-        boolean share = saved().alike && (typed.isBlank() && can == null || found.length > list.size());   // while searching, what fits on one page is shown one by one
+        boolean share = saved().alike && !hiding && (typed.isBlank() && can == null || found.length > list.size());   // while searching, what fits on one page is shown one by one
         if (again || share != together) cells = shelf.cells(found, share);
         together = share;
         turn(0);
+    }
+
+    /** What fits what is typed, but for what is hidden. */
+    private int[] search(Shelf shelf) {
+        int[] all = shelf.find(typed);
+        java.util.BitSet gone = saved().hidden.of(shelf);
+        return hiding || gone.isEmpty() ? all : java.util.Arrays.stream(all).filter(i -> !gone.get(i)).toArray();
     }
 
     private int pages() {
@@ -360,9 +384,59 @@ final class Overlay {
     }
 
     private void favourites() {
-        List<ItemStack> all = saved().favourites;
-        favourites = new Draw.Icon[Math.min(all.size(), left.size())];
-        for (int i = 0; i < favourites.length; i++) favourites[i] = new Draw.Icon(all.get(i));
+        List<Saved.Favourite> all = saved().favourites;
+        int kept = saved.showFavourites ? all.size() : 0;
+        Places[] parts = !saved.showRecent || saved.recent.isEmpty() ? new Places[]{beside, Places.NONE} : beside.split(kept, 2);   // favourites come first if there is no room for both
+        left = saved.showFavourites ? parts[0] : Places.NONE;
+        recent = parts[1];
+        favourites = new Draw.Icon[Math.min(kept, left.size())];
+        for (int i = 0; i < favourites.length; i++) favourites[i] = new Draw.Icon(all.get(i).stack());
+        recents = new Draw.Icon[Math.min(saved.recent.size(), recent.size())];
+        for (int i = 0; i < recents.length; i++) recents[i] = new Draw.Icon(saved.recent.get(i));
+    }
+
+    /** This was looked up. */
+    void looked(ItemStack stack) {
+        saved().looked(stack);
+        favourites();
+    }
+
+    /** Whether the list was beside this screen, so that things can be hidden from it. */
+    boolean canHide(@Nullable Screen over) {
+        return over != null && over == before && isOn() && !failed;
+    }
+
+    /** Starts or ends picking what the list should not show. */
+    void hide(boolean on) {
+        hiding = on;
+        making = false;
+        can = null;
+        popup = null;
+        placedFor = null;
+        if (screen != null) place(screen);
+    }
+
+    private boolean onDone(double mx, double my) {
+        return hiding && search != null && mx >= search.getX() + search.getWidth() + 2 && mx < search.getX() + search.getWidth() + 36 && my >= search.getY() && my < search.getY() + 16;
+    }
+
+    /** A click on the list while picking: one thing, with Shift all that are like it, with the right button its whole mod. */
+    private boolean pick(double mx, double my, MouseButtonEvent e) {
+        if (onDone(mx, my)) {
+            click();
+            hide(false);
+            return true;
+        }
+        int at = list.at(mx, my);
+        if (at < 0) return false;
+        if (at >= shown.length || e.button() > 1 || !carried().isEmpty()) return true;
+        Shelf shelf = ClientBook.book().shelf;
+        int thing = shown[at].cell.first();
+        if (e.button() == 1) saved.hidden.toggle(shelf, com.ak.vexi.book.Hidden.mod(shelf.item(thing)));
+        else saved.hidden.toggle(shelf, e.hasShiftDown() ? shelf.alike(thing) : new int[]{thing});
+        saved.hid(Minecraft.getInstance().level.registryAccess());
+        click();
+        return true;
     }
 
     // ---- drawing ----
@@ -379,6 +453,7 @@ final class Overlay {
         long now = net.minecraft.util.Util.getMillis();
         ItemStack tip = ItemStack.EMPTY;
         int more = 0;
+        Saved.Favourite of = null;
         boolean free = popup == null;
         if (list.size() > 0) {
             int mid = list.x() + list.width() / 2;
@@ -394,6 +469,10 @@ final class Overlay {
                 shown[i].icon.draw(g, x + 1, y + 1, now);
             }
             g.nextStratum();   // the signs and the frame over every icon at once
+            if (hiding) {
+                java.util.BitSet gone = saved.hidden.of(ClientBook.book().shelf);
+                for (int i = 0; i < shown.length; i++) if (gone.get(shown[i].cell.first())) g.fill(list.xs()[i], list.ys()[i], list.xs()[i] + 18, list.ys()[i] + 18, 0xC0101010);
+            }
             for (int i = 0; i < shown.length; i++) if (shown[i].cell.many()) Draw.many(g, list.xs()[i] + 1, list.ys()[i] + 1);
             int framed = popup != null ? popup.cell : at;
             if (framed >= 0 && framed < shown.length) g.outline(list.xs()[framed], list.ys()[framed], 18, 18, Draw.WHITE);
@@ -403,8 +482,20 @@ final class Overlay {
             }
             if (cells.isEmpty() && ClientBook.book().shelf.size() > 0) g.centeredText(font, Component.translatable(making ? "vexi.nothing_to_make" : "vexi.nothing_found"), mid, list.y() + 6, 0xFFA8A8A8);
             search.extractRenderState(g, mx, my, 0);
-            int over = free ? button(mx, my) : -1;
-            for (int i = 0; i < buttons; i++) {
+            int over = free && !hiding ? button(mx, my) : -1;
+            if (hiding) {
+                int x = search.getX() + search.getWidth() + 2, y = search.getY();
+                boolean on = onDone(mx, my);
+                g.fill(x, y, x + 34, y + 16, on ? Draw.WHITE : 0xFFA0A0A0);
+                g.fill(x + 1, y + 1, x + 33, y + 15, 0xFF2F6B2F);
+                Component done = net.minecraft.network.chat.CommonComponents.GUI_DONE;
+                float k = font.width(done) <= 30 ? 1 : Math.max(0.5F, 30F / font.width(done));
+                g.pose().pushMatrix();
+                g.pose().translate(x + 17 - font.width(done) * k / 2 + 0.5F, y + 8 - 4 * k);
+                g.pose().scale(k, k);
+                g.text(font, done, 0, 0, Draw.WHITE);
+                g.pose().popMatrix();
+            } else for (int i = 0; i < buttons; i++) {
                 int x = search.getX() + search.getWidth() + 2 + i * 18, y = search.getY();
                 Draw.dark(g, x, y, i == 0 ? making : saved.cheat && Creative.can(screen, true), i == over);   // green while a click takes things
                 if (i == 0) {
@@ -428,6 +519,25 @@ final class Overlay {
             g.nextStratum();
             g.outline(left.xs()[at], left.ys()[at], 18, 18, Draw.WHITE);
             tip = favourites[at].stack;
+            of = saved.favourites.get(at);
+        }
+        boolean starred = false;
+        for (int i = 0; i < favourites.length; i++) if (saved.favourites.get(i).recipe() != null) {
+            if (!starred) g.nextStratum();   // over the icons
+            starred = true;
+            Draw.star(g, left.xs()[i], left.ys()[i]);
+        }
+        for (int i = 0; i < recents.length; i++) recents[i].draw(g, recent.xs()[i] + 1, recent.ys()[i] + 1, now);
+        if (recents.length > 0) {
+            Component name = Component.translatable("vexi.recent");
+            Area there = new Area(recent.x() + 1, recent.y() - 11, font.width(name), 10);
+            if (inTheWay.stream().noneMatch(t -> t.x() < there.x() + there.w() && t.x() + t.w() > there.x() && t.y() < there.y() + there.h() && t.y() + t.h() > there.y())) g.text(font, name, there.x(), there.y(), 0xFFA8A8A8);
+            int on = free ? recent.at(mx, my) : -1;
+            if (on >= 0 && on < recents.length) {
+                g.nextStratum();
+                g.outline(recent.xs()[on], recent.ys()[on], 18, 18, Draw.WHITE);
+                tip = recents[on].stack;
+            }
         }
         if (popup != null) {
             g.nextStratum();
@@ -437,14 +547,46 @@ final class Overlay {
             drag(g, mx, my, now);
             return;
         }
+        if (of == null) card(null);
         if (tip.isEmpty() && free) hint(g, mx, my);
         if (!tip.isEmpty() && carried().isEmpty()) {
             List<Component> under = new ArrayList<>();
             if (!saved.hints) more = 0;
-            if (more > 0) under.add(Component.translatable("vexi.more", more).withStyle(ChatFormatting.GRAY));
+            if (of != null && of.recipe() != null) under.add(Component.translatable("vexi.made_in", madeIn(of)).withStyle(ChatFormatting.GRAY));
+            if (hiding && list.at(mx, my) >= 0) {
+                under.add(Component.translatable(saved.hidden.has(tip) ? "vexi.hide.back" : "vexi.hide").withStyle(ChatFormatting.WHITE));
+                under.add(Component.translatable("vexi.hide.alike").withStyle(ChatFormatting.GRAY));
+                under.add(Component.translatable("vexi.hide.mod", ClientBook.modName(com.ak.vexi.book.Hidden.mod(tip))).withStyle(ChatFormatting.GRAY));
+            } else if (more > 0) under.add(Component.translatable("vexi.more", more).withStyle(ChatFormatting.GRAY));
             else if (saved.hints && Creative.can(screen, saved.cheat)) under.add(Component.translatable(saved.cheat ? "vexi.take.click" : "vexi.take").withStyle(ChatFormatting.GRAY));
-            Draw.show(g, font, tip, Draw.tooltip(tip, under.toArray(Component[]::new)), mx, my);
+            if (card(of) != null) {
+                List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
+                for (Component line : Draw.tooltip(tip, under.toArray(Component[]::new))) all.add(Either.left(line));
+                all.add(Math.min(2, all.size()), Either.right(new CardTip.Of(card)));   // under its name and what makes it
+                g.setComponentTooltipFromElementsForNextFrame(font, all, mx, my, tip);
+            } else Draw.show(g, font, tip, Draw.tooltip(tip, under.toArray(Component[]::new)), mx, my);
         }
+    }
+
+    /** The recipe that is drawn in the tooltip, made once for as long as the mouse is on it. */
+    private RecipeScreen.@Nullable Card card;
+    private @Nullable Object cardOf, cardIn;
+
+    private RecipeScreen.@Nullable Card card(Saved.@Nullable Favourite of) {
+        if (of == null || of.recipe() == null) {
+            card = null;
+            cardOf = null;
+        } else if (cardOf != of || cardIn != ClientBook.book()) {
+            cardOf = of;
+            cardIn = ClientBook.book();
+            card = RecipeScreen.card(of);
+        }
+        return card;
+    }
+
+    private static Component madeIn(Saved.Favourite f) {
+        for (var k : ClientBook.book().kinds()) if (k.id().equals(f.tab())) return k.title();
+        return f.station().isEmpty() ? Component.literal(ClientBook.modName(f.tab().getNamespace())) : f.station().getHoverName();
     }
 
     /** Where it may go lights up, and it hangs on the mouse. */
@@ -541,6 +683,7 @@ final class Overlay {
 
     private boolean press(MouseButtonEvent e, boolean twice) {
         double mx = e.x(), my = e.y();
+        if (hiding && pick(mx, my, e)) return true;   // before a click takes, sends or drags it
         boolean carrying = !carried().isEmpty();
         ItemStack wanted = given(mx, my, e);
         if (!wanted.isEmpty()) {
@@ -584,10 +727,19 @@ final class Overlay {
                 return true;   // an empty cell too: a click that misses an icon must not throw away what is carried
             }
         }
+        int again = recent.at(mx, my);
+        if (again >= 0 && again < recents.length) {
+            ItemStack stack = recents[again].stack;
+            if (!carrying) take(stack, e, () -> look(stack, e.button()));
+            return true;
+        }
         int at = left.at(mx, my);
         if (at < 0 || at >= favourites.length) return e.button() == 0 && !carrying && ViewerClient.arrow(screen, mx, my);
-        ItemStack favourite = favourites[at].stack;
-        if (!carrying) take(favourite, e, () -> look(favourite, e.button()));
+        Saved.Favourite favourite = saved.favourites.get(at);
+        if (!carrying) take(favourite.stack(), e, () -> {
+            if (favourite.recipe() != null && e.button() == 0) RecipeScreen.open(favourite);
+            else look(favourite.stack(), e.button());
+        });
         return true;
     }
 
@@ -664,6 +816,10 @@ final class Overlay {
             popup = null;
             return true;
         }
+        if (hiding && e.isEscape() && !typing(screen)) {
+            hide(false);
+            return true;
+        }
         if (!typing(screen)) return false;
         if (e.isEscape() || e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) search.setFocused(false);
         else search.keyPressed(e);
@@ -703,7 +859,7 @@ final class Overlay {
 
     List<ItemStack> filtered() {
         Shelf shelf = ClientBook.book().shelf;
-        return java.util.Arrays.stream(foundIn == shelf ? found : shelf.find(typed)).mapToObj(shelf::item).toList();
+        return java.util.Arrays.stream(foundIn == shelf ? found : search(shelf)).mapToObj(shelf::item).toList();
     }
 
     String text() {
@@ -748,6 +904,7 @@ final class Overlay {
         }
         boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), favourite = ViewerClient.FAVOURITE.isActiveAndMatches(key), tree = ViewerClient.TREE.isActiveAndMatches(key);
         if (!recipes && !uses && !favourite && !tree) return false;
+        if (favourite) return keep(s);
         Ask under = under(s);
         if (tree) {
             TreeScreen.open(under == null || under.isEmpty() ? null : Thing.of(under));
@@ -756,13 +913,27 @@ final class Overlay {
         if (under == null || under.isEmpty()) {
             Minecraft mc = Minecraft.getInstance();
             double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
-            return !favourite && (s instanceof RecipeScreen r ? r.look(mx, my, uses) : ViewerClient.look(s, mx, my, uses));
+            return s instanceof RecipeScreen r ? r.look(mx, my, uses) : ViewerClient.look(s, mx, my, uses);
         }
-        if (!favourite) RecipeScreen.open(under, uses);
-        else if (!under.stack().isEmpty()) {
-            saved().toggle(under.stack(), Minecraft.getInstance().level.registryAccess());
-            favourites();
+        RecipeScreen.open(under, uses);
+        return true;
+    }
+
+    /** Adds what the mouse is on to the favourites or takes it away: on what a recipe makes, that recipe; else the thing. */
+    private boolean keep(Screen s) {
+        Minecraft mc = Minecraft.getInstance();
+        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        int at = popup == null ? left.at(mx, my) : -1;
+        Saved.Favourite f = at >= 0 && at < favourites.length ? saved.favourites.get(at) : mine(mx, my) == null && s instanceof RecipeScreen r ? r.favourite(mx, my) : null;
+        if (f == null) {
+            Ask under = under(s);
+            if (under == null || under.isEmpty()) return false;
+            if (under.stack().isEmpty()) return true;
+            f = Saved.Favourite.of(under.stack());
         }
+        saved().toggle(f, mc.level.registryAccess());
+        favourites();
+        if (s instanceof RecipeScreen r) r.again();
         return true;
     }
 
@@ -770,6 +941,8 @@ final class Overlay {
         if (popup != null) return Ask.of(popup.at(mx, my));
         int at = list.at(mx, my);
         if (at >= 0 && at < shown.length) return Ask.of(shown[at].icon.stack);
+        at = recent.at(mx, my);
+        if (at >= 0 && at < recents.length) return Ask.of(recents[at].stack);
         at = left.at(mx, my);
         return at >= 0 && at < favourites.length ? Ask.of(favourites[at].stack) : null;
     }

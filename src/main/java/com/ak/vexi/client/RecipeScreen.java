@@ -95,6 +95,7 @@ final class RecipeScreen extends Screen {
     private static final class Tab {
         private static final int KEEP = 64;
         final @Nullable Kind<?> kind;
+        final Identifier id;
         final Component title;
         final List<ItemStack> stations;
         private final Draw.Icon icon;
@@ -116,6 +117,7 @@ final class RecipeScreen extends Screen {
 
         Tab(Kind<?> kind, int[] own) {
             this.kind = kind;
+            id = kind.id();
             title = kind.title();
             stations = kind.stations();
             icon = new Draw.Icon(kind.icon());
@@ -125,6 +127,7 @@ final class RecipeScreen extends Screen {
 
         Tab(Source.Found found) {
             kind = null;
+            id = found.id();
             title = found.title();
             stations = found.stations();
             icon = new Draw.Icon(stations.isEmpty() ? ItemStack.EMPTY : stations.getFirst());
@@ -171,6 +174,35 @@ final class RecipeScreen extends Screen {
 
         @Nullable ResourceKey<Recipe<?>> key(int i) {
             return i < own.length ? ClientBook.book().key(own[i]) : null;
+        }
+
+        /** What it takes and makes, the same after the game starts again; null if it is no recipe or nobody knows. */
+        private @Nullable Way read(int i) {
+            try {
+                Page p = recipe(i).contents();
+                return p == null ? null : Way.readAny(id, title, station(), key(i) == null ? null : key(i).identifier(), p, List.of());
+            } catch (RuntimeException | LinkageError e) {
+                Viewer.LOG.error("A recipe of {} can not be a favourite", id, e);
+                return null;
+            }
+        }
+
+        private ItemStack station() {
+            return stations.isEmpty() ? ItemStack.EMPTY : stations.getFirst();
+        }
+
+        private static final int LOOKED_AT = 500;
+
+        /** Where a favourite is among its recipes, or -1. Those without a name must be made to be told apart, so not all of very many. */
+        int find(String recipe) {
+            int made = 0;
+            for (int i = 0; i < count(); i++) {
+                if (key(i) != null) {
+                    if (recipe.equals(id + "|" + key(i).identifier())) return i;
+                } else if (made++ >= LOOKED_AT) return -1;
+                else if (read(i) instanceof Way w && w.id().equals(recipe)) return i;
+            }
+            return -1;
         }
 
         /** How fast its machines make one of its recipes. */
@@ -246,7 +278,7 @@ final class RecipeScreen extends Screen {
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
-    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way, Pace pace, int under) {
+    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way, Pace pace, int under, List<ItemStack> kept) {
         int plusX() {
             return x + page.width() + 8;
         }
@@ -258,6 +290,10 @@ final class RecipeScreen extends Screen {
         /** Under the +, or in its place. */
         int treeY() {
             return offer == null ? y + (page.height() - 13) / 2 : plusY() + 16;
+        }
+
+        Shown at(int x, int y) {
+            return new Shown(page, live, painters, recipe, x, y, icons, fixed, lines, offer, way, pace, under, kept);
         }
 
         Painter.Shown painted(double mx, double my) {
@@ -316,6 +352,92 @@ final class RecipeScreen extends Screen {
         if (!ask.isEmpty()) open(new Look(ask, null, null, uses));
     }
 
+    /** A recipe that is a favourite: the page it is on, or the thing's recipes if it is gone. */
+    static void open(Saved.Favourite favourite) {
+        open(Ask.of(favourite.stack()), false);
+        if (Minecraft.getInstance().screen instanceof RecipeScreen r && !r.look.uses) r.find(favourite);
+    }
+
+    private void find(Saved.Favourite favourite) {
+        for (int t = 0; t < tabs.size(); t++) {
+            if (!tabs.get(t).id.equals(favourite.tab())) continue;
+            int at = tabs.get(t).find(favourite.recipe());
+            if (at < 0) return;
+            look.tab = t;
+            look.first = at;
+            lay();
+            return;
+        }
+    }
+
+    /** The recipe under the mouse as a favourite if the mouse is on what it makes, else null. */
+    Saved.@Nullable Favourite favourite(double mx, double my) {
+        Ask thing = under(mx, my);
+        if (thing == null || thing.stack().isEmpty()) return null;
+        for (int n = 0; n < shown.size(); n++) {
+            Shown s = shown.get(n);
+            if (!s.on(mx, my)) continue;
+            Tab tab = tabs.get(look.tab);
+            Way way = tab.read(look.first + n);
+            if (way == null || (s.live == null ? s.page.slots().stream().noneMatch(o -> o.role() == Slot.Role.OUT && over(mx, my, s.x + o.x(), s.y + o.y(), o.size())) : way.makes(Thing.of(thing)) <= 0)) return null;
+            return new Saved.Favourite(thing.stack().copyWithCount(1), way.id(), tab.id, tab.station());
+        }
+        return null;
+    }
+
+    /** One recipe as this window shows it, drawn elsewhere: in the tooltip of a favourite. */
+    static final class Card {
+        private final RecipeScreen window;
+        private final int empty;
+        private Shown shown;
+        final int wide, high;
+
+        private Card(RecipeScreen window, Tab tab, int at) {
+            this.window = window;
+            Page p = tab.page(at);
+            empty = tab.recipe(at).live() == null ? Places.empty(p) : 0;
+            wide = p.width() - empty + 16;
+            window.tabs = List.of(tab);
+            window.mixed = new boolean[1];
+            window.wide = window.widest = wide;
+            window.since = Util.getMillis();
+            shown = window.show(tab, at, 0, 0, window.lines(p), null, null, List.of());
+            high = tall(p, shown.lines) + shown.under + 13;
+        }
+
+        void draw(GuiGraphicsExtractor g, int x, int y) {
+            Draw.panel(g, x, y, wide, high);
+            window.left = x;
+            shown = shown.at(x + 8 - empty, y + 6);
+            if (shown.live != null) shown.live.place(shown.x, shown.y);
+            window.recipe(g, shown, -9999, -9999, Util.getMillis());
+        }
+    }
+
+    /** The whole recipe of a favourite, or null if it is gone. */
+    static @Nullable Card card(Saved.Favourite favourite) {
+        Ask ask = Ask.of(favourite.stack());
+        for (Tab t : tabs(ClientBook.book().recipes(ask), ViewerClient.find(ask, false))) {
+            if (!t.id.equals(favourite.tab())) continue;
+            int at = t.find(favourite.recipe());
+            return at < 0 ? null : new Card(new RecipeScreen(null, null, new Look(ask, null, null, false)), t, at);
+        }
+        return null;
+    }
+
+    /** What of this recipe is a favourite. */
+    private static List<ItemStack> kept(Tab tab, int i) {
+        List<Saved.Favourite> all = ViewerClient.OVERLAY.saved().favourites.stream().filter(f -> f.recipe() != null && tab.id.equals(f.tab())).toList();
+        if (all.isEmpty()) return List.of();
+        Way way = tab.read(i);
+        return way == null ? List.of() : all.stream().filter(f -> f.recipe().equals(way.id())).map(Saved.Favourite::stack).toList();
+    }
+
+    /** The favourites changed. */
+    void again() {
+        lay();
+    }
+
     static void open(Kind<?> kind) {
         open(new Look(NOTHING, kind, null, true));
     }
@@ -340,6 +462,7 @@ final class RecipeScreen extends Screen {
 
     private static void open(Look look) {
         Minecraft mc = Minecraft.getInstance();
+        ViewerClient.OVERLAY.looked(look.ask.stack());
         if (mc.screen instanceof RecipeScreen r) {
             if (r.look.same(look)) return;
             r.back.push(r.look);
@@ -535,22 +658,25 @@ final class RecipeScreen extends Screen {
         List<Shown> all = new ArrayList<>();
         for (int n = 0; n < pages.size(); n++) {
             Page p = pages.get(n);
-            Filler.Offer offer = offers.get(n);
-            Draw.Icon[][] icons = new Draw.Icon[p.slots().size()][];
-            int[] fixed = new int[icons.length];
-            for (int s = 0; s < icons.length; s++) {
-                Slot slot = p.slots().get(s);
-                icons[s] = slot.items().stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
-                fixed[s] = look.kind != null || look.topic != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
-            }
-            Source.Live live = tab.recipe(look.first + n).live();
-            if (live != null) live.place(x, y);
-            Object own = tab.own(look.first + n);
-            int under = own == null ? 0 : tab.under(p.height());
-            all.add(new Shown(p, live, own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines.get(n), offer, ways.get(n), tab.pace(look.first + n), under));
-            y += tall(p, lines.get(n)) + under + gap(p);
+            Shown one = show(tab, look.first + n, x, y, lines.get(n), offers.get(n), ways.get(n), kept(tab, look.first + n));
+            if (one.live != null) one.live.place(x, y);
+            all.add(one);
+            y += tall(p, lines.get(n)) + one.under + gap(p);
         }
         shown = all;
+    }
+
+    private Shown show(Tab tab, int i, int x, int y, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way, List<ItemStack> kept) {
+        Page p = tab.page(i);
+        Draw.Icon[][] icons = new Draw.Icon[p.slots().size()][];
+        int[] fixed = new int[icons.length];
+        for (int s = 0; s < icons.length; s++) {
+            Slot slot = p.slots().get(s);
+            icons[s] = slot.items().stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
+            fixed[s] = look.kind != null || look.topic != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
+        }
+        Object own = tab.own(i);
+        return new Shown(p, tab.recipe(i).live(), own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines, offer, way, tab.pace(i), own == null ? 0 : tab.under(p.height()), kept);
     }
 
     /** How high each recipe of a tab is with its texts, and what is between it and the one before. */
@@ -771,6 +897,7 @@ final class RecipeScreen extends Screen {
             }
         }
         many(g, s);
+        stars(g, s);
         extra(g, s, mx, my);
         paint(g, s, (painter, page) -> painter.over(g, page), mx, my);
         for (int i = 0; i < s.lines.size(); i++) {
@@ -806,6 +933,14 @@ final class RecipeScreen extends Screen {
             int in = slot.big() ? 5 : 1;
             Draw.many(g, s.x + slot.x() + in, s.y + slot.y() + in - (slot.mark() != null || slot.count() > 1 ? 10 : 0));   // a number has the lower corner
         }
+    }
+
+    /** On what a favourite recipe makes; beside a page that draws itself. */
+    private static void stars(GuiGraphicsExtractor g, Shown s) {
+        if (s.kept.isEmpty()) return;
+        g.nextStratum();
+        if (s.live != null) Draw.star(g, s.plusX() + 3, (s.offer != null || s.way == null ? s.plusY() : s.treeY()) - 10);
+        else for (Slot slot : s.page.slots()) if (slot.role() == Slot.Role.OUT && slot.items().stream().anyMatch(o -> s.kept.stream().anyMatch(k -> ItemStack.isSameItemSameComponents(o, k)))) Draw.star(g, s.x + slot.x() + 1, s.y + slot.y() + 1);
     }
 
     /** Another mod draws here: what goes wrong stays here. */
@@ -924,6 +1059,8 @@ final class RecipeScreen extends Screen {
         if (slot.items().size() > 1) extra.add(Component.translatable("vexi.any_of", slot.items().size()).withStyle(ChatFormatting.GRAY));
         if (slot.role() == Slot.Role.KEPT && slot.note() == null) extra.add(Component.translatable("vexi.kept").withStyle(ChatFormatting.GRAY));
         if (slot.note() != null) extra.add(slot.note().copy().withStyle(ChatFormatting.GRAY));
+        if (item != null && slot.role() == Slot.Role.OUT && ViewerClient.OVERLAY.saved().hints && !ViewerClient.FAVOURITE.isUnbound() && of.page.extra().from() == null)
+            extra.add(Component.translatable(of.kept.stream().anyMatch(k -> ItemStack.isSameItemSameComponents(k, item.stack)) ? "vexi.recipe.forget" : "vexi.recipe.keep", ViewerClient.FAVOURITE.getTranslatedKeyMessage()).withStyle(ChatFormatting.GRAY));
         ResourceKey<Recipe<?>> id = slot.role() == Slot.Role.OUT && ViewerClient.OVERLAY.saved().ids ? tabs.get(look.tab).key(look.first + shown.indexOf(of)) : null;
         if (id != null) extra.add(Component.literal(id.identifier().toString()).withStyle(ChatFormatting.DARK_GRAY));
         if (item == null) g.setComponentTooltipForNextFrame(font, Draw.tooltip(Ask.of(slot, ItemStack.EMPTY), slot.stuff() != null ? slot.stuff().name() : slot.fluid().getHoverName(), extra), mx, my);

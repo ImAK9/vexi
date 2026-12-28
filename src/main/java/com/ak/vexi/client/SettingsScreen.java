@@ -97,6 +97,11 @@ final class SettingsScreen extends Screen {
                 either("cheat", "on", "off", () -> saved.cheat, v -> saved.cheat = v, usual.cheat);
                 either("mod_names", "shown", "hidden", () -> saved.modNames, v -> saved.modNames = v, usual.modNames);
                 either("hints", "shown", "hidden", () -> saved.hints, v -> saved.hints = v, usual.hints);
+                either("recent", "shown", "hidden", () -> saved.showRecent, v -> saved.showRecent = v, usual.showRecent);
+                if (ViewerClient.OVERLAY.canHide(parent)) rows.add(new Row(word("hide"), tip("hide"), () -> word("pick"), by -> {
+                    onClose();
+                    ViewerClient.OVERLAY.hide(true);
+                }, false, () -> {}));   // the usual settings bring nothing back
             }
             case RECIPES -> {
                 either("size", "as_needed", "always_large", () -> !saved.large, v -> saved.large = !v, !usual.large);
@@ -133,7 +138,7 @@ final class SettingsScreen extends Screen {
             rows(t);
             for (Row r : rows) names = Math.max(names, font.width(r.name));
         }
-        for (String s : List.of("shown", "hidden", "together", "apart", "kept", "cleared", "on", "off", "as_needed", "always_large", "moving", "still", "counted", "not_counted", "first_row", "whole", "right", "left", "press", "pin_back.0", "pin_back.1", "pin_back.2", "height.2", "height.3", "height.4", "search_bar.0", "search_bar.1", "search_bar.2"))
+        for (String s : List.of("shown", "hidden", "together", "apart", "kept", "cleared", "on", "off", "as_needed", "always_large", "moving", "still", "counted", "not_counted", "first_row", "whole", "right", "left", "press", "pick", "pin_back.0", "pin_back.1", "pin_back.2", "height.2", "height.3", "height.4", "search_bar.0", "search_bar.1", "search_bar.2"))
             button = Math.max(button, font.width(word(s)) + 12);
         for (KeyMapping k : keys) button = Math.max(button, font.width(k.getTranslatedKeyMessage()) + 12);
         int heads = 14;
