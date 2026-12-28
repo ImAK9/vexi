@@ -7,7 +7,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -32,19 +32,31 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
      * @param size   how many blocks a vein in solid stone has on average, 0 if that is not known
      * @param biomes the only biomes it is in, none if it is in most of the dimension
      */
-    public record Ore(Identifier dimension, List<Item> blocks, List<ItemStack> gives, int bottom, int top, int from, List<Integer> amounts, float veins, float size, List<Identifier> biomes) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Ore> CODEC = StreamCodec.composite(
-                Identifier.STREAM_CODEC, Ore::dimension, ByteBufCodecs.registry(Registries.ITEM).apply(ByteBufCodecs.list()), Ore::blocks, ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), Ore::gives,
-                ByteBufCodecs.VAR_INT, Ore::bottom, ByteBufCodecs.VAR_INT, Ore::top, ByteBufCodecs.VAR_INT, Ore::from, ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()), Ore::amounts,
-                ByteBufCodecs.FLOAT, Ore::veins, ByteBufCodecs.FLOAT, Ore::size, Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), Ore::biomes, Ore::new);
+    public record Ore(ResourceLocation dimension, List<Item> blocks, List<ItemStack> gives, int bottom, int top, int from, List<Integer> amounts, float veins, float size, List<ResourceLocation> biomes) {
+        private static final StreamCodec<RegistryFriendlyByteBuf, List<Item>> ITEMS = ByteBufCodecs.registry(Registries.ITEM).apply(ByteBufCodecs.list());
+        private static final StreamCodec<RegistryFriendlyByteBuf, List<ItemStack>> GIVES = ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list());
+        private static final StreamCodec<io.netty.buffer.ByteBuf, List<Integer>> AMOUNTS = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list());
+        private static final StreamCodec<io.netty.buffer.ByteBuf, List<ResourceLocation>> BIOMES = ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list());
+        static final StreamCodec<RegistryFriendlyByteBuf, Ore> CODEC = StreamCodec.of((buf, o) -> {
+            buf.writeResourceLocation(o.dimension);
+            ITEMS.encode(buf, o.blocks);
+            GIVES.encode(buf, o.gives);
+            buf.writeVarInt(o.bottom);
+            buf.writeVarInt(o.top);
+            buf.writeVarInt(o.from);
+            AMOUNTS.encode(buf, o.amounts);
+            buf.writeFloat(o.veins);
+            buf.writeFloat(o.size);
+            BIOMES.encode(buf, o.biomes);
+        }, buf -> new Ore(buf.readResourceLocation(), ITEMS.decode(buf), GIVES.decode(buf), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), AMOUNTS.decode(buf), buf.readFloat(), buf.readFloat(), BIOMES.decode(buf)));
     }
 
     public enum Where { BLOCK, MOB, CHEST }
 
     /** A block, a mob or a chest and all it gives. id: the block's, the mob's or the loot table's. */
-    public record Source(Where where, Identifier id, List<Loot> loot) {
+    public record Source(Where where, ResourceLocation id, List<Loot> loot) {
         static final StreamCodec<RegistryFriendlyByteBuf, Source> CODEC = StreamCodec.composite(
-                ByteBufCodecs.idMapper(i -> Where.values()[i], Where::ordinal), Source::where, Identifier.STREAM_CODEC, Source::id, Loot.CODEC.apply(ByteBufCodecs.list()), Source::loot, Source::new);
+                ByteBufCodecs.idMapper(i -> Where.values()[i], Where::ordinal), Source::where, ResourceLocation.STREAM_CODEC, Source::id, Loot.CODEC.apply(ByteBufCodecs.list()), Source::loot, Source::new);
     }
 
     /**

@@ -8,17 +8,15 @@ import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import com.ak.vexi.tree.Thing;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
@@ -27,6 +25,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ContainerScreenEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jspecify.annotations.Nullable;
@@ -115,17 +114,22 @@ final class Overlay {
             can = null;
         });
         boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");   // JEI with its own screens and keys, which our bridge switches off
-        bus.addListener((ScreenEvent.Render.Foreground e) -> {
-            if (failed || e.getScreen() != screen) return;
-            try {
-                if (!isOn()) {
-                    if (!jei) hint(e.getGuiGraphics(), e.getMouseX(), e.getMouseY());
-                } else draw(e.getGuiGraphics(), e.getMouseX(), e.getMouseY());
-            } catch (RuntimeException | LinkageError problem) {   // a list that can not be drawn must not take the game down with it
-                failed = true;
-                Viewer.LOG.error("The item list could not be drawn, so it is off until the game starts again", problem);
-            }
+        // a window with slots draws its tooltips and what hangs on the mouse after this, so those lie over the list
+        bus.addListener((ContainerScreenEvent.Render.Foreground e) -> {
+            GuiGraphics g = e.getGuiGraphics();
+            g.pose().pushPose();
+            g.pose().translate(-e.getContainerScreen().getGuiLeft(), -e.getContainerScreen().getGuiTop(), 0);
+            RenderSystem.enableDepthTest();
+            draw(e.getContainerScreen(), g, e.getMouseX(), e.getMouseY(), jei);
+            g.flush();
+            RenderSystem.disableDepthTest();   // as it was
+            g.pose().popPose();
         });
+        bus.addListener((ScreenEvent.Render.Post e) -> {
+            if (!(e.getScreen() instanceof AbstractContainerScreen<?>)) draw(e.getScreen(), e.getGuiGraphics(), e.getMouseX(), e.getMouseY(), jei);
+        });
+        bus.addListener(EventPriority.HIGHEST, (ScreenEvent.Render.Pre e) -> Draw.noTip());
+        bus.addListener(EventPriority.LOWEST, (ScreenEvent.Render.Post e) -> Draw.tips(e.getGuiGraphics()));   // over everything, our own windows' too
         bus.addListener((ScreenEvent.RenderInventoryMobEffects e) -> {
             if (isOn() && list.size() > 0) e.setCompact(true);
         });
@@ -137,7 +141,7 @@ final class Overlay {
                 return;
             }
             if (drag != null) e.setCanceled(true);   // another button meanwhile
-            else if (press(e.getMouseButtonEvent(), e.isDoubleClick())) {
+            else if (press(new Click(e.getMouseX(), e.getMouseY(), e.getButton()))) {
                 pressed = e.getButton();
                 e.setCanceled(true);
             }
@@ -156,7 +160,7 @@ final class Overlay {
         });
         bus.addListener((ScreenEvent.MouseDragged.Pre e) -> {
             if (pressed < 0) return;
-            if (search != null && search.isFocused()) search.mouseDragged(e.getMouseButtonEvent(), e.getDragX(), e.getDragY());
+            if (search != null && search.isFocused()) search.mouseDragged(e.getMouseX(), e.getMouseY(), e.getMouseButton(), e.getDragX(), e.getDragY());
             e.setCanceled(true);
         });
         bus.addListener((ScreenEvent.MouseScrolled.Pre e) -> {
@@ -165,22 +169,19 @@ final class Overlay {
         // before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first
         // JEI has the same keys and takes them before the screen, so with it there we must be earlier
         bus.addListener(EventPriority.HIGH, (ScreenEvent.KeyPressed.Pre e) -> {
-            if (ready(e.getScreen()) && type(e.getKeyEvent())) e.setCanceled(true);
+            if (ready(e.getScreen()) && type(press(e))) e.setCanceled(true);
             else if (jei && e.getScreen() == screen) {
-                if (ViewerClient.TOGGLE.isActiveAndMatches(InputConstants.getKey(e.getKeyEvent()))) toggle(screen);   // and JEI switches its own
-                else if (key(screen, e.getKeyEvent())) e.setCanceled(true);
+                if (ViewerClient.TOGGLE.isActiveAndMatches(press(e).which())) toggle(screen);   // and JEI switches its own
+                else if (key(screen, press(e))) e.setCanceled(true);
             }
         });
         bus.addListener((ScreenEvent.KeyPressed.Post e) -> {
-            if (!jei && e.getScreen() == screen && key(e.getScreen(), e.getKeyEvent())) e.setCanceled(true);
+            if (!jei && e.getScreen() == screen && key(e.getScreen(), press(e))) e.setCanceled(true);
         });
         bus.addListener((ScreenEvent.CharacterTyped.Pre e) -> {
             if (!typing(e.getScreen())) return;
-            search.charTyped(e.getCharacterEvent());
+            search.charTyped(e.getCodePoint(), e.getModifiers());
             e.setCanceled(true);
-        });
-        bus.addListener((ScreenEvent.Preedit.Pre e) -> {
-            if (typing(e.getScreen()) && search.preeditUpdated(e.getPreeditEvent())) e.setCanceled(true);
         });
     }
 
@@ -191,6 +192,21 @@ final class Overlay {
 
     boolean isOn() {
         return saved().shown;
+    }
+
+    private void draw(Screen on, GuiGraphics g, int mx, int my, boolean jei) {
+        if (failed || on != screen) return;
+        try {
+            if (isOn()) draw(g, mx, my);
+            else if (!jei) hint(g, mx, my);
+        } catch (RuntimeException | LinkageError problem) {   // a list that can not be drawn must not take the game down with it
+            failed = true;
+            Viewer.LOG.error("The item list could not be drawn, so it is off until the game starts again", problem);
+        }
+    }
+
+    private static Press press(ScreenEvent.KeyPressed e) {
+        return new Press(e.getKeyCode(), e.getScanCode(), e.getModifiers());
     }
 
     private boolean ready(Screen s) {
@@ -242,15 +258,15 @@ final class Overlay {
             taken = new ArrayList<>();
         }
         if (s instanceof AbstractContainerScreen<?> c) {
-            x = c.getLeftPos();
-            w = c.getImageWidth();
-            bottom = c.getTopPos() + c.getImageHeight() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
+            x = c.getGuiLeft();
+            w = c.getXSize();
+            bottom = c.getGuiTop() + c.getYSize() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
             to = x;
-            if (s instanceof AbstractRecipeBookScreen<?> && x != (s.width - w) / 2) to = (s.width - 147) / 2 - 86 - 32;   // the recipe book is open, with its tabs
+            if (s instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener && x != (s.width - w) / 2) to = (s.width - 147) / 2 - 86 - 32;   // the recipe book is open, with its tabs
             var player = Minecraft.getInstance().player;
-            if (s.showsActiveEffects() && player != null && !player.getActiveEffects().isEmpty()) {
+            if (s instanceof net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen<?> e && e.canSeeEffects() && player != null && !player.getActiveEffects().isEmpty()) {
                 int n = player.getActiveEffects().size();
-                taken.add(new Area(x + w + 2, c.getTopPos(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
+                taken.add(new Area(x + w + 2, c.getGuiTop(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
             }
         } else if (window != null) {
             x = window.x();
@@ -421,7 +437,7 @@ final class Overlay {
     }
 
     /** A click on the list while picking: one thing, with Shift all that are like it, with the right button its whole mod. */
-    private boolean pick(double mx, double my, MouseButtonEvent e) {
+    private boolean pick(double mx, double my, Click e) {
         if (onDone(mx, my)) {
             click();
             hide(false);
@@ -442,15 +458,15 @@ final class Overlay {
     // ---- drawing ----
 
     /** What another mod's arrow says. */
-    private void hint(GuiGraphicsExtractor g, int mx, int my) {
-        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || c.getHoveredSlot() != null) return;
+    private void hint(GuiGraphics g, int mx, int my) {
+        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || c.getSlotUnderMouse() != null) return;
         List<Component> hint = ViewerClient.hint(c, mx, my);
-        if (!hint.isEmpty()) g.setComponentTooltipForNextFrame(Minecraft.getInstance().font, hint, mx, my);
+        if (!hint.isEmpty()) Draw.tip(g, Minecraft.getInstance().font, hint, mx, my);
     }
 
-    private void draw(GuiGraphicsExtractor g, int mx, int my) {
+    private void draw(GuiGraphics g, int mx, int my) {
         Font font = Minecraft.getInstance().font;
-        long now = net.minecraft.util.Util.getMillis();
+        long now = net.minecraft.Util.getMillis();
         ItemStack tip = ItemStack.EMPTY;
         int more = 0;
         Saved.Favourite of = null;
@@ -459,29 +475,28 @@ final class Overlay {
             int mid = list.x() + list.width() / 2;
             boolean top = free && my >= 4 && my < 20;
             if (pages() > 1) {
-                g.text(font, "<", list.x() + 4, 8, top && mx >= list.x() && mx < list.x() + 18 ? Draw.WHITE : 0xFFA8A8A8);
-                g.text(font, ">", list.x() + list.width() - 9, 8, top && mx >= list.x() + list.width() - 18 && mx < list.x() + list.width() ? Draw.WHITE : 0xFFA8A8A8);
+                g.drawString(font, "<", list.x() + 4, 8, top && mx >= list.x() && mx < list.x() + 18 ? Draw.WHITE : 0xFFA8A8A8);
+                g.drawString(font, ">", list.x() + list.width() - 9, 8, top && mx >= list.x() + list.width() - 18 && mx < list.x() + list.width() ? Draw.WHITE : 0xFFA8A8A8);
             }
-            g.centeredText(font, page + 1 + " / " + pages(), mid, 8, 0xFFE0E0E0);
+            g.drawCenteredString(font, page + 1 + " / " + pages(), mid, 8, 0xFFE0E0E0);
             int at = free ? list.at(mx, my) : -1;
-            for (int i = 0; i < shown.length; i++) {
-                int x = list.xs()[i], y = list.ys()[i];
-                shown[i].icon.draw(g, x + 1, y + 1, now);
-            }
-            g.nextStratum();   // the signs and the frame over every icon at once
+            Draw.together(g, () -> {
+                for (int i = 0; i < shown.length; i++) shown[i].icon.draw(g, list.xs()[i] + 1, list.ys()[i] + 1, now);
+            });
+            Draw.next(g);   // the signs and the frame over every icon at once
             if (hiding) {
                 java.util.BitSet gone = saved.hidden.of(ClientBook.book().shelf);
                 for (int i = 0; i < shown.length; i++) if (gone.get(shown[i].cell.first())) g.fill(list.xs()[i], list.ys()[i], list.xs()[i] + 18, list.ys()[i] + 18, 0xC0101010);
             }
             for (int i = 0; i < shown.length; i++) if (shown[i].cell.many()) Draw.many(g, list.xs()[i] + 1, list.ys()[i] + 1);
             int framed = popup != null ? popup.cell : at;
-            if (framed >= 0 && framed < shown.length) g.outline(list.xs()[framed], list.ys()[framed], 18, 18, Draw.WHITE);
+            if (framed >= 0 && framed < shown.length) g.renderOutline(list.xs()[framed], list.ys()[framed], 18, 18, Draw.WHITE);
             if (at >= 0 && at < shown.length) {
                 tip = shown[at].icon.stack;
                 more = shown[at].cell.members().length - 1;
             }
-            if (cells.isEmpty() && ClientBook.book().shelf.size() > 0) g.centeredText(font, Component.translatable(making ? "vexi.nothing_to_make" : "vexi.nothing_found"), mid, list.y() + 6, 0xFFA8A8A8);
-            search.extractRenderState(g, mx, my, 0);
+            if (cells.isEmpty() && ClientBook.book().shelf.size() > 0) g.drawCenteredString(font, Component.translatable(making ? "vexi.nothing_to_make" : "vexi.nothing_found"), mid, list.y() + 6, 0xFFA8A8A8);
+            search.render(g, mx, my, 0);
             int over = free && !hiding ? button(mx, my) : -1;
             if (hiding) {
                 int x = search.getX() + search.getWidth() + 2, y = search.getY();
@@ -490,40 +505,40 @@ final class Overlay {
                 g.fill(x + 1, y + 1, x + 33, y + 15, 0xFF2F6B2F);
                 Component done = net.minecraft.network.chat.CommonComponents.GUI_DONE;
                 float k = font.width(done) <= 30 ? 1 : Math.max(0.5F, 30F / font.width(done));
-                g.pose().pushMatrix();
-                g.pose().translate(x + 17 - font.width(done) * k / 2 + 0.5F, y + 8 - 4 * k);
-                g.pose().scale(k, k);
-                g.text(font, done, 0, 0, Draw.WHITE);
-                g.pose().popMatrix();
+                g.pose().pushPose();
+                g.pose().translate(x + 17 - font.width(done) * k / 2 + 0.5F, y + 8 - 4 * k, 0);
+                g.pose().scale(k, k, 1);
+                g.drawString(font, done, 0, 0, Draw.WHITE);
+                g.pose().popPose();
             } else for (int i = 0; i < buttons; i++) {
                 int x = search.getX() + search.getWidth() + 2 + i * 18, y = search.getY();
                 Draw.dark(g, x, y, i == 0 ? making : saved.cheat && Creative.can(screen, true), i == over);   // green while a click takes things
                 if (i == 0) {
-                    g.pose().pushMatrix();
-                    g.pose().translate(x + 2, y + 2);
-                    g.pose().scale(0.75F, 0.75F);
+                    g.pose().pushPose();
+                    g.pose().translate(x + 2, y + 2, 0);
+                    g.pose().scale(0.75F, 0.75F, 1);
                     TABLE.draw(g, 0, 0, now);
-                    g.pose().popMatrix();
+                    g.pose().popPose();
                 } else for (int d = 0; d < 3; d++) g.fill(x + 3 + d * 4, y + 7, x + 5 + d * 4, y + 9, i == over ? Draw.WHITE : 0xFFA8A8A8);
             }
-            if (over == 0) g.setComponentTooltipForNextFrame(font, List.of(Component.translatable(making ? "vexi.make_all" : "vexi.make_now")), mx, my);
+            if (over == 0) Draw.tip(g, font, List.of(Component.translatable(making ? "vexi.make_all" : "vexi.make_now")), mx, my);
             else if (over == 1) {
                 List<Component> says = new ArrayList<>(List.of(Component.translatable("vexi.settings.open")));
                 if (Creative.can(screen, true)) says.add(Component.translatable(saved.cheat ? "vexi.cheat.stop" : "vexi.cheat.start").withStyle(ChatFormatting.GRAY));
-                g.setComponentTooltipForNextFrame(font, says, mx, my);
+                Draw.tip(g, font, says, mx, my);
             }
         }
         int at = free ? left.at(mx, my) : -1;
         for (int i = 0; i < favourites.length; i++) favourites[i].draw(g, left.xs()[i] + 1, left.ys()[i] + 1, now);
         if (at >= 0 && at < favourites.length) {
-            g.nextStratum();
-            g.outline(left.xs()[at], left.ys()[at], 18, 18, Draw.WHITE);
+            Draw.next(g);
+            g.renderOutline(left.xs()[at], left.ys()[at], 18, 18, Draw.WHITE);
             tip = favourites[at].stack;
             of = saved.favourites.get(at);
         }
         boolean starred = false;
         for (int i = 0; i < favourites.length; i++) if (saved.favourites.get(i).recipe() != null) {
-            if (!starred) g.nextStratum();   // over the icons
+            if (!starred) Draw.next(g);   // over the icons
             starred = true;
             Draw.star(g, left.xs()[i], left.ys()[i]);
         }
@@ -531,16 +546,16 @@ final class Overlay {
         if (recents.length > 0) {
             Component name = Component.translatable("vexi.recent");
             Area there = new Area(recent.x() + 1, recent.y() - 11, font.width(name), 10);
-            if (inTheWay.stream().noneMatch(t -> t.x() < there.x() + there.w() && t.x() + t.w() > there.x() && t.y() < there.y() + there.h() && t.y() + t.h() > there.y())) g.text(font, name, there.x(), there.y(), 0xFFA8A8A8);
+            if (inTheWay.stream().noneMatch(t -> t.x() < there.x() + there.w() && t.x() + t.w() > there.x() && t.y() < there.y() + there.h() && t.y() + t.h() > there.y())) g.drawString(font, name, there.x(), there.y(), 0xFFA8A8A8);
             int on = free ? recent.at(mx, my) : -1;
             if (on >= 0 && on < recents.length) {
-                g.nextStratum();
-                g.outline(recent.xs()[on], recent.ys()[on], 18, 18, Draw.WHITE);
+                Draw.next(g);
+                g.renderOutline(recent.xs()[on], recent.ys()[on], 18, 18, Draw.WHITE);
                 tip = recents[on].stack;
             }
         }
         if (popup != null) {
-            g.nextStratum();
+            Draw.next(g);
             tip = popup.draw(g, mx, my, now);
         }
         if (drag != null) {
@@ -563,7 +578,7 @@ final class Overlay {
                 List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
                 for (Component line : Draw.tooltip(tip, under.toArray(Component[]::new))) all.add(Either.left(line));
                 all.add(Math.min(2, all.size()), Either.right(new CardTip.Of(card)));   // under its name and what makes it
-                g.setComponentTooltipFromElementsForNextFrame(font, all, mx, my, tip);
+                Draw.tip(g, font, all, mx, my, tip);
             } else Draw.show(g, font, tip, Draw.tooltip(tip, under.toArray(Component[]::new)), mx, my);
         }
     }
@@ -590,20 +605,20 @@ final class Overlay {
     }
 
     /** Where it may go lights up, and it hangs on the mouse. */
-    private void drag(GuiGraphicsExtractor g, int mx, int my, long now) {
+    private void drag(GuiGraphics g, int mx, int my, long now) {
         drag.move(mx, my);
         if (!drag.lit(now)) return;
-        g.nextStratum();
+        Draw.next(g);
         for (Source.Drop d : drag.places()) {
             if (!d.marked()) continue;
             Area a = d.area();
             boolean over = a.has(mx, my);
             g.fill(a.x(), a.y(), a.x() + a.w(), a.y() + a.h(), over ? 0x9050C850 : 0x5050C850);
-            if (over) g.outline(a.x() - 1, a.y() - 1, a.w() + 2, a.h() + 2, Draw.WHITE);
+            if (over) g.renderOutline(a.x() - 1, a.y() - 1, a.w() + 2, a.h() + 2, Draw.WHITE);
         }
         if (!drag.isMoving()) return;
         popup = null;
-        g.nextStratum();
+        Draw.next(g);
         dragged.draw(g, mx - 8, my - 8, now);
     }
 
@@ -662,7 +677,7 @@ final class Overlay {
             from = Math.clamp(from + by, 0, Math.max(0, (icons.length + columns - 1) / columns - rows));
         }
 
-        ItemStack draw(GuiGraphicsExtractor g, int mx, int my, long now) {
+        ItemStack draw(GuiGraphics g, int mx, int my, long now) {
             Draw.panel(g, x, y, w(), h());
             ItemStack under = at(mx, my);
             for (int i = from * columns; i < Math.min(icons.length, (from + rows) * columns); i++) {
@@ -681,7 +696,7 @@ final class Overlay {
 
     // ---- listening ----
 
-    private boolean press(MouseButtonEvent e, boolean twice) {
+    private boolean press(Click e) {
         double mx = e.x(), my = e.y();
         if (hiding && pick(mx, my, e)) return true;   // before a click takes, sends or drags it
         boolean carrying = !carried().isEmpty();
@@ -701,7 +716,7 @@ final class Overlay {
             search.setFocused(onSearch);
             if (onSearch) {
                 if (e.button() == 1) search.setValue("");
-                else search.mouseClicked(e, twice);
+                else search.mouseClicked(mx, my, e.button());
                 return true;
             }
             int button = button(mx, my);
@@ -770,7 +785,7 @@ final class Overlay {
     }
 
     /** What a click gives in creative mode: with the middle button, or with any in cheat mode, which works in survival too. A cell of several opens first. */
-    private ItemStack given(double mx, double my, MouseButtonEvent e) {
+    private ItemStack given(double mx, double my, Click e) {
         if (!Creative.can(screen, saved.cheat) || e.button() != 2 && !(saved.cheat && e.button() < 2 && !e.hasShiftDown())) return ItemStack.EMPTY;
         int at = popup == null ? list.at(mx, my) : -1;
         if (at >= 0 && at < shown.length && shown[at].cell.many() && e.button() != 2) return ItemStack.EMPTY;
@@ -779,13 +794,13 @@ final class Overlay {
     }
 
     /** A press on a thing of the list: on a screen with somewhere to drop it, it is only a click when the button comes up again. */
-    private void take(ItemStack stack, MouseButtonEvent e, Runnable click) {
+    private void take(ItemStack stack, Click e, Runnable click) {
         if (e.button() == 0 && !(screen instanceof RecipeScreen)) {
             Ask thing = Ask.of(stack);
             if (e.hasShiftDown() && ViewerClient.send(screen, thing)) return;
             Source.Drops drops = ViewerClient.drops(screen, thing);
             if (drops != null) {
-                drag = new Drag(e.x(), e.y(), net.minecraft.util.Util.getMillis(), drops, click);
+                drag = new Drag(e.x(), e.y(), net.minecraft.Util.getMillis(), drops, click);
                 dragged = new Draw.Icon(stack);
                 return;
             }
@@ -811,7 +826,7 @@ final class Overlay {
     }
 
     /** A key while the search box has the cursor. */
-    private boolean type(KeyEvent e) {
+    private boolean type(Press e) {
         if (popup != null && e.isEscape()) {
             popup = null;
             return true;
@@ -822,7 +837,7 @@ final class Overlay {
         }
         if (!typing(screen)) return false;
         if (e.isEscape() || e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) search.setFocused(false);
-        else search.keyPressed(e);
+        else search.keyPressed(e.key(), e.scan(), e.modifiers());
         return true;
     }
 
@@ -876,13 +891,12 @@ final class Overlay {
     @Nullable Ask under(boolean window) {
         Screen now = Minecraft.getInstance().screen;
         if (window ? !(now instanceof RecipeScreen) : !isListed()) return null;
-        Minecraft mc = Minecraft.getInstance();
-        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        double mx = Click.mouseX(), my = Click.mouseY();
         return window ? ((RecipeScreen) now).under(mx, my) : mine(mx, my);
     }
 
-    private boolean key(Screen s, KeyEvent e) {
-        InputConstants.Key key = InputConstants.getKey(e);
+    private boolean key(Screen s, Press e) {
+        InputConstants.Key key = e.which();
         if (ViewerClient.TOGGLE.isActiveAndMatches(key)) {
             toggle(s);
             return true;
@@ -892,7 +906,7 @@ final class Overlay {
         if (Creative.inCreative(s) && carried().isEmpty()) {
             Minecraft mc = Minecraft.getInstance();
             for (int i = 0; i < mc.options.keyHotbarSlots.length; i++) if (mc.options.keyHotbarSlots[i].isActiveAndMatches(key)) {
-                Ask mine = mine(mc.mouseHandler.getScaledXPos(mc.getWindow()), mc.mouseHandler.getScaledYPos(mc.getWindow()));
+                Ask mine = mine(Click.mouseX(), Click.mouseY());
                 if (mine == null || mine.stack().isEmpty()) break;
                 Creative.put(mine.stack(), i);
                 return true;
@@ -911,8 +925,7 @@ final class Overlay {
             return true;
         }
         if (under == null || under.isEmpty()) {
-            Minecraft mc = Minecraft.getInstance();
-            double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+            double mx = Click.mouseX(), my = Click.mouseY();
             return s instanceof RecipeScreen r ? r.look(mx, my, uses) : ViewerClient.look(s, mx, my, uses);
         }
         RecipeScreen.open(under, uses);
@@ -921,8 +934,7 @@ final class Overlay {
 
     /** Adds what the mouse is on to the favourites or takes it away: on what a recipe makes, that recipe; else the thing. */
     private boolean keep(Screen s) {
-        Minecraft mc = Minecraft.getInstance();
-        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        double mx = Click.mouseX(), my = Click.mouseY();
         int at = popup == null ? left.at(mx, my) : -1;
         Saved.Favourite f = at >= 0 && at < favourites.length ? saved.favourites.get(at) : mine(mx, my) == null && s instanceof RecipeScreen r ? r.favourite(mx, my) : null;
         if (f == null) {
@@ -931,7 +943,7 @@ final class Overlay {
             if (under.stack().isEmpty()) return true;
             f = Saved.Favourite.of(under.stack());
         }
-        saved().toggle(f, mc.level.registryAccess());
+        saved().toggle(f, Minecraft.getInstance().level.registryAccess());
         favourites();
         if (s instanceof RecipeScreen r) r.again();
         return true;
@@ -949,12 +961,11 @@ final class Overlay {
 
     /** What the mouse is on: ours first, then the screen's own slot. */
     private @Nullable Ask under(Screen s) {
-        Minecraft mc = Minecraft.getInstance();
-        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow()), my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        double mx = Click.mouseX(), my = Click.mouseY();
         Ask mine = mine(mx, my);
         if (mine != null) return mine;
         if (s instanceof RecipeScreen r) return r.under(mx, my);
-        if (s instanceof AbstractContainerScreen<?> c && c.getHoveredSlot() != null) return Ask.of(c.getHoveredSlot().getItem());
+        if (s instanceof AbstractContainerScreen<?> c && c.getSlotUnderMouse() != null) return Ask.of(c.getSlotUnderMouse().getItem());
         return ViewerClient.at(s, mx, my);
     }
 }

@@ -7,12 +7,11 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.IntProvider;
-import net.minecraft.util.valueproviders.IntProviders;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -64,22 +63,22 @@ public final class OreReader {
         List<Finds.Ore> all = new ArrayList<>();
         dimensions.forEach((key, stem) -> {
             try {
-                all.addAll(dimension(key.identifier(), stem));
+                all.addAll(dimension(key.location(), stem));
             } catch (RuntimeException | LinkageError e) {
-                com.ak.vexi.Viewer.LOG.warn("The ores of {} can not be read", key.identifier(), e);
+                com.ak.vexi.Viewer.LOG.warn("The ores of {} can not be read", key.location(), e);
             }
         });
         return all;
     }
 
-    private List<Finds.Ore> dimension(Identifier id, LevelStem stem) {
+    private List<Finds.Ore> dimension(ResourceLocation id, LevelStem stem) {
         var type = stem.type().value();
         WorldGenerationContext context = new WorldGenerationContext(stem.generator(), LevelHeightAccessor.create(type.minY(), type.height()));
         int bottom = context.getMinGenY(), top = bottom + context.getGenDepth();
         Map<PlacedFeature, Placed> read = new IdentityHashMap<>();
         // each ore, with the biomes that have it, by exactly what they place of it
-        Map<Set<Block>, Map<List<Placed>, List<Identifier>>> ores = new LinkedHashMap<>();
-        List<Holder<Biome>> biomes = stem.generator().getBiomeSource().possibleBiomes().stream().filter(b -> b.unwrapKey().isPresent()).sorted(Comparator.comparing(b -> b.unwrapKey().get().identifier())).toList();
+        Map<Set<Block>, Map<List<Placed>, List<ResourceLocation>>> ores = new LinkedHashMap<>();
+        List<Holder<Biome>> biomes = stem.generator().getBiomeSource().possibleBiomes().stream().filter(b -> b.unwrapKey().isPresent()).sorted(Comparator.comparing(b -> b.unwrapKey().get().location())).toList();
         for (Holder<Biome> biome : biomes) {
             Map<Set<Block>, List<Placed>> here = new LinkedHashMap<>();
             Set<PlacedFeature> once = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
@@ -91,7 +90,7 @@ public final class OreReader {
                 }
             here.forEach((blocks, placed) -> {
                 placed.sort(Comparator.comparingInt(System::identityHashCode));   // the order biomes name them in does not matter
-                ores.computeIfAbsent(blocks, k -> new LinkedHashMap<>()).computeIfAbsent(placed, k -> new ArrayList<>()).add(biome.unwrapKey().get().identifier());
+                ores.computeIfAbsent(blocks, k -> new LinkedHashMap<>()).computeIfAbsent(placed, k -> new ArrayList<>()).add(biome.unwrapKey().get().location());
             });
         }
         List<Finds.Ore> all = new ArrayList<>();
@@ -135,7 +134,7 @@ public final class OreReader {
         }
     }
 
-    private static Finds.@Nullable Ore ore(Identifier dimension, List<Item> items, List<ItemStack> gives, int bottom, int top, int ground, List<Placed> placed, List<Identifier> biomes) {
+    private static Finds.@Nullable Ore ore(ResourceLocation dimension, List<Item> items, List<ItemStack> gives, int bottom, int top, int ground, List<Placed> placed, List<ResourceLocation> biomes) {
         boolean veinsKnown = placed.stream().allMatch(p -> p.veins > 0), sizesKnown = placed.stream().allMatch(p -> p.size > 0);
         double[] much = new double[top - bottom];
         double veins = 0, blocks = 0, above = 0;
@@ -162,9 +161,9 @@ public final class OreReader {
     }
 
     private double mean(JsonElement count) {
-        IntProvider n = IntProviders.CODEC.parse(ops, count).getOrThrow();
-        if (n.minInclusive() == n.maxInclusive()) return n.minInclusive();
-        if (count.isJsonObject() && Dist.type(count.getAsJsonObject(), "").equals("uniform")) return (n.minInclusive() + n.maxInclusive()) / 2.0;
+        IntProvider n = IntProvider.CODEC.parse(ops, count).getOrThrow();
+        if (n.getMinValue() == n.getMaxValue()) return n.getMinValue();
+        if (count.isJsonObject() && Dist.type(count.getAsJsonObject(), "").equals("uniform")) return (n.getMinValue() + n.getMaxValue()) / 2.0;
         RandomSource random = RandomSource.create(1);
         double sum = 0;
         for (int i = 0; i < 20_000; i++) sum += n.sample(random);
@@ -297,7 +296,7 @@ public final class OreReader {
                     mine += ours.at(y);
                     off = Math.max(off, Math.abs(real - mine));
                 }
-                if (off > 2.2 / Math.sqrt(times) || Math.abs(real - 1) > 1e-9) bad.add(f.key().identifier() + " by " + off + " " + o.get("height"));
+                if (off > 2.2 / Math.sqrt(times) || Math.abs(real - 1) > 1e-9) bad.add(f.key().location() + " by " + off + " " + o.get("height"));
             }
         });
         if (seen[0] < 40) bad.add("only " + seen[0] + " looked at");

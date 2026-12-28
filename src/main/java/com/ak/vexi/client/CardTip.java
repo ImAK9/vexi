@@ -1,7 +1,7 @@
 package com.ak.vexi.client;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 
@@ -11,7 +11,7 @@ record CardTip(RecipeScreen.Card card) implements ClientTooltipComponent {
     record Of(RecipeScreen.Card card) implements TooltipComponent {}
 
     @Override
-    public int getHeight(Font font) {
+    public int getHeight() {
         return card.high + 3;
     }
 
@@ -21,7 +21,7 @@ record CardTip(RecipeScreen.Card card) implements ClientTooltipComponent {
     }
 
     @Override
-    public void extractImage(Font font, int x, int y, int w, int h, GuiGraphicsExtractor g) {
+    public void renderImage(Font font, int x, int y, GuiGraphics g) {
         card.draw(g, x, y);
     }
 }

@@ -108,7 +108,7 @@ public final class Stores {
         if (holds == null) return null;
         if (holds instanceof EnderChestBlockEntity) return Where.ENDER;
         BlockPos other = half(pos, level.getBlockState(pos));
-        return new Where(level.dimension().identifier().toString(), (other != null && other.compareTo(pos) < 0 ? other : pos).immutable());
+        return new Where(level.dimension().location().toString(), (other != null && other.compareTo(pos) < 0 ? other : pos).immutable());
     }
 
     /** The other half of a double chest, the game's or another mod's that is built the same way; null for any other block. */

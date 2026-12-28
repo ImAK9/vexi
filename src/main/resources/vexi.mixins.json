@@ -1,7 +1,7 @@
 {
   "required": false,
   "package": "com.ak.vexi.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_21",
   "minVersion": "0.8",
   "mixins": ["GuiTextMixin"],
   "injectors": {"defaultRequire": 0}

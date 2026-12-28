@@ -7,15 +7,12 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -45,7 +42,7 @@ public interface Source {
      * @param recipe makes one of them; called when it comes on screen. null if it can not be shown
      * @param hidden the viewer's own recipes that should not be shown
      */
-    record Found(Identifier id, Component title, @Nullable Picture icon, List<ItemStack> stations, int count, IntFunction<@Nullable Made> recipe, Set<ResourceKey<Recipe<?>>> hidden) {}
+    record Found(ResourceLocation id, Component title, @Nullable Picture icon, List<ItemStack> stations, int count, IntFunction<@Nullable Made> recipe, Set<ResourceLocation> hidden) {}
 
     /**
      * Something to look up that the viewer itself does not know: a gas, or a choice of tabs. Opened with {@link Vexi#showTopic}.
@@ -55,7 +52,7 @@ public interface Source {
      * @param kinds the viewer's own kinds that are shown whole with it
      * @param both  whether it has recipes and uses; else the two words at the foot are left out
      */
-    record Topic(Object key, @Nullable Component title, @Nullable Picture picture, List<Identifier> kinds, boolean both, Lookup find) {
+    record Topic(Object key, @Nullable Component title, @Nullable Picture picture, List<ResourceLocation> kinds, boolean both, Lookup find) {
         public interface Lookup {
             List<Found> find(boolean uses);
         }
@@ -63,7 +60,7 @@ public interface Source {
 
     /** 16 by 16 pixels. */
     interface Picture {
-        void draw(GuiGraphicsExtractor g, int x, int y);
+        void draw(GuiGraphics g, int x, int y);
     }
 
     /** One recipe: a page like any other, or one that draws itself, then the page only says how large it is. plus: its +, or null for none. holds: the slots of one that draws itself, for the recipe tree; their places do not matter. */
@@ -96,7 +93,7 @@ public interface Source {
     }
 
     /** What the + of one of the viewer's own recipes does in this menu, if no {@link Filler} knows it. */
-    default Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
+    default Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, Kind<?> kind, @Nullable ResourceLocation key, Page page) {
         return null;
     }
 
@@ -174,7 +171,7 @@ public interface Source {
     interface Live {
         void place(int x, int y);
 
-        void draw(GuiGraphicsExtractor g, int mx, int my);
+        void draw(GuiGraphics g, int mx, int my);
 
         /** Where its slots and pictures are on the screen. A long line of its text is made smaller to end before them. */
         default List<Area> solid() {
@@ -182,7 +179,7 @@ public interface Source {
         }
 
         /** Its tooltip; only called while the mouse is on it. */
-        void tip(GuiGraphicsExtractor g, int mx, int my);
+        void tip(GuiGraphics g, int mx, int my);
 
         /** The thing under the mouse that can be looked up, or null. */
         @Nullable Ask under(double mx, double my);
@@ -195,7 +192,7 @@ public interface Source {
         void tick();
 
         /** A mouse button or key goes down, or comes up again: whether that did something. */
-        boolean press(double mx, double my, InputConstants.Key key, InputWithModifiers with, boolean down);
+        boolean press(double mx, double my, InputConstants.Key key, int modifiers, boolean down);
 
         boolean drag(double mx, double my, InputConstants.Key button, double dx, double dy);
 

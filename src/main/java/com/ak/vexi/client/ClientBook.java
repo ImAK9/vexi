@@ -14,20 +14,18 @@ import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
-import net.minecraft.util.context.ContextMap;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.Util;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeMap;
-import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.CreativeModeTabSearchRegistry;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.jspecify.annotations.Nullable;
@@ -45,7 +43,7 @@ import java.util.stream.Collectors;
  */
 public final class ClientBook {
     private static Book book = Book.EMPTY;
-    private static @Nullable RecipeMap recipes;
+    private static @Nullable RecipeManager recipes;
     /** What the server says about where things are found; nothing if it has no viewer. */
     private static Finds finds = Finds.NONE;
     /** stale: a new one is needed. busy: one is being made, so the next waits for it. */
@@ -53,7 +51,7 @@ public final class ClientBook {
     /** Mods that add their recipes to the viewer themselves: what a source has of theirs is not needed. */
     private static Set<String> direct = Set.of();
     private static Map<Item, List<ItemStack>> builds = Map.of();
-    private static Map<Identifier, Work.Worker> works = Map.of();
+    private static Map<ResourceLocation, Work.Worker> works = Map.of();
     private static List<Kind<?>> planned = List.of();
     /** Which making is the newest: one from before the player left is thrown away. */
     private static int making;
@@ -61,15 +59,17 @@ public final class ClientBook {
     private ClientBook() {}
 
     static void register() {
-        NeoForge.EVENT_BUS.addListener((RecipesReceivedEvent e) -> {
-            recipes = e.getRecipeMap();
+        NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent e) -> {
+            recipes = e.getRecipeManager();
             stale = true;
         });
         Finds.listener = f -> {
             finds = f;
             stale = true;
         };
-        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent.ClientPacketReceived e) -> stale = true);
+        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent e) -> {
+            if (e.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) stale = true;
+        });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             Chests.close();
             recipes = null;
@@ -106,7 +106,7 @@ public final class ClientBook {
     }
 
     /** How fast machines are, by the kind they do. */
-    static Map<Identifier, Work.Worker> works() {
+    static Map<ResourceLocation, Work.Worker> works() {
         return works;
     }
 
@@ -116,7 +116,7 @@ public final class ClientBook {
     }
 
     /** The recipes as the server sent them. */
-    static @Nullable RecipeMap recipes() {
+    static @Nullable RecipeManager recipes() {
         return recipes;
     }
 
@@ -125,7 +125,7 @@ public final class ClientBook {
         stale = true;
     }
 
-    private static void start(RecipeMap map) {
+    private static void start(RecipeManager map) {
         Minecraft mc = Minecraft.getInstance();
         int mine = ++making;
         AddItems told = new AddItems(mc.level.registryAccess(), items(mc));
@@ -133,15 +133,14 @@ public final class ClientBook {
         List<ItemStack> items = ViewerClient.listed(told.finish());
         AddRecipes event = new AddRecipes(mc.level.registryAccess(), map);
         Plugins.each("recipes", p -> p.recipes(event));
-        Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(Identifier.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
-        ContextMap context = SlotDisplayContext.fromLevel(mc.level);
+        Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(ResourceLocation.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
         var brewing = mc.level.potionBrewing();
-        var fuel = mc.level.fuelValues();
+        var fuel = GameKinds.fuels();
         Finds found = finds;
         busy = true;
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, brewing, fuel, items));
+            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, brewing, fuel, items));
             Builds.of(event.builds()).forEach(k -> kinds.add(event.finished(k)));
             FindKinds.of(found).forEach(k -> kinds.add(event.finished(k)));
             kinds.addAll(Abouts.of(event.abouts()));

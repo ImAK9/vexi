@@ -8,7 +8,7 @@ import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
@@ -46,7 +46,7 @@ final class FactoryView {
         this.screen = screen;
         this.factory = factory;
         this.machines = machines;
-        font = screen.getFont();
+        font = net.minecraft.client.Minecraft.getInstance().font;
         List<Factory.Link> drawn = factory.links.stream().filter(l -> l.from() != null && l.to() != null && !l.fuel() && l.from() != l.to()).toList();
         int wide = 100;
         for (Factory.Line l : factory.lines) wide = Math.max(wide, 27 + Math.max(font.width(title(l)), font.width(product(l))));
@@ -225,22 +225,22 @@ final class FactoryView {
         return f == null ? null : f.thing;
     }
 
-    void drawFoot(GuiGraphicsExtractor g, int mx, int my, boolean free, long now) {
+    void drawFoot(GuiGraphics g, int mx, int my, boolean free, long now) {
         if (factory.lines.isEmpty()) return;
         int left = screen.left() + 10, top = screen.height - 3 - footHeight;
         g.fill(screen.left() + 7, top - 6, screen.right() - 7, top - 5, Draw.LINE);
-        g.text(font, Component.translatable("vexi.factory.in"), left, top, Draw.SOFT, false);
-        if (overAt >= 0) g.text(font, Component.translatable("vexi.factory.over"), left, overAt, Draw.SOFT, false);
+        g.drawString(font, Component.translatable("vexi.factory.in"), left, top, Draw.SOFT, false);
+        if (overAt >= 0) g.drawString(font, Component.translatable("vexi.factory.over"), left, overAt, Draw.SOFT, false);
         Foot on = free ? footOf(mx, my) : null;
         for (Foot f : foot) {
             if (f == on) g.fill(f.x - 2, f.y - 1, f.x + f.w + 2, f.y + 17, 0x40FFFFFF);
             if (f.thing != null) screen.icon(f.thing, g, f.x, f.y, now);
-            g.text(font, f.text, f.x + (f.thing == null ? 0 : 19), f.y + 4, Draw.TEXT, false);
+            g.drawString(font, f.text, f.x + (f.thing == null ? 0 : 19), f.y + 4, Draw.TEXT, false);
         }
         int x = buildX(), y = screen.height - 29;
         g.fill(x, y, x + buildWidth(), y + 16, free && onBuild(mx, my) ? Draw.LIGHT : TreeScreen.CHOSEN);
-        g.outline(x, y, buildWidth(), 16, Draw.MID);
-        g.text(font, BUILD, x + 7, y + 4, Draw.TEXT, false);
+        g.renderOutline(x, y, buildWidth(), 16, Draw.MID);
+        g.drawString(font, BUILD, x + 7, y + 4, Draw.TEXT, false);
         if (free && onBuild(mx, my)) screen.lines(g, List.of(Component.translatable("vexi.factory.build_tip")), mx, my);
         else if (on != null && on.thing == null) screen.lines(g, on.tip, mx, my);
         else if (on != null) {
@@ -267,7 +267,7 @@ final class FactoryView {
     }
 
     /** under: what the mouse is on. */
-    void draw(GuiGraphicsExtractor g, TreeScreen.@Nullable Spot under, long now, double left, double top, double right, double bottom) {
+    void draw(GuiGraphics g, TreeScreen.@Nullable Spot under, long now, double left, double top, double right, double bottom) {
         Factory.Line hot = under == null ? null : under.line();
         for (int k = 0; k < 2; k++) for (var w : flow.wires) {   // those of the box under the mouse lie above the others
             boolean on = hot != null && under.raw() < 0 && (w.of().from() == hot || w.of().to() == hot);
@@ -285,15 +285,15 @@ final class FactoryView {
         }
     }
 
-    private void small(GuiGraphicsExtractor g, Thing t, int x, int y, long now) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(0.75F, 0.75F);
+    private void small(GuiGraphics g, Thing t, int x, int y, long now) {
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(0.75F, 0.75F, 1);
         screen.icon(t, g, 0, 0, now);
-        g.pose().popMatrix();
+        g.pose().popPose();
     }
 
-    private static void wire(GuiGraphicsExtractor g, int[] p, boolean on) {
+    private static void wire(GuiGraphics g, int[] p, boolean on) {
         int colour = on ? Draw.TEXT : Draw.MID, wide = on ? 2 : 1;
         for (int i = 2; i < p.length; i += 2) {
             int x0 = p[i - 2], x1 = p[i], y0 = Math.min(p[i - 1], p[i + 1]), y1 = Math.max(p[i - 1], p[i + 1]);
@@ -303,15 +303,15 @@ final class FactoryView {
         for (int i = 0; i < 4; i++) g.fill(x - 4 + i, y - 3 + i, x - 3 + i, y + 4 - i, colour);
     }
 
-    private void box(GuiGraphicsExtractor g, Flow.Box<Factory.Line> b, boolean hot, long now) {
+    private void box(GuiGraphics g, Flow.Box<Factory.Line> b, boolean hot, long now) {
         Factory.Line l = b.of;
         int x = b.x, y = b.y, w = flow.width;
         boolean goal = isGoal(l), held = factory.held == l;
         Draw.box(g, x, y, w, b.h, held ? TreeScreen.AMBER : goal || hot ? Draw.TEXT : Draw.MID, goal ? Draw.LIGHT : hot ? 0xFFEDEDED : TreeScreen.CARD);
         if (l.work != null || !l.way.station().isEmpty()) icon(l.way, l.work).draw(g, x + 4, y + (b.h - 18) / 2, now);
         int text = y + (b.h - 22) / 2;
-        g.text(font, title(l), x + 24, text, held ? TreeScreen.AMBER_TEXT : Draw.TEXT, false);
-        g.text(font, product(l), x + 24, text + 10, Draw.SOFT, false);
+        g.drawString(font, title(l), x + 24, text, held ? TreeScreen.AMBER_TEXT : Draw.TEXT, false);
+        g.drawString(font, product(l), x + 24, text + 10, Draw.SOFT, false);
         if (l.work != null) {
             g.fill(x + 1, y + b.h - 3, x + w - 1, y + b.h - 1, 0xFFB4B4B4);
             g.fill(x + 1, y + b.h - 3, x + 1 + Math.max(1, (int) ((w - 2) * l.load())), y + b.h - 1, held ? TreeScreen.AMBER : TreeScreen.GREEN);
@@ -322,7 +322,7 @@ final class FactoryView {
             int m = y + b.h / 2;
             g.fill(x + w, m, x + w + 12, m + 1, Draw.MID);
             for (int i = 0; i < 4; i++) g.fill(x + w + 11 + i, m - 3 + i, x + w + 12 + i, m + 4 - i, Draw.MID);
-            g.text(font, behind(l), x + w + 20, m - 4, Draw.SOFT, false);
+            g.drawString(font, behind(l), x + w + 20, m - 4, Draw.SOFT, false);
         }
     }
 
@@ -330,7 +330,7 @@ final class FactoryView {
         return machines.computeIfAbsent(work == null ? way.kind().toString() : work.id(), k -> new Draw.Icon(work == null ? way.station() : work.machine()));
     }
 
-    void tip(GuiGraphicsExtractor g, TreeScreen.Spot s, int mx, int my) {
+    void tip(GuiGraphics g, TreeScreen.Spot s, int mx, int my) {
         Factory.Line l = s.line();
         List<Component> tip = new ArrayList<>();
         if (s.raw() >= 0) {
@@ -428,7 +428,7 @@ final class FactoryView {
         }
 
         @Override
-        void draw(GuiGraphicsExtractor g, int mx, int my, long now) {
+        void draw(GuiGraphics g, int mx, int my, long now) {
             Draw.panel(g, x, y, w, h);
             int on = entry(mx, my);
             for (int i = 0; i < shown(); i++) {
@@ -437,8 +437,8 @@ final class FactoryView {
                 if (e.chosen || first + i == on) g.fill(x + 5, at, x + w - 5, at + LINE - 1, e.chosen ? TreeScreen.CHOSEN : 0x40FFFFFF);
                 icon(e.way, e.work).draw(g, x + 8, at + 1, now);
                 String n = FactoryView.number(e.count);
-                g.text(font, n, x + 30 + numbers - font.width(n), at + 6, Draw.TEXT, false);
-                g.text(font, e.work.title(), x + 37 + numbers, at + 6, Draw.TEXT, false);
+                g.drawString(font, n, x + 30 + numbers - font.width(n), at + 6, Draw.TEXT, false);
+                g.drawString(font, e.work.title(), x + 37 + numbers, at + 6, Draw.TEXT, false);
                 if (line.unit != null && !e.way.in().isEmpty()) screen.icon(e.way.in().getFirst().any().getFirst(), g, x + w - 26, at + 1, now);
             }
             if (all.size() > MOST) {
@@ -448,10 +448,10 @@ final class FactoryView {
             if (tree == null) return;
             int fx = x + w - 46, fy = haveY();
             g.fill(x + 7, fy - 3, x + w - 7, fy - 2, Draw.LINE);
-            g.text(font, HAVE, x + 10, fy + 5, Draw.TEXT, false);
+            g.drawString(font, HAVE, x + 10, fy + 5, Draw.TEXT, false);
             TreeScreen.field(g, fx, fy, 38);
             Integer n = tree.have.get(line.key());
-            g.centeredText(font, n == null ? "-" : String.valueOf(n), fx + 19, fy + 5, Draw.WHITE);
+            g.drawCenteredString(font, n == null ? "-" : String.valueOf(n), fx + 19, fy + 5, Draw.WHITE);
             if (onHave(mx, my)) screen.lines(g, List.of(Component.translatable("vexi.factory.have_tip")), mx, my);
         }
 

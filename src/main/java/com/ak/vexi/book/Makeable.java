@@ -4,13 +4,12 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.net.FillGrid;
-import net.minecraft.world.entity.player.StackedItemContents;
+import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeManager;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -25,13 +24,13 @@ public final class Makeable {
     private Makeable() {}
 
     /** What a crafting table makes of it, even if none is near; in an open furnace what it smelts. */
-    public static BitSet of(Book book, RecipeMap recipes, Set<Item> there, StackedItemContents have, @Nullable AbstractContainerMenu open) {
+    public static BitSet of(Book book, RecipeManager recipes, Set<Item> there, StackedContents have, @Nullable AbstractContainerMenu open) {
         return of(book, there, r -> {
             var key = book.key(r);
-            var holder = key == null ? null : recipes.byKey(key);
+            var holder = key == null ? null : recipes.byKey(key).orElse(null);
             if (holder == null) return false;
             var recipe = holder.value();
-            boolean fits = open instanceof AbstractFurnaceMenu ? FillGrid.fits(open, recipe) : FillGrid.fits(3, 3, recipe) || open instanceof AbstractCraftingMenu && FillGrid.fits(open, recipe);
+            boolean fits = open instanceof AbstractFurnaceMenu ? FillGrid.fits(open, recipe) : FillGrid.fits(3, 3, recipe) || open != null && FillGrid.fits(open, recipe);
             return fits && have.canCraft(recipe, null);
         });
     }

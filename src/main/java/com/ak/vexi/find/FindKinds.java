@@ -6,7 +6,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -36,7 +36,7 @@ public final class FindKinds {
     private FindKinds() {}
 
     /** Whether a tab says where a thing is found, not how it is made. Two other mods have such tabs too. */
-    public static boolean isPlace(Identifier tab) {
+    public static boolean isPlace(ResourceLocation tab) {
         return switch (tab.getNamespace()) {
             case Viewer.ID -> PLACES.contains(tab.getPath());
             case "jeresources" -> OTHER_PLACES.contains(tab.getPath());
@@ -46,7 +46,7 @@ public final class FindKinds {
     }
 
     /** Where a tab stands: how a thing is made, then where it is found, then JEI's lists of the tags it is in. */
-    public static int rank(Identifier tab) {
+    public static int rank(ResourceLocation tab) {
         return isPlace(tab) ? 1 : tab.getPath().startsWith("tag_recipes/") ? 2 : 0;
     }
 
@@ -133,12 +133,12 @@ public final class FindKinds {
         return List.of(best);
     }
 
-    private static Component biome(Identifier id) {
+    private static Component biome(ResourceLocation id) {
         return Component.translatableWithFallback(id.toLanguageKey("biome"), words(id.getPath()));
     }
 
     /** "Found in the Nether", or only its name. */
-    public static Component dimension(Identifier id, boolean found) {
+    public static Component dimension(ResourceLocation id, boolean found) {
         if (found && id.getNamespace().equals("minecraft") && List.of("overworld", "the_nether", "the_end").contains(id.getPath())) return Component.translatable("vexi.found_in." + id.getPath());
         Component name = Component.translatableWithFallback(id.toLanguageKey("dimension"), words(id.getPath()));
         return found ? Component.translatable("vexi.found_in", name) : name;
@@ -155,13 +155,14 @@ public final class FindKinds {
         Component name;
         ItemStack icon;
         if (g.source.where() == Finds.Where.MOB) {
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(g.source.id());
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(g.source.id());
             name = type.getDescription();
-            icon = SpawnEggItem.byId(type).map(ItemStack::new).orElse(ItemStack.EMPTY);
+            SpawnEggItem egg = SpawnEggItem.byId(type);
+            icon = egg == null ? ItemStack.EMPTY : new ItemStack(egg);
             in = Slot.item(Slot.Role.SHOWN, icon);
             unseen.add(Slot.item(Slot.Role.IN, icon));   // its egg finds what it drops
         } else {
-            var block = BuiltInRegistries.BLOCK.getValue(g.source.id());
+            var block = BuiltInRegistries.BLOCK.get(g.source.id());
             name = block.getName();
             icon = new ItemStack(block);
             in = Slot.item(Slot.Role.IN, icon);
@@ -218,7 +219,7 @@ public final class FindKinds {
     }
 
     /** The game has no names for its chests: ours for some, else the words of the loot table's own name. */
-    static Component chest(Identifier table) {
+    static Component chest(ResourceLocation table) {
         String[] parts = table.getPath().split("/");
         String last = parts[parts.length - 1], folder = parts.length > 2 ? parts[parts.length - 2] : "";
         String name = folder.isEmpty() || last.contains(folder) ? last : folder + " " + last;

@@ -8,9 +8,8 @@ import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.client.Source;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Ways;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,8 +27,8 @@ public final class Lookups {
     private Lookups() {}
 
     /** Gives a tree what was found to make a thing. Returns which of the viewer's own recipes are hidden. */
-    public static Set<ResourceKey<Recipe<?>>> give(List<Source.Found> found, Thing thing, Known book, Ways.Taker to) {
-        Set<ResourceKey<Recipe<?>>> hidden = new HashSet<>();
+    public static Set<ResourceLocation> give(List<Source.Found> found, Thing thing, Known book, Ways.Taker to) {
+        Set<ResourceLocation> hidden = new HashSet<>();
         for (Source.Found f : found) {
             hidden.addAll(f.hidden());
             if (Ways.isNone(f.id())) continue;

@@ -1,7 +1,7 @@
 package com.ak.vexi.api;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -56,7 +56,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
          * @param u       where the piece begins in the file, with v
          * @param fileW   how large the whole file is, with fileH
          */
-        record Image(int x, int y, int w, int h, Identifier texture, int u, int v, int fileW, int fileH) implements Part {}
+        record Image(int x, int y, int w, int h, ResourceLocation texture, int u, int v, int fileW, int fileH) implements Part {}
 
         /** A picture that fills up over so many ticks, again and again: a flame, a bar, an arrow. */
         record Filling(Image image, int ticks, Way way) implements Part {}
@@ -220,7 +220,7 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
         }
 
         /** A whole picture file of this size. */
-        public Canvas image(Identifier texture, int x, int y, int w, int h) {
+        public Canvas image(ResourceLocation texture, int x, int y, int w, int h) {
             return add(new Part.Image(x, y, w, h, texture, 0, 0, w, h));
         }
 

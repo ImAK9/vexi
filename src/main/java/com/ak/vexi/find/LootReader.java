@@ -6,13 +6,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.advancements.criterion.ItemPredicate;
-import net.minecraft.advancements.criterion.StatePropertiesPredicate;
+import net.minecraft.advancements.critereon.ItemPredicate;
+import net.minecraft.advancements.critereon.StatePropertiesPredicate;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
@@ -25,6 +25,7 @@ import net.minecraft.world.item.enchantment.LevelBasedValue;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import org.jspecify.annotations.Nullable;
@@ -55,10 +56,10 @@ public final class LootReader {
 
     private final HolderLookup.Provider registries;
     private final DynamicOps<JsonElement> ops;
-    private final Map<Identifier, JsonObject> tables = new HashMap<>();
+    private final Map<ResourceLocation, JsonObject> tables = new HashMap<>();
     /** Tables that are only a part of another one of the same mod. */
-    private final Set<Identifier> parts = new HashSet<>();
-    private final List<Identifier> chests = new ArrayList<>();
+    private final Set<ResourceLocation> parts = new HashSet<>();
+    private final List<ResourceLocation> chests = new ArrayList<>();
     private int unread;
 
     /** registries: with the loot tables among them. */
@@ -66,7 +67,7 @@ public final class LootReader {
         this.registries = registries;
         ops = registries.createSerializationContext(JsonOps.INSTANCE);
         registries.lookupOrThrow(Registries.LOOT_TABLE).listElements().forEach(h -> {
-            Identifier id = h.key().identifier();
+            ResourceLocation id = h.key().location();
             try {
                 JsonObject json = LootTable.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow().getAsJsonObject();
                 tables.put(id, json);
@@ -84,12 +85,12 @@ public final class LootReader {
         return unread;
     }
 
-    private void inside(JsonElement e, Identifier outer) {
+    private void inside(JsonElement e, ResourceLocation outer) {
         if (e.isJsonArray()) for (JsonElement x : e.getAsJsonArray()) inside(x, outer);
         if (!e.isJsonObject()) return;
         JsonObject o = e.getAsJsonObject();
         if (Dist.type(o, "").equals("loot_table") && o.has("value") && o.get("value").isJsonPrimitive()) {
-            Identifier in = Identifier.tryParse(o.get("value").getAsString());
+            ResourceLocation in = ResourceLocation.tryParse(o.get("value").getAsString());
             if (in != null && in.getNamespace().equals(outer.getNamespace()) && !in.equals(outer)) parts.add(in);
         }
         for (var x : o.entrySet()) inside(x.getValue(), outer);
@@ -97,44 +98,56 @@ public final class LootReader {
 
     public List<Finds.Source> all() {
         List<Finds.Source> all = new ArrayList<>();
-        Set<Identifier> done = new HashSet<>();
+        Set<ResourceLocation> done = new HashSet<>();
         for (Block b : BuiltInRegistries.BLOCK) {
-            Identifier table = b.getLootTable().map(ResourceKey::identifier).orElse(null);
+            ResourceLocation table = table(b);
             // a torch on a wall has the torch's table, and is no item; a pot with a plant in it is none either
             if (table == null || b.asItem() == Items.AIR || !tables.containsKey(table) || !done.add(table)) continue;
             add(all, Finds.Where.BLOCK, BuiltInRegistries.BLOCK.getKey(b), block(b));
         }
         for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) {
-            Identifier table = t.getDefaultLootTable().map(ResourceKey::identifier).orElse(null);
-            if (table != null && tables.containsKey(table)) add(all, Finds.Where.MOB, BuiltInRegistries.ENTITY_TYPE.getKey(t), loot(table, null, "looting"));
+            ResourceLocation table = t.getDefaultLootTable().location();
+            if (tables.containsKey(table)) add(all, Finds.Where.MOB, BuiltInRegistries.ENTITY_TYPE.getKey(t), mob(t));
         }
-        for (Identifier table : chests) if (!parts.contains(table)) add(all, Finds.Where.CHEST, table, loot(table, null, ""));
+        for (ResourceLocation table : chests) if (!parts.contains(table)) add(all, Finds.Where.CHEST, table, loot(table, null, ""));
         return all;
     }
 
-    private static void add(List<Finds.Source> all, Finds.Where where, Identifier id, List<Finds.Loot> loot) {
+    /** The table of what it drops, or null if it never drops anything. */
+    private static @Nullable ResourceLocation table(Block block) {
+        return block.getLootTable() == BuiltInLootTables.EMPTY ? null : block.getLootTable().location();
+    }
+
+    private static void add(List<Finds.Source> all, Finds.Where where, ResourceLocation id, List<Finds.Loot> loot) {
         if (!loot.isEmpty()) all.add(new Finds.Source(where, id, loot));
     }
 
     /** What a block gives, without what is no news: a block that drops itself, unless that needs a tool or Fortune makes it more, as with carrots. */
     public List<Finds.Loot> block(Block block) {
-        Identifier table = block.getLootTable().map(ResourceKey::identifier).orElse(null);
+        ResourceLocation table = table(block);
         if (table == null) return List.of();
         return loot(table, block, "fortune").stream().filter(l -> !l.item().is(block.asItem()) || (l.only() & ~Finds.STATE) != 0 || l.is(Finds.STATE) && !BuiltInRegistries.ITEM.getKey(l.item().getItem()).equals(BuiltInRegistries.BLOCK.getKey(block)) || l.levels().getLast().high() > l.levels().getFirst().high()).toList();
     }
 
     /** Whether it drops itself without a special tool. */
     boolean dropsItself(Block block) {
-        return block.getLootTable().map(t -> loot(t.identifier(), block, "fortune")).orElse(List.of()).stream().anyMatch(l -> l.only() == 0 && l.item().is(block.asItem()));
+        ResourceLocation table = table(block);
+        return table != null && loot(table, block, "fortune").stream().anyMatch(l -> l.only() == 0 && l.item().is(block.asItem()));
     }
 
     /** What a chest gives. */
-    public List<Finds.Loot> chest(Identifier table) {
+    public List<Finds.Loot> chest(ResourceLocation table) {
         return loot(table, null, "");
     }
 
     public List<Finds.Loot> mob(EntityType<?> type) {
-        return type.getDefaultLootTable().map(t -> loot(t.identifier(), null, "looting")).orElse(List.of());
+        ResourceLocation table = type.getDefaultLootTable().location();
+        List<Finds.Loot> all = new ArrayList<>(loot(table, null, "looting"));
+        // a sheep has a table for each colour beside its own: which one counts is only known of the living one
+        for (ResourceLocation other : tables.keySet().stream().filter(t -> t.getNamespace().equals(table.getNamespace()) && t.getPath().startsWith(table.getPath() + "/")).sorted().toList())
+            for (Finds.Loot l : loot(other, null, "looting"))
+                if (all.stream().noneMatch(a -> ItemStack.isSameItemSameComponents(a.item(), l.item()))) all.add(new Finds.Loot(l.item(), l.levels(), l.any(), l.only() | Finds.UNSURE));
+        return all;
     }
 
     // ---- the cases ----
@@ -142,7 +155,7 @@ public final class LootReader {
     /** What a table asks about. */
     private static final class Asked {
         final Set<String> tools = new LinkedHashSet<>(), unknown = new LinkedHashSet<>(), states = new TreeSet<>();
-        final Set<Identifier> seen = new HashSet<>();
+        final Set<ResourceLocation> seen = new HashSet<>();
         boolean player, bonus;
     }
 
@@ -170,7 +183,7 @@ public final class LootReader {
         }
     }
 
-    private List<Finds.Loot> loot(Identifier id, @Nullable Block block, String enchantment) {
+    private List<Finds.Loot> loot(ResourceLocation id, @Nullable Block block, String enchantment) {
         JsonObject table = tables.get(id);
         if (table == null) return List.of();
         try {
@@ -254,7 +267,7 @@ public final class LootReader {
 
     private ItemStack stack(Key k) {
         if (k.potion != null) {
-            var potion = registries.lookupOrThrow(Registries.POTION).get(ResourceKey.create(Registries.POTION, Identifier.parse(k.potion)));
+            var potion = registries.lookupOrThrow(Registries.POTION).get(ResourceKey.create(Registries.POTION, ResourceLocation.parse(k.potion)));
             if (potion.isPresent()) return PotionContents.createItemStack(k.item, potion.get());
         }
         return new ItemStack(k.item);
@@ -339,7 +352,7 @@ public final class LootReader {
             }
         }
         if (Dist.type(o, "").equals("loot_table") && o.has("value") && o.get("value").isJsonPrimitive()) {
-            Identifier in = Identifier.tryParse(o.get("value").getAsString());
+            ResourceLocation in = ResourceLocation.tryParse(o.get("value").getAsString());
             if (in != null && asked.seen.add(in) && tables.containsKey(in)) ask(tables.get(in), asked, block, enchantment);
         }
         for (var x : o.entrySet()) ask(x.getValue(), asked, block, enchantment);
@@ -522,15 +535,15 @@ public final class LootReader {
                     boolean each = e.has("expand") && e.get("expand").getAsBoolean();
                     List<Pick> picks = new ArrayList<>();
                     Map<Key, Found> together = new LinkedHashMap<>();
-                    for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, Identifier.parse(e.get("name").getAsString())))) {
+                    for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, ResourceLocation.parse(e.get("name").getAsString())))) {
                         if (each) picks.add(new Pick(weight(e), item(item.value(), functions)));   // the game leaves the entry's own functions out here
                         else item(item.value(), around(e, functions)).forEach((k, f) -> together.merge(k, f, Found::and));
                     }
                     yield List.of(new Way(1, each ? picks : List.of(new Pick(weight(e), together)), true));
                 }
-                case "item" -> List.of(new Way(1, List.of(new Pick(weight(e), item(BuiltInRegistries.ITEM.getValue(Identifier.parse(e.get("name").getAsString())), around(e, functions)))), true));
+                case "item" -> List.of(new Way(1, List.of(new Pick(weight(e), item(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.get("name").getAsString())), around(e, functions)))), true));
                 case "loot_table" -> {
-                    JsonObject in = e.get("value") instanceof JsonObject o ? o : e.has("value") ? tables.get(Identifier.parse(e.get("value").getAsString())) : null;
+                    JsonObject in = e.get("value") instanceof JsonObject o ? o : e.has("value") ? tables.get(ResourceLocation.parse(e.get("value").getAsString())) : null;
                     yield List.of(new Way(1, List.of(new Pick(weight(e), in == null ? Map.of() : table(in, around(e, functions), depth + 1))), true));
                 }
                 default -> List.of(new Way(1, List.of(new Pick(weight(e), Map.of())), true));   // nothing, or something we can not name; its share of the rolls is right
@@ -583,7 +596,7 @@ public final class LootReader {
                     count(s, chance, more == null ? null : s.count.plus(more).then(n -> Dist.of(most > 0 ? Math.min(n, most) : n)));
                 }
                 case "apply_bonus" -> bonus(s, chance, f, level(f));
-                case "set_item" -> become(s, chance, f.has("item") ? BuiltInRegistries.ITEM.getValue(Identifier.parse(f.get("item").getAsString())) : null);
+                case "set_item" -> become(s, chance, f.has("item") ? BuiltInRegistries.ITEM.get(ResourceLocation.parse(f.get("item").getAsString())) : null);
                 case "discard" -> count(s, chance, Dist.ZERO);
                 case "exploration_map" -> {
                     if (s.item == Items.MAP) become(s, chance, Items.FILLED_MAP);
@@ -694,18 +707,18 @@ public final class LootReader {
     // ---- for the tests ----
 
     /** The chance of at least one and how many there are on average, for each item, killed by a player and with a plain tool. A potion's name stands after its item's. */
-    public Map<String, double[]> expect(Identifier table, @Nullable BlockState state, String enchantment, int level) {
+    public Map<String, double[]> expect(ResourceLocation table, @Nullable BlockState state, String enchantment, int level) {
         Map<String, double[]> all = new HashMap<>();
         new Reading(new Case(state, "plain", true, Set.of(), enchantment, level)).table(tables.get(table), List.of(), 0).forEach((k, f) -> all.put(k.item + (k.potion == null ? "" : " " + k.potion), new double[]{1 - f.count.at(0), f.count.mean()}));
         return all;
     }
 
-    public List<Identifier> chests() {
+    public List<ResourceLocation> chests() {
         return chests;
     }
 
     /** Whether a table's file says this word. */
-    public boolean mentions(Identifier table, String word) {
+    public boolean mentions(ResourceLocation table, String word) {
         return tables.get(table).toString().contains(word);
     }
 }

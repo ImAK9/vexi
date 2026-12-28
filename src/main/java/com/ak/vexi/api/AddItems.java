@@ -2,7 +2,7 @@ package com.ak.vexi.api;
 
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -32,7 +32,7 @@ public final class AddItems {
     }
 
     /** Which items share a cell: those of the same family. id: null for never together with others. */
-    public record Family(@Nullable Identifier id, Predicate<ItemStack> has) {}
+    public record Family(@Nullable ResourceLocation id, Predicate<ItemStack> has) {}
 
     private final RegistryAccess registries;
     private final List<ItemStack> items;
@@ -90,7 +90,7 @@ public final class AddItems {
     }
 
     /** These share one cell with a + in the list. The first family that has an item takes it, before VEXI's own (colours, planks, pickaxes). May only read: it is asked away from the game's thread. */
-    public void addFamily(Identifier id, Predicate<ItemStack> has) {
+    public void addFamily(ResourceLocation id, Predicate<ItemStack> has) {
         families.add(new Family(id, safe(has, "group")));
     }
 

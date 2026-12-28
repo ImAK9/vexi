@@ -1,7 +1,7 @@
 package com.ak.vexi.api.client;
 
 import com.ak.vexi.api.Page;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Draws on the pages of a kind with code, for what {@link Page.Part} can not say: a turning mob, a bar that follows the mouse. Added with
@@ -22,10 +22,10 @@ public interface Painter {
     }
 
     /** Before anything else of the page. */
-    default void behind(GuiGraphicsExtractor g, Shown page) {}
+    default void behind(GuiGraphics g, Shown page) {}
 
     /** After everything else of the page. */
-    default void over(GuiGraphicsExtractor g, Shown page) {}
+    default void over(GuiGraphics g, Shown page) {}
 
     /** A click on the page that hit no slot: whether it did something. button: 0 left, 1 right. */
     default boolean click(Shown page, int button) {

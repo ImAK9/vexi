@@ -4,15 +4,12 @@ import com.ak.vexi.book.Places;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
-import net.minecraft.client.input.InputWithModifiers;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -199,27 +196,30 @@ final class SettingsScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent e) {
-        if (waits == null) return super.keyPressed(e);
-        InputConstants.Key key = InputConstants.getKey(e);
+    public boolean keyPressed(int code, int scan, int modifiers) {
+        Press e = new Press(code, scan, modifiers);
+        if (waits == null) return super.keyPressed(code, scan, modifiers);
+        InputConstants.Key key = e.which();
         if (e.isEscape()) take(KeyModifier.NONE, InputConstants.UNKNOWN);
-        else if (!KeyModifier.isKeyCodeModifier(key)) take((e.modifiers() & 2) != 0 ? KeyModifier.CONTROL : (e.modifiers() & 1) != 0 ? KeyModifier.SHIFT : (e.modifiers() & 4) != 0 ? KeyModifier.ALT : KeyModifier.NONE, key);
+        else if (!KeyModifier.isKeyCodeModifier(key)) take((modifiers & 2) != 0 ? KeyModifier.CONTROL : (modifiers & 1) != 0 ? KeyModifier.SHIFT : (modifiers & 4) != 0 ? KeyModifier.ALT : KeyModifier.NONE, key);
         return true;
     }
 
     /** Ctrl, Shift or Alt let go with nothing else pressed: it is the key itself. */
     @Override
-    public boolean keyReleased(KeyEvent e) {
-        InputConstants.Key key = InputConstants.getKey(e);
-        if (waits == null || !KeyModifier.isKeyCodeModifier(key)) return super.keyReleased(e);
+    public boolean keyReleased(int code, int scan, int modifiers) {
+        Press e = new Press(code, scan, modifiers);
+        InputConstants.Key key = e.which();
+        if (waits == null || !KeyModifier.isKeyCodeModifier(key)) return super.keyReleased(code, scan, modifiers);
         take(KeyModifier.NONE, key);
         return true;
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
+    public boolean mouseClicked(double x, double y, int button) {
+        Click e = new Click(x, y, button);
         KeyMapping before = waits;
-        if (super.mouseClicked(e, twice)) return true;
+        if (super.mouseClicked(e.x(), e.y(), e.button())) return true;
         if (before == null) return false;
         waits = null;
         return true;
@@ -245,8 +245,9 @@ final class SettingsScreen extends Screen {
     // ---- drawing ----
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float a) {
-        super.extractBackground(g, mx, my, a);
+    public void renderBackground(GuiGraphics g, int mx, int my, float a) {
+        if (minecraft.level != null) renderTransparentBackground(g);   // as our other windows have it
+        else super.renderBackground(g, mx, my, a);
         Draw.panel(g, left, top, wide, high);
         g.fill(left + 7, top + 26, left + wide - 7, top + 27, Draw.LINE);
         int below = top + HEAD + MOST * LINE;
@@ -258,7 +259,7 @@ final class SettingsScreen extends Screen {
             boolean over = mx >= left + 7 && mx < left + wide - 7 && my >= y - 1 && my < y + LINE - 2;
             if (over) g.fill(left + 7, y - 1, left + wide - 7, y + LINE - 2, 0xFFD2D2D2);
             Component also = tab == Tab.KEYS ? other(keys.get(i)) : null;
-            g.text(font, rows.get(i).name, left + 10, y + 4, also == null ? Draw.TEXT : RED, false);
+            g.drawString(font, rows.get(i).name, left + 10, y + 4, also == null ? Draw.TEXT : RED, false);
             if (over || on == null && getFocused() instanceof Choice c && c.isFocused() && c.getY() == y) {
                 on = rows.get(i);
                 at = i;
@@ -268,7 +269,7 @@ final class SettingsScreen extends Screen {
         List<FormattedCharSequence> tip = new ArrayList<>(font.split(on.tip, wide - 20));
         Component also = tab == Tab.KEYS ? other(keys.get(at)) : null;
         if (also != null) tip.addAll(font.split(also, wide - 20));
-        for (int i = 0; i < Math.min(tip.size(), 2); i++) g.text(font, tip.get(i), left + 10, below + 4 + i * 10, Draw.SOFT, false);
+        for (int i = 0; i < Math.min(tip.size(), 2); i++) g.drawString(font, tip.get(i), left + 10, below + 4 + i * 10, Draw.SOFT, false);
     }
 
     /** A button in the window's own look. */
@@ -291,30 +292,30 @@ final class SettingsScreen extends Screen {
         }
 
         @Override
-        public void onClick(MouseButtonEvent e, boolean twice) {
-            by = number && e.x() < getX() + width / 2.0 ? -1 : 1;
-            onPress(e);
+        public void onClick(double x, double y) {
+            by = number && x < getX() + width / 2.0 ? -1 : 1;
+            onPress();
             by = 1;
         }
 
         @Override
-        public void onPress(InputWithModifiers input) {
+        public void onPress() {
             press.accept(by);
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float a) {
+        protected void renderWidget(GuiGraphics g, int mx, int my, float a) {
             setMessage(says.get());
             boolean on = chosen == null || chosen.getAsBoolean();
             if (on || isHoveredOrFocused()) g.fill(getX(), getY(), getX() + width, getY() + height, chosen == null && isHoveredOrFocused() ? Draw.LIGHT : on ? CHOSEN : 0x40FFFFFF);
-            if (on) g.outline(getX(), getY(), width, height, Draw.MID);
+            if (on) g.renderOutline(getX(), getY(), width, height, Draw.MID);
             int room = width - (number ? 28 : 6), w = font.width(getMessage());
-            if (w <= room) g.text(font, getMessage(), getX() + (width - w) / 2, getY() + 4, on ? Draw.TEXT : Draw.SOFT, false);
+            if (w <= room) g.drawString(font, getMessage(), getX() + (width - w) / 2, getY() + 4, on ? Draw.TEXT : Draw.SOFT, false);
             else Draw.smallText(g, font, getMessage().getVisualOrderText(), getX() + (width - w * Draw.small()) / 2, getY() + 5, Draw.TEXT, false);
             if (!number) return;
             boolean back = isHovered() && mx < getX() + width / 2;
-            g.text(font, "<", getX() + 5, getY() + 4, back ? Draw.TEXT : Draw.MID, false);
-            g.text(font, ">", getX() + width - 10, getY() + 4, isHovered() && !back ? Draw.TEXT : Draw.MID, false);
+            g.drawString(font, "<", getX() + 5, getY() + 4, back ? Draw.TEXT : Draw.MID, false);
+            g.drawString(font, ">", getX() + width - 10, getY() + 4, isHovered() && !back ? Draw.TEXT : Draw.MID, false);
         }
 
         @Override
@@ -344,11 +345,5 @@ final class SettingsScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
-    }
-
-    /** The same dark behind it as our other windows have, but for the title screen's. */
-    @Override
-    public boolean isInGameUi() {
-        return minecraft.level != null;
     }
 }

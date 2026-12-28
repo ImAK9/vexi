@@ -10,11 +10,9 @@ import com.ak.vexi.api.Slot;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
@@ -51,10 +49,10 @@ public final class Book implements Known {
     private final Reference2ObjectOpenHashMap<Object, int[]> makes, uses;
     /** The kinds an item is a station of. */
     private final Reference2ObjectOpenHashMap<Item, int[]> works;
-    private final Set<ResourceKey<Recipe<?>>> keys;
+    private final Set<ResourceLocation> keys;
 
     private Book(Shelf shelf, List<Kind<?>> kinds, Object[] recipes, int[] start, int[] size, Even[] even, Reference2ObjectOpenHashMap<Object, int[]> makes,
-                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works, Set<ResourceKey<Recipe<?>>> keys) {
+                 Reference2ObjectOpenHashMap<Object, int[]> uses, Reference2ObjectOpenHashMap<Item, int[]> works, Set<ResourceLocation> keys) {
         this.shelf = shelf;
         this.kinds = kinds;
         this.recipes = recipes;
@@ -92,7 +90,7 @@ public final class Book implements Known {
         List<Even> even = new ArrayList<>();
         Reference2ObjectOpenHashMap<Object, IntArrayList> makes = new Reference2ObjectOpenHashMap<>(), uses = new Reference2ObjectOpenHashMap<>();
         Reference2ObjectOpenHashMap<Item, IntArrayList> works = new Reference2ObjectOpenHashMap<>();
-        Set<ResourceKey<Recipe<?>>> keys = new HashSet<>();
+        Set<ResourceLocation> keys = new HashSet<>();
         for (Kind<?> k : kinds) {
             Even.Count slots = new Even.Count();
             List<Entry> entries = read(k, place, slots);
@@ -104,7 +102,7 @@ public final class Book implements Known {
                 int number = all.size();
                 all.add(e.recipe);
                 size.add(e.flows && !same.equals(Even.NONE) ? same.height() | e.size & 0xFF0000 | same.empty() << 24 : e.size);
-                ResourceKey<Recipe<?>> key = key(k, e.recipe);
+                ResourceLocation key = key(k, e.recipe);
                 if (key != null) keys.add(key);
                 for (Object o : e.in) put(uses, o, number);
                 for (Object o : e.out) put(makes, o, number);
@@ -181,7 +179,7 @@ public final class Book implements Known {
     }
 
     @Override
-    public boolean has(ResourceKey<Recipe<?>> key) {
+    public boolean has(ResourceLocation key) {
         return keys.contains(key);
     }
 
@@ -201,7 +199,7 @@ public final class Book implements Known {
     }
 
     @Override
-    public List<Known.Entry> all(Identifier kind) {
+    public List<Known.Entry> all(ResourceLocation kind) {
         for (int k = 0; k < kinds.size(); k++) if (kinds.get(k).id().equals(kind)) return entries(List.of(whole(k)));
         return List.of();
     }
@@ -264,12 +262,12 @@ public final class Book implements Known {
         }
     }
 
-    public @Nullable ResourceKey<Recipe<?>> key(int recipe) {
+    public @Nullable ResourceLocation key(int recipe) {
         return key(kinds.get(kindOf(recipe)), recipes[recipe]);
     }
 
     @SuppressWarnings("unchecked")
-    private static <R> @Nullable ResourceKey<Recipe<?>> key(Kind<R> kind, Object recipe) {
+    private static <R> @Nullable ResourceLocation key(Kind<R> kind, Object recipe) {
         try {
             return kind.key().apply((R) recipe);
         } catch (RuntimeException | LinkageError e) {
@@ -286,8 +284,8 @@ public final class Book implements Known {
     public int[] usualFirst(int[] recipes, int usual) {
         if (recipes.length < 2) return recipes;
         return Arrays.stream(recipes).boxed().sorted(java.util.Comparator.comparingInt(r -> {
-            ResourceKey<Recipe<?>> key = key(r);
-            return (key != null && key.identifier().getNamespace().equals("minecraft") ? 0 : 2) + (r == usual ? 0 : 1);
+            ResourceLocation key = key(r);
+            return (key != null && key.getNamespace().equals("minecraft") ? 0 : 2) + (r == usual ? 0 : 1);
         })).mapToInt(Integer::intValue).toArray();
     }
 

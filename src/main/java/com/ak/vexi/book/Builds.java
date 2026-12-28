@@ -5,7 +5,7 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -17,7 +17,7 @@ import java.util.Map;
 
 /** The pages with the blocks of multiblocks: found by the controller, and by each block as one of its uses. No recipes, so the tree does not take them for one. */
 public final class Builds {
-    public static final Identifier ID = Viewer.id("multiblock");
+    public static final ResourceLocation ID = Viewer.id("multiblock");
 
     private Builds() {}
 

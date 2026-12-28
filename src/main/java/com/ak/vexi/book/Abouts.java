@@ -7,7 +7,7 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -17,7 +17,7 @@ import java.util.List;
 
 /** What mods tell about their things: a tab with nothing but text. No recipe for the tree. */
 public final class Abouts {
-    public static final Identifier ID = Viewer.id("about");
+    public static final ResourceLocation ID = Viewer.id("about");
 
     private Abouts() {}
 

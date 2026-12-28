@@ -6,9 +6,9 @@ import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Makeable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.StackedItemContents;
+import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.ResultContainer;
@@ -31,8 +31,8 @@ final class MakeNow {
     private MakeNow() {}
 
     /** The kinds the open machine makes: those its arrow shows, and those its slots are known for. */
-    private static Set<Identifier> machine(@Nullable Screen open, AbstractContainerMenu menu) {
-        Set<Identifier> kinds = new HashSet<>();
+    private static Set<ResourceLocation> machine(@Nullable Screen open, AbstractContainerMenu menu) {
+        Set<ResourceLocation> kinds = new HashSet<>();
         if (menu instanceof RecipeBookMenu) return kinds;
         if (open instanceof RecipeScreen r) open = r.parent();
         if (open != null) kinds.addAll(ViewerClient.makes(open));
@@ -54,7 +54,7 @@ final class MakeNow {
         var player = Minecraft.getInstance().player;
         if (player == null) return 0;
         AbstractContainerMenu menu = player.containerMenu;
-        Set<Identifier> kinds = machine(open, menu);
+        Set<ResourceLocation> kinds = machine(open, menu);
         int h = 31 * System.identityHashCode(menu) + kinds.hashCode();
         for (ItemStack s : there(player.getInventory(), menu, !kinds.isEmpty())) h = 31 * (31 * h + System.identityHashCode(s.getItem())) + s.getCount();
         return h;
@@ -67,7 +67,7 @@ final class MakeNow {
         if (player == null || recipes == null) return new BitSet();
         Book book = ClientBook.book();
         AbstractContainerMenu menu = player.containerMenu;
-        Set<Identifier> kinds = machine(open, menu);
+        Set<ResourceLocation> kinds = machine(open, menu);
         List<ItemStack> there = there(player.getInventory(), menu, !kinds.isEmpty());
         Set<Item> items = new HashSet<>();
         for (ItemStack s : there) items.add(s.getItem());
@@ -76,7 +76,7 @@ final class MakeNow {
             Page page = book.page(r);
             return page != null && Makeable.covers(page, there) && !ViewerClient.refused(menu, book.kind(r), book.key(r), page);   // too weak a machine, for one
         });
-        StackedItemContents have = new StackedItemContents();
+        StackedContents have = new StackedContents();
         player.getInventory().fillStackedContents(have);
         if (menu instanceof RecipeBookMenu grid) grid.fillCraftSlotsStackedContents(have);
         return Makeable.of(book, recipes, items, have, menu);

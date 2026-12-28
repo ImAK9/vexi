@@ -3,7 +3,7 @@ package com.ak.vexi.book;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -13,13 +13,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Every {@link Stuff} seen on a page, so that a tree read from its file finds it again. */
 public final class Stuffs {
-    private static final Map<Identifier, Stuff> SEEN = new ConcurrentHashMap<>();
-    private static final Map<Identifier, Identifier> KEYS = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, Stuff> SEEN = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, ResourceLocation> KEYS = new ConcurrentHashMap<>();
 
     private Stuffs() {}
 
     /** The same object for the same id. */
-    public static Identifier key(Identifier id) {
+    public static ResourceLocation key(ResourceLocation id) {
         return KEYS.computeIfAbsent(id, i -> i);
     }
 
@@ -28,11 +28,11 @@ public final class Stuffs {
     }
 
     /** The one of this id, also before any page was read: it says what it is as soon as that is known. */
-    public static Stuff of(Identifier id) {
+    public static Stuff of(ResourceLocation id) {
         return new Later(id);
     }
 
-    private record Later(Identifier id) implements Stuff {
+    private record Later(ResourceLocation id) implements Stuff {
         @Override
         public Component name() {
             Stuff s = SEEN.get(id);
@@ -59,7 +59,7 @@ public final class Stuffs {
     }
 
     /** What a slot is found by, if it holds neither item nor liquid. */
-    static Identifier key(Slot slot) {
+    static ResourceLocation key(Slot slot) {
         see(slot.stuff());
         return key(slot.stuff().id());
     }

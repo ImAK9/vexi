@@ -12,8 +12,8 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.Util;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -132,7 +132,7 @@ final class Chests {
     static Pool pool() {
         Level level = Minecraft.getInstance().level;
         if (level != null) {
-            String here = level.dimension().identifier().toString();
+            String here = level.dimension().location().toString();
             for (Store s : stores.all())   // broken since
                 if (s.where().dimension().equals(here) && isLoaded(level, s.where().pos()) && level.getBlockEntity(s.where().pos()) == null) {
                     stores.forget(s.where());
@@ -151,7 +151,7 @@ final class Chests {
     static List<Component> lines(Thing thing) {
         var player = Minecraft.getInstance().player;
         if (player == null) return List.of();
-        String here = player.level().dimension().identifier().toString();
+        String here = player.level().dimension().location().toString();
         List<Stores.Lies> all = new ArrayList<>(stores.of(thing));
         all.sort(Comparator.comparingDouble(l -> !l.store().where().isPlace() ? 1e9 : l.store().where().dimension().equals(here) ? away(l.store()) : Double.MAX_VALUE));
         List<Component> lines = new ArrayList<>();
@@ -160,7 +160,7 @@ final class Chests {
             Component n = TreeScreen.count(thing, l.count(), false);
             if (s.where().equals(Where.TERMINAL)) lines.add(Component.translatable("vexi.chest_seen", s.name(), ago(System.currentTimeMillis() - s.seen()), n));
             else if (!s.where().isPlace()) lines.add(Component.translatable("vexi.chest_any", s.name(), n));
-            else if (!s.where().dimension().equals(here)) lines.add(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(Identifier.parse(s.where().dimension()), false), n));
+            else if (!s.where().dimension().equals(here)) lines.add(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(ResourceLocation.parse(s.where().dimension()), false), n));
             else if (away(s) < 2.5) lines.add(Component.translatable("vexi.chest_here", s.name(), n));
             else lines.add(Component.translatable("vexi.chest_at", s.name(), String.valueOf(Math.round(away(s))), n));
         }

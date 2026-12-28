@@ -16,10 +16,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
@@ -55,7 +55,7 @@ final class FindTests {
     private FindTests() {}
 
     private static LootReader loot(GameTestHelper h) {
-        if (loot == null) loot = new LootReader(h.getLevel().getServer().reloadableRegistries().lookup());
+        if (loot == null) loot = new LootReader(h.getLevel().getServer().reloadableRegistries().get());
         return loot;
     }
 
@@ -63,7 +63,7 @@ final class FindTests {
     static Finds finds(GameTestHelper h) {
         if (finds == null) {
             long from = System.nanoTime();
-            finds = Finder.read(h.getLevel().getServer().reloadableRegistries().lookup(), WorldPresets.createNormalWorldDimensions(h.getLevel().registryAccess()).dimensions());
+            finds = Finder.read(h.getLevel().getServer().reloadableRegistries().get(), WorldPresets.createNormalWorldDimensions(h.getLevel().registryAccess()).dimensions());
             Viewer.LOG.info("Finds: {} ores, {} in all, in {} ms", finds.ores().size(), finds.size(), (System.nanoTime() - from) / 1_000_000);
         }
         return finds;
@@ -77,7 +77,7 @@ final class FindTests {
     // ---- against real rolls ----
 
     /** Rolls a table and compares, for each item, how often there is any and how many there are on average. */
-    private static void rolled(GameTestHelper h, Identifier id, Map<String, double[]> expect, List<Finds.Loot> shown, int level, LootParams params, int times) {
+    private static void rolled(GameTestHelper h, ResourceLocation id, Map<String, double[]> expect, List<Finds.Loot> shown, int level, LootParams params, int times) {
         LootTable table = h.getLevel().getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
         Map<String, double[]> seen = new HashMap<>();   // times with any, sum, sum of squares
         RandomSource random = RandomSource.create(id.hashCode());
@@ -110,7 +110,7 @@ final class FindTests {
     static void chests(GameTestHelper h) {
         LootReader r = loot(h);
         int n = 0;
-        for (Identifier id : r.chests()) {
+        for (ResourceLocation id : r.chests()) {
             if (r.mentions(id, "exploration_map")) continue;   // these look for the place the map leads to, each time
             rolled(h, id, r.expect(id, null, "", 0), List.of(), 0, new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST), 1500);
             n++;
@@ -125,7 +125,7 @@ final class FindTests {
         int n = 0;
         for (int level : new int[]{0, 3}) {
             for (Block b : BuiltInRegistries.BLOCK) {
-                Identifier id = b.getLootTable().map(ResourceKey::identifier).orElse(null);
+                ResourceLocation id = b.getLootTable().location();
                 if (id == null || r.mentions(id, "location_check") || r.mentions(id, "entity_properties")) continue;
                 ItemStack tool = LootReader.plainTool(b);
                 if (level > 0) tool.enchant(fortune, level);
@@ -148,8 +148,8 @@ final class FindTests {
             player.setItemSlot(EquipmentSlot.MAINHAND, sword);
             for (EntityType<?> type : List.of(EntityType.BLAZE, EntityType.COW, EntityType.SKELETON, EntityType.WITHER_SKELETON, EntityType.ENDERMAN, EntityType.WITCH, EntityType.ZOMBIE, EntityType.EVOKER, EntityType.CHICKEN)) {
                 var source = h.getLevel().damageSources().playerAttack(player);
-                Identifier id = type.getDefaultLootTable().get().identifier();
-                LootParams params = new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.THIS_ENTITY, type.create(h.getLevel(), EntitySpawnReason.COMMAND)).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                ResourceLocation id = type.getDefaultLootTable().location();
+                LootParams params = new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.THIS_ENTITY, type.create(h.getLevel())).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
                         .withParameter(LootContextParams.DAMAGE_SOURCE, source).withParameter(LootContextParams.ATTACKING_ENTITY, player).withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player)
                         .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player).create(LootContextParamSets.ENTITY);
                 rolled(h, id, r.expect(id, null, "looting", level), r.mob(type), level, params, 6000);
@@ -190,11 +190,11 @@ final class FindTests {
         Finds.Loot iron = one(h, r.block(Blocks.IRON_ORE), Items.RAW_IRON);
         same(h, iron.levels().stream().map(Finds.Level::high).toList(), List.of(1, 2, 3, 4), "raw iron with Fortune");
         same(h, one(h, r.block(Blocks.IRON_ORE), Items.IRON_ORE).only(), Finds.SILK, "what iron ore needs to stay whole");
-        for (Block plain : List.of(Blocks.DIRT, Blocks.OAK_SLAB, Blocks.OAK_DOOR, Blocks.OAK_PLANKS, Blocks.TNT, Blocks.CANDLE, Blocks.RESIN_CLUMP)) same(h, r.block(plain).size(), 0, "news about " + plain);
+        for (Block plain : List.of(Blocks.DIRT, Blocks.OAK_SLAB, Blocks.OAK_DOOR, Blocks.OAK_PLANKS, Blocks.TNT, Blocks.CANDLE)) same(h, r.block(plain).size(), 0, "news about " + plain);
         check(h, one(h, r.mob(EntityType.SLIME), Items.SLIME_BALL).is(Finds.UNSURE), "only small slimes drop balls, and we say more");
         check(h, one(h, r.mob(EntityType.SHEEP), Items.WHITE_WOOL).is(Finds.UNSURE), "white wool from any sheep");
         check(h, !one(h, r.mob(EntityType.COW), Items.BEEF).is(Finds.UNSURE), "beef is not sure");
-        check(h, r.chest(Identifier.parse("minecraft:chests/simple_dungeon")).stream().anyMatch(l -> l.item().is(Items.ENCHANTED_BOOK)), "no enchanted book in a dungeon");
+        check(h, r.chest(ResourceLocation.parse("minecraft:chests/simple_dungeon")).stream().anyMatch(l -> l.item().is(Items.ENCHANTED_BOOK)), "no enchanted book in a dungeon");
         check(h, finds(h).sources().stream().noneMatch(s -> s.id().getPath().equals("chests/trial_chambers/reward_common")), "a part of a chest's loot is shown as a chest");
     }
 
@@ -244,7 +244,7 @@ final class FindTests {
         room.forEach(p -> level.setBlock(p, Blocks.STONE.defaultBlockState(), 2));
         RandomSource random = RandomSource.create(7);
         for (String name : List.of("ore_iron", "ore_coal", "ore_lapis")) {
-            var feature = level.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE).getValue(Identifier.withDefaultNamespace(name));
+            var feature = level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(ResourceLocation.withDefaultNamespace(name));
             int size = ((net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration) feature.config()).size, times = 250, blocks = 0;
             for (int i = 0; i < times; i++) {
                 feature.place(level, level.getChunkSource().getGenerator(), random, at);
@@ -269,8 +269,8 @@ final class FindTests {
         Book b = book(h);
         same(h, b.kinds().stream().map(k -> k.id().getPath()).toList(), List.of("ores", "blocks", "mobs", "chests"), "kinds");
         check(h, b.kinds().stream().allMatch(k -> FindKinds.isPlace(k.id())), "a kind counts as a recipe");
-        same(h, java.util.stream.Stream.of("vexi:build", "minecraft:crafting", "jeresources:worldgen", "jeresources:enchantment", "jei_biome:biome_blocks", "twilightforest:ores").filter(t -> FindKinds.isPlace(net.minecraft.resources.Identifier.parse(t))).toList(), List.of("jeresources:worldgen", "jei_biome:biome_blocks"), "other tabs");
-        same(h, java.util.stream.Stream.of("minecraft:tag_recipes/block", "jeresources:worldgen", "minecraft:crafting").sorted(java.util.Comparator.comparingInt(t -> FindKinds.rank(net.minecraft.resources.Identifier.parse(t)))).toList(), List.of("minecraft:crafting", "jeresources:worldgen", "minecraft:tag_recipes/block"), "the order of the tabs");
+        same(h, java.util.stream.Stream.of("vexi:build", "minecraft:crafting", "jeresources:worldgen", "jeresources:enchantment", "jei_biome:biome_blocks", "twilightforest:ores").filter(t -> FindKinds.isPlace(net.minecraft.resources.ResourceLocation.parse(t))).toList(), List.of("jeresources:worldgen", "jei_biome:biome_blocks"), "other tabs");
+        same(h, java.util.stream.Stream.of("minecraft:tag_recipes/block", "jeresources:worldgen", "minecraft:crafting").sorted(java.util.Comparator.comparingInt(t -> FindKinds.rank(net.minecraft.resources.ResourceLocation.parse(t)))).toList(), List.of("minecraft:crafting", "jeresources:worldgen", "minecraft:tag_recipes/block"), "the order of the tabs");
         for (int i = 0; i < b.size(); i++) {
             Page p = b.page(i);
             check(h, p != null && p.extra().from() != null, "a page says not where it is from");

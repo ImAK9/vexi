@@ -2,7 +2,7 @@ package com.ak.vexi.book;
 
 import com.ak.vexi.api.AddItems;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.DyeColor;
@@ -24,8 +24,8 @@ final class Groups {
     /** The families, the first that has an item takes it. */
     private static final List<TagKey<Item>> FAMILIES = List.of(ItemTags.PLANKS, ItemTags.LOGS, ItemTags.LEAVES, ItemTags.SAPLINGS, ItemTags.WOODEN_STAIRS, ItemTags.WOODEN_SLABS,
             ItemTags.WOODEN_FENCES, ItemTags.FENCE_GATES, ItemTags.WOODEN_DOORS, ItemTags.WOODEN_TRAPDOORS, ItemTags.WOODEN_BUTTONS, ItemTags.WOODEN_PRESSURE_PLATES,
-            ItemTags.WOODEN_SHELVES, ItemTags.HANGING_SIGNS, ItemTags.SIGNS, ItemTags.CHEST_BOATS, ItemTags.BOATS, ItemTags.WALLS, ItemTags.SMALL_FLOWERS,
-            ItemTags.PICKAXES, ItemTags.AXES, ItemTags.SHOVELS, ItemTags.HOES, ItemTags.SWORDS, ItemTags.SPEARS,
+            ItemTags.HANGING_SIGNS, ItemTags.SIGNS, ItemTags.CHEST_BOATS, ItemTags.BOATS, ItemTags.WALLS, ItemTags.SMALL_FLOWERS,
+            ItemTags.PICKAXES, ItemTags.AXES, ItemTags.SHOVELS, ItemTags.HOES, ItemTags.SWORDS,
             ItemTags.HEAD_ARMOR, ItemTags.CHEST_ARMOR, ItemTags.LEG_ARMOR, ItemTags.FOOT_ARMOR, ItemTags.DECORATED_POT_SHERDS, ItemTags.SKULLS);
     /** Ends of an item's id that make a family where the game has no tag. */
     private static final List<String> ENDS = List.of("_armor_trim_smithing_template", "_banner_pattern");
@@ -77,7 +77,7 @@ final class Groups {
     }
 
     /** The id with its colour taken out, "minecraft:*_wool", or null without one. */
-    private static @Nullable String colourSet(Identifier id) {
+    private static @Nullable String colourSet(ResourceLocation id) {
         String path = id.getPath();
         for (String c : COLOUR_NAMES) {
             if (path.startsWith(c + "_")) return id.getNamespace() + ":*" + path.substring(c.length());

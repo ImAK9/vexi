@@ -5,7 +5,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Util;
+import net.minecraft.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -46,9 +46,9 @@ public final class Finder {
     }
 
     private static void start(MinecraftServer server) {
-        var registries = server.reloadableRegistries().lookup();
+        var registries = server.reloadableRegistries().get();
         Map<ResourceKey<LevelStem>, LevelStem> dimensions = new HashMap<>();
-        server.registryAccess().lookupOrThrow(Registries.LEVEL_STEM).entrySet().forEach(e -> dimensions.put(e.getKey(), e.getValue()));
+        server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).entrySet().forEach(e -> dimensions.put(e.getKey(), e.getValue()));
         finds = CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
             Finds found = read(registries, dimensions);

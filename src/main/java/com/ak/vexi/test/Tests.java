@@ -1,30 +1,28 @@
 package com.ak.vexi.test;
 
 import com.ak.vexi.Viewer;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.FunctionGameTestInstance;
+import cpw.mods.modlauncher.Launcher;
+import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.TestData;
-import net.minecraft.gametest.framework.TestEnvironmentDefinition;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.block.Rotation;
+import net.minecraft.gametest.framework.TestFunction;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.asm.RuntimeDistCleaner;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Consumer;
 
 /** The game tests, run by gradlew.bat runGameTestServer; only there in a dev setup, and left out of the jar's data. */
 public final class Tests {
-    private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(Registries.TEST_FUNCTION, Viewer.ID);
+    private static final List<TestFunction> ALL = new ArrayList<>();
 
     private static void add(String name, Consumer<GameTestHelper> test) {
-        FUNCTIONS.register(name, () -> helper -> {
+        ALL.add(new TestFunction("vexi", name, "vexi:test/floor", 100, 0, true, helper -> {
             test.accept(helper);
             helper.succeed();
-        });
+        }));
     }
 
     static {
@@ -113,13 +111,15 @@ public final class Tests {
     private Tests() {}
 
     public static void register(IEventBus bus) {
-        FUNCTIONS.register(bus);
+        // a server may not load the client's classes, but some tests look at them
+        if (Launcher.INSTANCE.environment().findLaunchPlugin("runtimedistcleaner").orElseThrow() instanceof RuntimeDistCleaner guard) guard.setDistribution(null);
         com.ak.vexi.test.example.PressRecipe.TYPES.register(bus);
         bus.addListener((net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent event) -> EarlyTests.load());
-        bus.addListener((RegisterGameTestsEvent event) -> {
-            Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Viewer.id("plain"), new TestEnvironmentDefinition.AllOf(List.of()));
-            for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),
-                    new TestData<>(plain, Viewer.id("test/floor"), 100, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
-        });
+        bus.addListener((RegisterGameTestsEvent event) -> event.register(Tests.class));
+    }
+
+    @GameTestGenerator
+    public static Collection<TestFunction> all() {
+        return ALL;
     }
 }

@@ -9,7 +9,7 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
@@ -285,12 +285,12 @@ public final class Trees {
     static @Nullable Thing readThing(@Nullable JsonElement e, DynamicOps<JsonElement> ops) {
         if (e == null) return null;
         if (e.isJsonObject() && e.getAsJsonObject().has("stuff")) {
-            Identifier id = Identifier.tryParse(e.getAsJsonObject().get("stuff").getAsString());
+            ResourceLocation id = ResourceLocation.tryParse(e.getAsJsonObject().get("stuff").getAsString());
             return id == null ? null : Thing.of(Stuffs.of(id));
         }
         if (e.isJsonObject() && e.getAsJsonObject().has("fluid")) {
-            Identifier id = Identifier.tryParse(e.getAsJsonObject().get("fluid").getAsString());
-            Fluid f = id == null ? Fluids.EMPTY : BuiltInRegistries.FLUID.getValue(id);
+            ResourceLocation id = ResourceLocation.tryParse(e.getAsJsonObject().get("fluid").getAsString());
+            Fluid f = id == null ? Fluids.EMPTY : BuiltInRegistries.FLUID.get(id);
             return f.isSame(Fluids.EMPTY) ? null : Thing.of(f);
         }
         return ItemStack.CODEC.parse(ops, e).result().filter(s -> !s.isEmpty()).map(Thing::of).orElse(null);

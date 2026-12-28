@@ -6,7 +6,7 @@ import com.ak.vexi.book.Stuffs;
 import com.ak.vexi.api.Ask;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
@@ -79,7 +79,7 @@ public final class Thing {
         return madeAs(slot.stuff() != null ? of(slot.stuff()) : slot.fluid().isEmpty() ? of(slot.items().getFirst()) : of(slot.fluid().getFluid()));
     }
 
-    public Identifier id() {
+    public ResourceLocation id() {
         return stuff != null ? stuff.id() : isFluid() ? BuiltInRegistries.FLUID.getKey(fluid) : BuiltInRegistries.ITEM.getKey(stack.getItem());
     }
 

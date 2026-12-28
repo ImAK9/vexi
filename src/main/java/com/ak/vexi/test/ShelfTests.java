@@ -16,7 +16,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -41,7 +41,7 @@ final class ShelfTests {
     /** One the game does not know is broken: it can not be filled. */
     static void broken(GameTestHelper h) {
         CreativeModeTab broken = CreativeModeTab.builder().title(Component.literal("Broken")).icon(() -> new ItemStack(Items.STONE)).build();
-        CreativeModeTab good = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(CreativeModeTabs.REDSTONE_BLOCKS), search = CreativeModeTabs.searchTab();
+        CreativeModeTab good = BuiltInRegistries.CREATIVE_MODE_TAB.get(CreativeModeTabs.REDSTONE_BLOCKS), search = CreativeModeTabs.searchTab();
         Tabs.fill(List.of(search, broken, good), new CreativeModeTab.ItemDisplayParameters(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess()));
         check(h, good.contains(new ItemStack(Items.REPEATER)), "a tab after a broken one is empty");
         check(h, search.getDisplayItems().stream().anyMatch(s -> s.is(Items.REPEATER)), "the search lacks a good tab's items");
@@ -189,14 +189,14 @@ final class ShelfTests {
     }
 
     private static String made(GameTestHelper h, Book book, net.minecraft.world.inventory.AbstractContainerMenu menu, ItemStack... carried) {
-        var have = new net.minecraft.world.entity.player.StackedItemContents();
+        var have = new net.minecraft.world.entity.player.StackedContents();
         java.util.Set<Item> items = new java.util.HashSet<>();
         for (ItemStack s : carried) {
             have.accountStack(s);
             items.add(s.getItem());
         }
         StringBuilder all = new StringBuilder();
-        Makeable.of(book, h.getLevel().recipeAccess().recipeMap(), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
+        Makeable.of(book, h.getLevel().getRecipeManager(), items, have, menu).stream().forEach(i -> all.append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(book.shelf.item(i).getItem()).getPath()).append(' '));
         return all.toString();
     }
 
@@ -224,7 +224,7 @@ final class ShelfTests {
             many.add(s);
         }
         List<Integer> recipes = java.util.stream.IntStream.range(0, 120_000).boxed().toList();
-        Kind<Integer> kind = new Kind<>(Identifier.parse("other:many"), Component.literal("Many"), List.of(new ItemStack(Items.DIRT)), recipes, i -> {
+        Kind<Integer> kind = new Kind<>(ResourceLocation.parse("other:many"), Component.literal("Many"), List.of(new ItemStack(Items.DIRT)), recipes, i -> {
             List<Slot> in = new ArrayList<>();
             for (int k = 1; k <= 6; k++) in.add(Slot.item(Slot.Role.IN, game.get((i * 31 + k * 977) % game.size())));
             return Page.flow(in, List.of(Slot.item(Slot.Role.OUT, game.get(i % game.size()))), 20, List.of());

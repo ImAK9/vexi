@@ -3,12 +3,10 @@ package com.ak.vexi.api;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.ItemLike;
 import org.jspecify.annotations.Nullable;
@@ -25,8 +23,7 @@ import java.util.function.Function;
 
 /**
  * Where a plugin adds its recipes and changes others'. Given to it each time the server's recipes arrive, on the game's thread; the pages themselves are
- * made beside it. A mod whose recipes answer Recipe.display() with one of the game's displays needs nothing: they are shown by themselves, as long as the
- * mod sends them to the client (OnDatapackSyncEvent.sendRecipes).
+ * made beside it. Recipes of the game's own types (crafting, smelting, smithing and the like) need nothing: they are shown by themselves.
  *
  * <p>What is said here about a kind goes for any kind VEXI holds: the game's, named after their recipe types (minecraft:smelting), and any plugin's, added
  * before or after. It does not reach the tabs that come from JEI's plugins.
@@ -34,20 +31,20 @@ import java.util.function.Function;
 public final class AddRecipes {
     private static final Logger LOG = LogUtils.getLogger();
     private final RegistryAccess registries;
-    private final RecipeMap recipes;
-    private final Map<Identifier, Kind<?>> kinds = new LinkedHashMap<>();
-    private final Map<Identifier, List<ItemStack>> stations = new HashMap<>();
+    private final RecipeManager recipes;
+    private final Map<ResourceLocation, Kind<?>> kinds = new LinkedHashMap<>();
+    private final Map<ResourceLocation, List<ItemStack>> stations = new HashMap<>();
     private final Set<RecipeType<?>> claimed = new HashSet<>();
     private final Map<Item, List<ItemStack>> builds = new LinkedHashMap<>();
-    private final Map<Identifier, Work.Worker> works = new HashMap<>();
+    private final Map<ResourceLocation, Work.Worker> works = new HashMap<>();
     private final List<Kind<?>> planned = new ArrayList<>();
     private final List<About> abouts = new ArrayList<>();
-    private final Set<Identifier> hiddenKinds = new HashSet<>();
-    private final Set<ResourceKey<Recipe<?>>> hidden = new HashSet<>();
-    private final Map<Identifier, List<Change>> changes = new HashMap<>();
-    private final Map<Identifier, Identifier> before = new LinkedHashMap<>();
+    private final Set<ResourceLocation> hiddenKinds = new HashSet<>();
+    private final Set<ResourceLocation> hidden = new HashSet<>();
+    private final Map<ResourceLocation, List<Change>> changes = new HashMap<>();
+    private final Map<ResourceLocation, ResourceLocation> before = new LinkedHashMap<>();
 
-    public AddRecipes(RegistryAccess registries, RecipeMap recipes) {
+    public AddRecipes(RegistryAccess registries, RecipeManager recipes) {
         this.registries = registries;
         this.recipes = recipes;
     }
@@ -58,7 +55,7 @@ public final class AddRecipes {
     }
 
     /** Every recipe the server sent. */
-    public RecipeMap recipes() {
+    public RecipeManager recipes() {
         return recipes;
     }
 
@@ -70,7 +67,7 @@ public final class AddRecipes {
     }
 
     /** More blocks that do an existing kind: another furnace. */
-    public void addStations(Identifier kind, ItemLike... blocks) {
+    public void addStations(ResourceLocation kind, ItemLike... blocks) {
         for (ItemLike b : blocks) stations.computeIfAbsent(kind, k -> new ArrayList<>()).add(new ItemStack(b));
     }
 
@@ -104,7 +101,7 @@ public final class AddRecipes {
      * How fast each machine does a kind's recipes and what it runs on. Without it a page's own time and the kind's first station count. The last to say it
      * for a kind counts. The recipe window shows it too: the power under the time if all machines run on the same, and each machine's speed over the arrow.
      */
-    public void addWork(Identifier kind, Work.Worker worker) {
+    public void addWork(ResourceLocation kind, Work.Worker worker) {
         works.put(kind, worker);
     }
 
@@ -125,12 +122,12 @@ public final class AddRecipes {
     }
 
     /** Leaves out a whole kind. */
-    public void hideKind(Identifier kind) {
+    public void hideKind(ResourceLocation kind) {
         hiddenKinds.add(kind);
     }
 
     /** Leaves out one recipe, wherever it is shown. */
-    public void hide(ResourceKey<Recipe<?>> recipe) {
+    public void hide(ResourceLocation recipe) {
         hidden.add(recipe);
     }
 
@@ -138,12 +135,12 @@ public final class AddRecipes {
      * Changes the pages of a kind, another mod's too: a line below, a note on a slot, a picture. Several change it one after another. Called away from the
      * game's thread and again each time a page is looked at, so it may only read, and must be quick.
      */
-    public void change(Identifier kind, Change change) {
+    public void change(ResourceLocation kind, Change change) {
         changes.computeIfAbsent(kind, k -> new ArrayList<>()).add(change);
     }
 
     /** Puts a kind's tab before another's. */
-    public void putBefore(Identifier kind, Identifier other) {
+    public void putBefore(ResourceLocation kind, ResourceLocation other) {
         before.put(kind, other);
     }
 
@@ -155,7 +152,7 @@ public final class AddRecipes {
          * @param key    its name on the server, or null
          * @return the page to show, or null to leave this recipe out
          */
-        @Nullable Page change(Page page, Object recipe, @Nullable ResourceKey<Recipe<?>> key);
+        @Nullable Page change(Page page, Object recipe, @Nullable ResourceLocation key);
     }
 
     /** What {@link #addAbout} was told. */
@@ -178,7 +175,7 @@ public final class AddRecipes {
         return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(builds));
     }
 
-    public Map<Identifier, Work.Worker> works() {
+    public Map<ResourceLocation, Work.Worker> works() {
         return Map.copyOf(works);
     }
 
@@ -200,10 +197,10 @@ public final class AddRecipes {
         return new Kind<>(k.id(), k.title(), k.icon(), all, k.recipes(), change.isEmpty() && hidden.isEmpty() ? k.page() : changed(k, List.copyOf(change), Set.copyOf(hidden)), k.key());
     }
 
-    private static <R> Function<R, @Nullable Page> changed(Kind<R> k, List<Change> change, Set<ResourceKey<Recipe<?>>> hidden) {
+    private static <R> Function<R, @Nullable Page> changed(Kind<R> k, List<Change> change, Set<ResourceLocation> hidden) {
         Set<Change> failed = java.util.concurrent.ConcurrentHashMap.newKeySet();
         return r -> {
-            ResourceKey<Recipe<?>> key = k.key().apply(r);
+            ResourceLocation key = k.key().apply(r);
             if (key != null && hidden.contains(key)) return null;
             Page p = k.page().apply(r);
             for (Change c : change) {

@@ -4,7 +4,7 @@ import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.client.ViewerClient;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import org.jspecify.annotations.Nullable;
 
@@ -19,8 +19,8 @@ import java.util.function.Function;
  */
 public final class AddScreens {
     /** Where a click on a machine's screen shows its recipes, and the kinds it shows: the first of them there is. */
-    public record Arrow(Area area, Identifier... kinds) {
-        public Arrow(int x, int y, int w, int h, Identifier... kinds) {
+    public record Arrow(Area area, ResourceLocation... kinds) {
+        public Arrow(int x, int y, int w, int h, ResourceLocation... kinds) {
             this(new Area(x, y, w, h), kinds);
         }
     }
@@ -77,7 +77,7 @@ public final class AddScreens {
      * @param slots the numbers of the menu's slots that take what the page's IN and KEPT slots hold, in the page's order. Slots of the page with a liquid or
      *              stuff are passed over and need no number
      */
-    public void plus(Class<? extends AbstractContainerMenu> menu, Identifier kind, int... slots) {
+    public void plus(Class<? extends AbstractContainerMenu> menu, ResourceLocation kind, int... slots) {
         ViewerClient.addSlots(menu, kind, slots);
     }
 
@@ -87,7 +87,7 @@ public final class AddScreens {
     }
 
     /** Draws on the pages of a kind, your own or another's. */
-    public void paint(Identifier kind, Painter painter) {
+    public void paint(ResourceLocation kind, Painter painter) {
         ViewerClient.addPainter(kind, painter);
     }
 

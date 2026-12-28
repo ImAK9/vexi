@@ -1,8 +1,6 @@
 package com.ak.vexi.api;
 
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.resources.ResourceLocation;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -18,13 +16,13 @@ public interface Known {
      * @param recipe as its kind knows it: what was given to {@link Kind}
      * @param key    its name on the server, or null if it is no recipe of the server
      */
-    record Entry(Kind<?> kind, Object recipe, @Nullable ResourceKey<Recipe<?>> key, Page page) {}
+    record Entry(Kind<?> kind, Object recipe, @Nullable ResourceLocation key, Page page) {}
 
     /** Every kind with recipes, in the tabs' order. */
     List<Kind<?>> kinds();
 
     /** Whether a page here shows this recipe. */
-    boolean has(ResourceKey<Recipe<?>> key);
+    boolean has(ResourceLocation key);
 
     /** How many recipes there are. */
     int size();
@@ -36,5 +34,5 @@ public interface Known {
     List<Entry> using(Ask thing);
 
     /** All of one kind; none if there is no such kind. */
-    List<Entry> all(Identifier kind);
+    List<Entry> all(ResourceLocation kind);
 }

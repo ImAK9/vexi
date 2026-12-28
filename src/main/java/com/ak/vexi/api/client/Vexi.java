@@ -4,7 +4,7 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Known;
 import com.ak.vexi.client.ViewerClient;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -39,7 +39,7 @@ public final class Vexi {
     }
 
     /** Opens all recipes of the first of these kinds there is, as a click on a machine's arrow does. False if there are none, or the viewer is switched off. */
-    public static boolean showKind(Identifier... kinds) {
+    public static boolean showKind(ResourceLocation... kinds) {
         return ViewerClient.show(kinds);
     }
 

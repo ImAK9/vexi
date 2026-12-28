@@ -15,7 +15,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -47,7 +47,7 @@ final class FactoryTests {
     }
 
     private static Kind<Integer> kind(String id, Item station, Page... pages) {
-        return new Kind<>(Identifier.parse(id), Component.literal(id), List.of(new ItemStack(station)), IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
+        return new Kind<>(ResourceLocation.parse(id), Component.literal(id), List.of(new ItemStack(station)), IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
     }
 
     private static Slot in(Item i, int n) {
@@ -79,11 +79,11 @@ final class FactoryTests {
         Kind<?> forge = kind("t:forge", Items.ANVIL, page(40, List.of(in(SHELL, 1)), out(TRIDENT, 1), out(SHARD, 1).marked(Component.literal(shard), null)));
         Kind<?> turbine = kind("t:turbine", Items.OBSERVER, page(0, List.of(lava(Slot.Role.IN, 32))));
         Kind<?> boiler = kind("t:boiler", Items.CAULDRON, page(0, List.of(in(Items.COAL, 1)), lava(Slot.Role.OUT, 1000)), page(0, List.of(in(SHARD, 1)), lava(Slot.Role.OUT, 2000)));
-        Map<Identifier, Work.Worker> works = Map.of(
-                Identifier.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 200, 0), work(Items.CARTOGRAPHY_TABLE, 4, 12.5, 200, 0)),
-                Identifier.parse("t:forge"), (r, p) -> List.of(work(Items.DAMAGED_ANVIL, 3, 10, 20, 0), work(Items.ANVIL, 1, 40, 0, 80)),
-                Identifier.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
-                Identifier.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, (int) r == 0 ? 100 : 200, 0, 0)));
+        Map<ResourceLocation, Work.Worker> works = Map.of(
+                ResourceLocation.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 200, 0), work(Items.CARTOGRAPHY_TABLE, 4, 12.5, 200, 0)),
+                ResourceLocation.parse("t:forge"), (r, p) -> List.of(work(Items.DAMAGED_ANVIL, 3, 10, 20, 0), work(Items.ANVIL, 1, 40, 0, 80)),
+                ResourceLocation.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
+                ResourceLocation.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, (int) r == 0 ? 100 : 200, 0, 0)));
         return new Ways(BookTests.make(h, e -> {
             e.add(loom);
             e.add(forge);
@@ -207,9 +207,9 @@ final class FactoryTests {
         Kind<?> turbine = kind("t:turbine", Items.OBSERVER, page(0, List.of(lava(Slot.Role.IN, 32))));
         for (int eu : new int[]{500, 1000, 2000}) {
             Ways round = new Ways(BookTests.make(h, e -> e.add(kind("t:loom", Items.LOOM, page(100, List.of(in(Items.RABBIT_HIDE, 1)), out(ELYTRA, 1))))), (thing, to) -> java.util.Set.of()).working(Map.of(
-                    Identifier.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 100, 0)),
-                    Identifier.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
-                    Identifier.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, 100, eu, 0))), List.of(turbine, boiler));
+                    ResourceLocation.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 100, 0)),
+                    ResourceLocation.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
+                    ResourceLocation.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, 100, eu, 0))), List.of(turbine, boiler));
             Factory f = factory(trees(ELYTRA, 10), round);
             if (eu == 500) same(h, all(f.in) + " " + f.wanted, "rabbit_hide 10, coal 2 {}", "half the power goes into making it");
             else same(h, all(f.in) + " " + f.wanted, "rabbit_hide 10 {EU=1000.0}", "power that can not pay for itself");

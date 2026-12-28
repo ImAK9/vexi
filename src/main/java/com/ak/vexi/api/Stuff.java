@@ -1,7 +1,7 @@
 package com.ak.vexi.api;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
@@ -14,7 +14,7 @@ import java.util.List;
  */
 public interface Stuff {
     /** Its own id. The part before the colon is the mod whose name its tooltip shows. */
-    Identifier id();
+    ResourceLocation id();
 
     Component name();
 
@@ -41,14 +41,14 @@ public interface Stuff {
          * @param texture the file, as "mymod:textures/gui/mana.png"
          * @param colour  laid over it as 0xAARRGGBB; 0xFFFFFFFF leaves it as it is
          */
-        record Texture(Identifier texture, int colour) implements Icon {}
+        record Texture(ResourceLocation texture, int colour) implements Icon {}
     }
 
     /** One that is only data. */
-    static Stuff of(Identifier id, Component name, Icon icon, String unit) {
+    static Stuff of(ResourceLocation id, Component name, Icon icon, String unit) {
         return new Plain(id, name, icon, unit);
     }
 
     /** What {@link #of} makes. */
-    record Plain(Identifier id, Component name, Icon icon, String unit) implements Stuff {}
+    record Plain(ResourceLocation id, Component name, Icon icon, String unit) implements Stuff {}
 }

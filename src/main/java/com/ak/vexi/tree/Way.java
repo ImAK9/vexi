@@ -4,7 +4,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Work;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -21,23 +21,23 @@ import java.util.Set;
  * @param out     the recipe's own first, then what a bucket leaves behind
  * @param works   the machines that do it and how fast, the simplest first; none if nobody knows
  */
-public record Way(String id, Identifier kind, Component title, ItemStack station, List<Part> in, List<Gives> out, List<Work> works) {
+public record Way(String id, ResourceLocation kind, Component title, ItemStack station, List<Part> in, List<Gives> out, List<Work> works) {
     /** any: what does for it, at least one. kept: needed once, however often it is made. */
     public record Part(List<Thing> any, long count, boolean kept) {}
 
     /** chance: below 1 if it does not always come. */
     public record Gives(Thing thing, long count, float chance) {}
 
-    private static final Identifier CRAFTING = Identifier.withDefaultNamespace("crafting");
+    private static final ResourceLocation CRAFTING = ResourceLocation.withDefaultNamespace("crafting");
 
     /** null for a page that is no making: where a thing is found, what burns, or a machine that takes nothing. key: the recipe's own name, or null. */
-    static @Nullable Way read(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, List<Work> works) {
+    static @Nullable Way read(ResourceLocation kind, Component title, ItemStack station, @Nullable ResourceLocation key, Page page, List<Work> works) {
         Way w = readAny(kind, title, station, key, page, works);
         return w == null || w.out.isEmpty() || w.in.stream().allMatch(Part::kept) ? null : w;
     }
 
     /** The same, also what comes from nothing and what makes nothing but power. */
-    public static @Nullable Way readAny(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, List<Work> works) {
+    public static @Nullable Way readAny(ResourceLocation kind, Component title, ItemStack station, @Nullable ResourceLocation key, Page page, List<Work> works) {
         if (page.extra().from() != null) return null;
         List<Part> in = new ArrayList<>();
         List<Gives> out = new ArrayList<>(), left = new ArrayList<>();
@@ -65,8 +65,7 @@ public record Way(String id, Identifier kind, Component title, ItemStack station
 
     /** What is left of it in the grid. */
     private static ItemStack remains(Thing t) {
-        var left = t.stack.getCraftingRemainder();
-        return left == null ? ItemStack.EMPTY : left.create();
+        return t.stack.getCraftingRemainingItem();
     }
 
     private static List<Thing> things(Slot s) {

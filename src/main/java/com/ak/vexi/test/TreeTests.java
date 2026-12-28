@@ -18,7 +18,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -77,7 +77,7 @@ final class TreeTests {
     }
 
     private static Kind<Integer> kind(String id, Item station, Page... pages) {
-        return new Kind<>(Identifier.parse(id), Component.literal(id), List.of(new ItemStack(station)), java.util.stream.IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
+        return new Kind<>(ResourceLocation.parse(id), Component.literal(id), List.of(new ItemStack(station)), java.util.stream.IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
     }
 
     private static Slot in(Item i, int n) {
@@ -143,7 +143,7 @@ final class TreeTests {
         same(h, missing(make(p, Items.BOOK), there), "paper 70", "one book takes three sheets");
         same(h, there.count(List.of(t(Items.PAPER))), 2L, "asking takes nothing away");
         for (Plan.Make m : p.makes) {
-            check(h, ways.from(m.way) instanceof Ways.Place at && at.book() == book && m.way.id().equals(book.kind(at.recipe()).id() + "|" + book.key(at.recipe()).identifier()), "another recipe for " + m.way.id());
+            check(h, ways.from(m.way) instanceof Ways.Place at && at.book() == book && m.way.id().equals(book.kind(at.recipe()).id() + "|" + book.key(at.recipe())), "another recipe for " + m.way.id());
         }
         check(h, ways.from(ways.of(t(Items.HEAVY_CORE)).getFirst()) == other, "what gave a way is not known any more");
         Kind<Integer> apart = kind("twilightforest:uncrafting", Items.PISTON, Page.flow(List.of(in(Items.MACE, 1)), List.of(out(Items.HEAVY_CORE, 1)), 0, List.of()));
@@ -249,9 +249,9 @@ final class TreeTests {
             int usual = way != null && ways.from(way) instanceof Ways.Place p ? p.recipe() : -1;
             int[] sorted = book.usualFirst(t.recipes(), usual);
             same(h, java.util.stream.IntStream.of(sorted).sorted().boxed().toList(), java.util.stream.IntStream.of(t.recipes()).sorted().boxed().toList(), "recipes of " + i);
-            boolean game = usual >= 0 && book.key(usual) != null && book.key(usual).identifier().getNamespace().equals("minecraft");
+            boolean game = usual >= 0 && book.key(usual) != null && book.key(usual).getNamespace().equals("minecraft");
             if (game && java.util.stream.IntStream.of(sorted).anyMatch(r -> r == usual)) same(h, sorted[0], usual, "the first recipe of " + i);
-            for (int n = 1; n < sorted.length; n++) check(h, book.key(sorted[n]) == null || !book.key(sorted[n]).identifier().getNamespace().equals("minecraft") || book.key(sorted[n - 1]) != null, "another mod's recipe before the game's for " + i);
+            for (int n = 1; n < sorted.length; n++) check(h, book.key(sorted[n]) == null || !book.key(sorted[n]).getNamespace().equals("minecraft") || book.key(sorted[n - 1]) != null, "another mod's recipe before the game's for " + i);
             if (sorted.length > 1) same(h, book.usualFirst(sorted, sorted[1])[0], book.key(sorted[1]) == null ? sorted[0] : sorted[1], "of the game's own the usual one first");
         }
         check(h, ways.usual(t(Items.STICK)) != null, "no usual way for a stick");

@@ -8,9 +8,9 @@ import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Util;
+import net.minecraft.Util;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -122,7 +122,7 @@ final class Pinned {
         return new Line(thing, new Draw.Icon(thing.stack), name, count);
     }
 
-    static void draw(GuiGraphicsExtractor g) {
+    static void draw(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (pin == null || hidden || mc.screen != null || mc.options.hideGui || mc.player == null || mc.getDebugOverlay().showDebugScreen()) return;
         boolean right = MyTrees.trees.pinRight;
@@ -136,7 +136,7 @@ final class Pinned {
         }
     }
 
-    static void draw(GuiGraphicsExtractor g, Font font, boolean right, int y, int width, int height, long now) {
+    static void draw(GuiGraphics g, Font font, boolean right, int y, int width, int height, long now) {
         Saved saved = ViewerClient.OVERLAY.saved();
         Line last = pin.done() || !saved.pinNext ? null : next;
         // room for the hotbar and what stands above it
@@ -166,17 +166,17 @@ final class Pinned {
         y += 24;
         y = rows(g, font, rows, x, y, w, most, now);
         if (below != null) {
-            g.text(font, below, x + 22, y + 2, SOFT, true);
+            g.drawString(font, below, x + 22, y + 2, SOFT, true);
             y += 13;
         }
         if (chests != null) {
             if (!rows.isEmpty()) g.fill(x + 4, y + 1, x + w - 4, y + 2, LINE);
             Draw.small(g, CHEST, x + 7, y + 4, now);
-            g.text(font, chests, x + 22, y + 5, SOFT, true);
+            g.drawString(font, chests, x + 22, y + 5, SOFT, true);
             y = rows(g, font, fetch, x, y + 15, w, most, now);
         }
         if (others != null) {
-            g.text(font, others, x + 22, y + 2, SOFT, true);
+            g.drawString(font, others, x + 22, y + 2, SOFT, true);
             y += 13;
         }
         if (last == null) return;
@@ -187,17 +187,17 @@ final class Pinned {
     }
 
     /** Returns where they end. */
-    private static int rows(GuiGraphicsExtractor g, Font font, List<Line> rows, int x, int y, int w, int most, long now) {
+    private static int rows(GuiGraphics g, Font font, List<Line> rows, int x, int y, int w, int most, long now) {
         for (Line l : rows) {
             icon(g, l, x + 3, y, now);
             text(g, font, l.name, x + 22, y + 4, most - 14 - font.width(l.count), NAME);
-            g.text(font, l.count, x + w - 4 - font.width(l.count), y + 4, Draw.WHITE, true);
+            g.drawString(font, l.count, x + w - 4 - font.width(l.count), y + 4, Draw.WHITE, true);
             y += ROW;
         }
         return y;
     }
 
-    private static void icon(GuiGraphicsExtractor g, Line l, int x, int y, long now) {
+    private static void icon(GuiGraphics g, Line l, int x, int y, long now) {
         if (l.thing != null && l.thing.stuff != null) Draw.stuff(g, l.thing.stuff, x, y, now);
         else if (l.thing != null && l.thing.isFluid()) Draw.fluid(g, new FluidStack(l.thing.fluid, 1), x, y);
         else l.icon.draw(g, x, y, now);
@@ -208,8 +208,8 @@ final class Pinned {
         return w <= most ? w : (int) Math.ceil(w * Draw.small());
     }
 
-    private static void text(GuiGraphicsExtractor g, Font font, Component text, int x, int y, int most, int colour) {
-        if (font.width(text) <= most) g.text(font, text, x, y, colour, true);
+    private static void text(GuiGraphics g, Font font, Component text, int x, int y, int most, int colour) {
+        if (font.width(text) <= most) g.drawString(font, text, x, y, colour, true);
         else Draw.smallText(g, font, text.getVisualOrderText(), x, y + 1, colour, true);
     }
 }

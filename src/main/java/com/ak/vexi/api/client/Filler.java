@@ -3,11 +3,10 @@ package com.ak.vexi.api.client;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.crafting.Recipe;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -51,9 +50,9 @@ public interface Filler {
     record Times(int most, IntConsumer run) {}
 
     interface Marks {
-        void draw(GuiGraphicsExtractor g, int mx, int my, int x, int y);
+        void draw(GuiGraphics g, int mx, int my, int x, int y);
     }
 
     /** What it can do for this recipe in this menu, or null for nothing: then there is no +. */
-    @Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> recipe, Page page);
+    @Nullable Offer offer(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceLocation recipe, Page page);
 }

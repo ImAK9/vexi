@@ -5,25 +5,30 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
-import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.joml.Matrix3x2f;
+import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -38,7 +43,83 @@ final class Draw {
     /** Items whose drawing failed once: not tried again, said once. */
     private static final Set<Item> BROKEN = new HashSet<>();
 
+    /** What {@link #tip} was told, until everything else is drawn. */
+    private static @Nullable Runnable tip;
+    /** Between the two calls of {@link #together}: items are drawn in one go, those with the same light at once. */
+    private static boolean together, flat;
+
     private Draw() {}
+
+    /** From here on everything is drawn over what is there, items too. */
+    static void next(GuiGraphics g) {
+        g.flush();
+        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+    }
+
+    /** A tooltip for when all is drawn. The first one told in a frame is shown. */
+    static void tip(GuiGraphics g, Font font, List<Component> lines, java.util.Optional<TooltipComponent> image, ItemStack stack, int mx, int my) {
+        if (tip == null && !(lines.isEmpty() && image.isEmpty())) tip = () -> g.renderTooltip(font, lines, image, stack, mx, my);
+    }
+
+    static void tip(GuiGraphics g, Font font, List<Component> lines, int mx, int my) {
+        tip(g, font, lines, java.util.Optional.empty(), ItemStack.EMPTY, mx, my);
+    }
+
+    static void tip(GuiGraphics g, Font font, Component line, int mx, int my) {
+        tip(g, font, List.of(line), mx, my);
+    }
+
+    static void tip(GuiGraphics g, Font font, List<Either<FormattedText, TooltipComponent>> lines, int mx, int my, ItemStack stack) {
+        if (tip == null && !lines.isEmpty()) tip = () -> g.renderComponentTooltipFromElements(font, lines, mx, my, stack);
+    }
+
+    /** Nothing told yet: a new frame. */
+    static void noTip() {
+        tip = null;
+    }
+
+    /** Puts the place and size back to what they are now, for after somebody else drew and failed halfway. */
+    static Runnable keep(GuiGraphics g) {
+        PoseStack pose = g.pose();
+        PoseStack.Pose now = pose.last();
+        Matrix4f place = new Matrix4f(now.pose());
+        return () -> {
+            while (pose.last() != now && !pose.clear()) pose.popPose();
+            pose.last().pose().set(place);
+        };
+    }
+
+    /** Draws what was told, over everything. */
+    static void tips(GuiGraphics g) {
+        Runnable t = tip;
+        tip = null;
+        if (t == null) return;
+        next(g);
+        t.run();
+        g.flush();
+    }
+
+    /** All items drawn in here are drawn at once: many times faster than one by one. */
+    static void together(GuiGraphics g, Runnable items) {
+        g.flush();
+        together = true;
+        flat = false;
+        try {
+            items.run();
+        } finally {
+            together = false;
+            light(g, false);
+        }
+    }
+
+    private static void light(GuiGraphics g, boolean wanted) {
+        g.flush();
+        if (flat != wanted) {
+            if (wanted) Lighting.setupForFlatItems();
+            else Lighting.setupFor3DItems();
+        }
+        flat = wanted;
+    }
 
     /** An item whose look is kept between frames; working it out is most of what an item costs. Made again every half second, for clocks and the like. */
     static final class Icon {
@@ -46,7 +127,7 @@ final class Draw {
         ItemStack stack;
         /** What the stack is made of when it is first drawn, else null. */
         private net.minecraft.world.item.@Nullable Item later;
-        private @Nullable TrackingItemStackRenderState look;
+        private @Nullable BakedModel look;
         private long until;
 
         Icon(ItemStack stack) {
@@ -60,21 +141,26 @@ final class Draw {
             return icon;
         }
 
-        void draw(GuiGraphicsExtractor g, int x, int y, long now) {
+        void draw(GuiGraphics g, int x, int y, long now) {
             if (later != null) {
                 stack = new ItemStack(later);
                 later = null;
             }
             if (stack.isEmpty() || BROKEN.contains(stack.getItem())) return;
             try {
+                Minecraft mc = Minecraft.getInstance();
                 if (look == null || now >= until) {
-                    Minecraft mc = Minecraft.getInstance();
-                    look = new TrackingItemStackRenderState();   // a new one: the last frame may still be drawing the old
-                    mc.getItemModelResolver().updateForTopItem(look, stack, ItemDisplayContext.GUI, mc.level, null, 0);
+                    look = mc.getItemRenderer().getModel(stack, mc.level, null, 0);
                     until = now + KEEP + (System.identityHashCode(this) & 127);   // not all in the same frame
                 }
-                g.guiRenderState.addItem(new GuiItemRenderState(whole(new Matrix3x2f(g.pose()), x, y), look, x, y, g.peekScissorStack()));
-                if (stack.isBarVisible()) g.itemDecorations(Minecraft.getInstance().font, stack, x, y, "");
+                PoseStack pose = new PoseStack();   // its own: an item that fails half way leaves nothing behind
+                pose.last().pose().set(whole(new Matrix4f(g.pose().last().pose()), x, y));
+                pose.translate(x + 8, y + 8, 150);
+                pose.scale(16, -16, 16);
+                if (!together || flat == look.usesBlockLight()) light(g, !look.usesBlockLight());
+                mc.getItemRenderer().render(stack, ItemDisplayContext.GUI, false, pose, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, look);
+                if (!together) light(g, false);
+                if (stack.isBarVisible()) g.renderItemDecorations(Minecraft.getInstance().font, stack, x, y, "");
             } catch (RuntimeException | LinkageError e) {
                 broken(stack, e);
             }
@@ -82,26 +168,24 @@ final class Draw {
     }
 
     /** Moved by less than a pixel of the screen, to start at a whole one: else a made smaller item has an edge of the one kept beside it. */
-    private static Matrix3x2f whole(Matrix3x2f pose, int x, int y) {
-        float k = Minecraft.getInstance().getWindow().getGuiScale(), left = (pose.m00 * x + pose.m10 * y + pose.m20) * k, top = (pose.m01 * x + pose.m11 * y + pose.m21) * k;
-        pose.m20 += (Math.round(left) - left) / k;
-        pose.m21 += (Math.round(top) - top) / k;
-        return pose;
+    private static Matrix4f whole(Matrix4f pose, int x, int y) {
+        float k = (float) Minecraft.getInstance().getWindow().getGuiScale(), left = (pose.m00() * x + pose.m10() * y + pose.m30()) * k, top = (pose.m01() * x + pose.m11() * y + pose.m31()) * k;
+        return pose.m30(pose.m30() + (Math.round(left) - left) / k).m31(pose.m31() + (Math.round(top) - top) / k);
     }
 
     /** A box with a thin edge. Where things are made smaller an outline drawn over it can lose a side: the game rounds where a shape ends and puts what seems beside it below. */
-    static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int edge, int inside) {
+    static void box(GuiGraphics g, int x, int y, int w, int h, int edge, int inside) {
         g.fill(x, y, x + w, y + h, edge);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, inside);
     }
 
     /** Nine pixels large. */
-    static void small(GuiGraphicsExtractor g, Icon icon, int x, int y, long now) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(9 / 16F, 9 / 16F);
+    static void small(GuiGraphics g, Icon icon, int x, int y, long now) {
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(9 / 16F, 9 / 16F, 1);
         icon.draw(g, 0, 0, now);
-        g.pose().popMatrix();
+        g.pose().popPose();
     }
 
     private static void broken(ItemStack stack, Throwable e) {
@@ -109,7 +193,7 @@ final class Draw {
     }
 
     /** The game's own window. */
-    static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+    static void panel(GuiGraphics g, int x, int y, int w, int h) {
         int k = 0xFF000000;
         g.fill(x + 2, y, x + w - 3, y + 1, k);
         g.fill(x + 3, y + h - 1, x + w - 2, y + h, k);
@@ -133,7 +217,7 @@ final class Draw {
         g.fill(x + w - 4, y + h - 4, x + w - 3, y + h - 3, DARK);
     }
 
-    static void slot(GuiGraphicsExtractor g, int x, int y, int size) {
+    static void slot(GuiGraphics g, int x, int y, int size) {
         g.fill(x, y, x + size, y + size, MID);
         g.fill(x, y, x + size - 1, y + 1, SLOT_DARK);
         g.fill(x, y, x + 1, y + size - 1, SLOT_DARK);
@@ -141,18 +225,18 @@ final class Draw {
         g.fill(x + size - 1, y + 1, x + size, y + size, LIGHT);
     }
 
-    static void arrow(GuiGraphicsExtractor g, int x, int y, int full) {
+    static void arrow(GuiGraphics g, int x, int y, int full) {
         arrow(g, x, y, com.ak.vexi.api.Page.ARROW_W, MID);
         if (full > 0) arrow(g, x, y, full, LIGHT);
     }
 
-    private static void arrow(GuiGraphicsExtractor g, int x, int y, int wide, int colour) {
+    private static void arrow(GuiGraphics g, int x, int y, int wide, int colour) {
         g.fill(x, y + 6, x + Math.min(wide, 15), y + 9, colour);
         for (int i = 0; i < wide - 15; i++) g.fill(x + 15 + i, y + i, x + 16 + i, y + 15 - i, colour);
     }
 
     /** How much there is at each height: a sunk field with a light hill, and the heights below it. */
-    static void chart(GuiGraphicsExtractor g, Font font, com.ak.vexi.api.Page.Chart c, int x, int y) {
+    static void chart(GuiGraphics g, Font font, com.ak.vexi.api.Page.Chart c, int x, int y) {
         int w = com.ak.vexi.api.Page.CHART_W, h = com.ak.vexi.api.Page.CHART_H, in = w - 4, span = Math.max(1, c.top() - c.bottom());
         g.fill(x, y, x + w, y + h, MID);
         g.fill(x, y, x + w - 1, y + 1, SLOT_DARK);
@@ -171,18 +255,18 @@ final class Draw {
             float width = (font.width(text) - 1) * small(), at = x + 2 + (float) (v - c.bottom()) * in / span - width / 2;
             smallText(g, font, Component.literal(text).getVisualOrderText(), Math.clamp(at, x, x + w - width), y + h + 3, SOFT, false);
         }
-        g.text(font, c.caption(), x + (w - font.width(c.caption())) / 2, y + h + 12, TEXT, false);
+        g.drawString(font, c.caption(), x + (w - font.width(c.caption())) / 2, y + h + 12, TEXT, false);
     }
 
     /** The + that fills the grid. */
-    static void plus(GuiGraphicsExtractor g, int x, int y, boolean can, boolean hot) {
+    static void plus(GuiGraphics g, int x, int y, boolean can, boolean hot) {
         int c = button(g, x, y, can, hot);
         g.fill(x + 3, y + 6, x + 10, y + 7, c);
         g.fill(x + 6, y + 3, x + 7, y + 10, c);
     }
 
     /** The button that opens a tree, as large as the +. */
-    static void tree(GuiGraphicsExtractor g, int x, int y, boolean hot) {
+    static void tree(GuiGraphics g, int x, int y, boolean hot) {
         int c = button(g, x, y, true, hot);
         g.fill(x + 5, y + 3, x + 8, y + 5, c);
         g.fill(x + 6, y + 5, x + 7, y + 8, c);
@@ -193,7 +277,7 @@ final class Draw {
     }
 
     /** A button of 13 pixels with the window's edge; returns the colour of what stands on it. */
-    private static int button(GuiGraphicsExtractor g, int x, int y, boolean can, boolean hot) {
+    private static int button(GuiGraphics g, int x, int y, boolean can, boolean hot) {
         int edge = can ? 0xFF000000 : 0xFF8B8B8B;
         g.fill(x + 1, y, x + 12, y + 13, edge);
         g.fill(x, y + 1, x + 13, y + 12, edge);
@@ -207,20 +291,20 @@ final class Draw {
     }
 
     /** A button beside the search box, in its look: 16 pixels large. */
-    static void dark(GuiGraphicsExtractor g, int x, int y, boolean on, boolean hot) {
+    static void dark(GuiGraphics g, int x, int y, boolean on, boolean hot) {
         g.fill(x, y, x + 16, y + 16, on ? 0xFF3C5A34 : 0xFF000000);
-        g.outline(x, y, 16, 16, on || hot ? WHITE : 0xFFA0A0A0);
+        g.renderOutline(x, y, 16, 16, on || hot ? WHITE : 0xFFA0A0A0);
     }
 
     /** The small + on a cell that holds several. */
-    static void many(GuiGraphicsExtractor g, int x, int y) {
+    static void many(GuiGraphics g, int x, int y) {
         g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
         g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
         g.fill(x + 13, y + 10, x + 14, y + 15, WHITE);
     }
 
     /** The small star on a recipe that is a favourite, in the corner the + of {@link #many} is not in. */
-    static void star(GuiGraphicsExtractor g, int x, int y) {
+    static void star(GuiGraphics g, int x, int y) {
         for (int[] r : new int[][]{{3, 0, 4}, {2, 1, 5}, {0, 2, 7}, {1, 3, 6}, {1, 4, 6}, {1, 5, 3}, {4, 5, 6}}) {
             g.fill(x + r[0], y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, 0xFF202020);
             g.fill(x + r[0], y + r[1], x + r[2], y + r[1] + 1, 0xFFFFD83D);
@@ -229,44 +313,44 @@ final class Draw {
 
     /** A scale at which text is smaller but its pixels stay whole. */
     static float small() {
-        int gui = Minecraft.getInstance().getWindow().getGuiScale();
+        int gui = (int) Minecraft.getInstance().getWindow().getGuiScale();
         return gui <= 1 ? 1 : (float) Math.round(gui * 0.6F) / gui;
     }
 
     /** The largest scale with whole pixels at which something that wide fits, but none under the small one. */
     static float fitting(float wide, float room) {
-        int gui = Minecraft.getInstance().getWindow().getGuiScale();
+        int gui = (int) Minecraft.getInstance().getWindow().getGuiScale();
         float small = small();
         for (int n = gui - 1; n > small * gui; n--) if (wide * n / gui <= room) return (float) n / gui;
         return small;
     }
 
     /** One line that is made smaller if it is too long, and ends in dots if it still is. */
-    static void line(GuiGraphicsExtractor g, Font font, net.minecraft.network.chat.Component text, int x, int y, int room, int colour) {
+    static void line(GuiGraphics g, Font font, net.minecraft.network.chat.Component text, int x, int y, int room, int colour) {
         if (font.width(text) <= room) {
-            g.text(font, text, x, y, colour, false);
+            g.drawString(font, text, x, y, colour, false);
             return;
         }
         float k = fitting(font.width(text), room);
-        g.pose().pushMatrix();
-        g.pose().translate(x, Math.round(y + 4.5F * (1 - k)));
-        g.pose().scale(k);
-        if (font.width(text) * k <= room) g.text(font, text, 0, 0, colour, false);
-        else g.text(font, font.plainSubstrByWidth(text.getString(), (int) (room / k) - font.width("...")) + "...", 0, 0, colour, false);
-        g.pose().popMatrix();
+        g.pose().pushPose();
+        g.pose().translate(x, Math.round(y + 4.5F * (1 - k)), 0);
+        g.pose().scale(k, k, 1);
+        if (font.width(text) * k <= room) g.drawString(font, text, 0, 0, colour, false);
+        else g.drawString(font, font.plainSubstrByWidth(text.getString(), (int) (room / k) - font.width("...")) + "...", 0, 0, colour, false);
+        g.pose().popPose();
     }
 
-    static void smallText(GuiGraphicsExtractor g, Font font, net.minecraft.util.FormattedCharSequence text, float x, float y, int colour, boolean shadow) {
+    static void smallText(GuiGraphics g, Font font, net.minecraft.util.FormattedCharSequence text, float x, float y, int colour, boolean shadow) {
         float k = small();
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(k, k);
-        g.text(font, text, 0, 0, colour, shadow);
-        g.pose().popMatrix();
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(k, k, 1);
+        g.drawString(font, text, 0, 0, colour, shadow);
+        g.pose().popPose();
     }
 
     /** What is in a slot whose inside starts here, with its count, amount or mark. */
-    static void content(GuiGraphicsExtractor g, Font font, Slot slot, @Nullable Icon icon, int x, int y, long now) {
+    static void content(GuiGraphics g, Font font, Slot slot, @Nullable Icon icon, int x, int y, long now) {
         String corner = null;
         if (slot.stuff() != null) {
             stuff(g, slot.stuff(), x, y, now);
@@ -276,19 +360,20 @@ final class Draw {
             corner = amount(slot.fluid().getAmount());
         } else if (icon != null) {
             icon.draw(g, x, y, now);
-            if (icon.stack.getCount() > 1) g.itemDecorations(font, icon.stack, x, y);
+            if (icon.stack.getCount() > 1) g.renderItemDecorations(font, icon.stack, x, y);
         }
         String mark = slot.mark() == null ? null : slot.mark().getString();
         if (mark != null && mark.isEmpty()) return;   // asked for without its amount
         if (corner == null && mark == null) return;
-        g.nextStratum();   // over the item
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);   // over the item
         float k = small();
         if (mark != null) {
             if (corner == null && (icon == null || icon.stack.getCount() <= 1)) corner = mark;
             else smallText(g, font, Component.literal(mark).getVisualOrderText(), x, y, WHITE, true);
         }
-        if (corner == null) return;
-        smallText(g, font, Component.literal(corner).getVisualOrderText(), x + 16 - (font.width(corner) - 1) * k, y + 16 - 8 * k, WHITE, true);
+        if (corner != null) smallText(g, font, Component.literal(corner).getVisualOrderText(), x + 16 - (font.width(corner) - 1) * k, y + 16 - 8 * k, WHITE, true);
+        g.pose().popPose();
     }
 
     /** 250 is 250 mB, 1.5 B a bucket and a half; the tooltip has the whole number. */
@@ -305,27 +390,34 @@ final class Draw {
     }
 
     /** Items of stuff that looks like an item, kept between frames. */
-    private static final java.util.Map<net.minecraft.resources.Identifier, Icon> STUFF = new java.util.HashMap<>();
+    private static final java.util.Map<net.minecraft.resources.ResourceLocation, Icon> STUFF = new java.util.HashMap<>();
 
-    static void stuff(GuiGraphicsExtractor g, Stuff stuff, int x, int y, long now) {
+    static void stuff(GuiGraphics g, Stuff stuff, int x, int y, long now) {
         switch (stuff.icon()) {
             case Stuff.Icon.OfItem(ItemStack like) -> {
                 Icon icon = STUFF.get(stuff.id());
                 if (icon == null || !ItemStack.isSameItemSameComponents(icon.stack, like)) STUFF.put(stuff.id(), icon = new Icon(like));
                 icon.draw(g, x, y, now);
             }
-            case Stuff.Icon.Texture(var texture, int colour) -> g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, 16, 16, 16, 16, colour);
+            case Stuff.Icon.Texture(var texture, int colour) -> {
+                g.flush();
+                RenderSystem.enableBlend();
+                g.setColor((colour >> 16 & 255) / 255F, (colour >> 8 & 255) / 255F, (colour & 255) / 255F, (colour >>> 24) / 255F);
+                g.blit(texture, x, y, 0, 0, 16, 16, 16, 16);
+                g.setColor(1, 1, 1, 1);
+                RenderSystem.disableBlend();
+            }
         }
     }
 
     /** What a mod draws on its page. x and y: the page's corner. */
-    static void part(GuiGraphicsExtractor g, Font font, Page.Part part, int x, int y, long now) {
+    static void part(GuiGraphics g, Font font, Page.Part part, int x, int y, long now) {
         switch (part) {
             case Page.Part.Words w -> {
                 var text = w.text().getVisualOrderText();
                 float wide = (font.width(text) - 1) * (w.small() ? small() : 1), at = x + w.x() - wide * w.align();
                 if (w.small()) smallText(g, font, text, at, y + w.y(), w.colour(), false);
-                else g.text(font, text, Math.round(at), y + w.y(), w.colour(), false);
+                else g.drawString(font, text, Math.round(at), y + w.y(), w.colour(), false);
             }
             case Page.Part.Box b -> g.fill(x + b.x(), y + b.y(), x + b.x() + b.w(), y + b.y() + b.h(), b.colour());
             case Page.Part.Image i -> image(g, i, x, y, 0, 0, i.w(), i.h());
@@ -339,16 +431,21 @@ final class Draw {
         }
     }
 
-    private static void image(GuiGraphicsExtractor g, Page.Part.Image i, int x, int y, int du, int dv, int w, int h) {
-        g.blit(RenderPipelines.GUI_TEXTURED, i.texture(), x + i.x() + du, y + i.y() + dv, i.u() + du, i.v() + dv, w, h, i.fileW(), i.fileH());
+    private static void image(GuiGraphics g, Page.Part.Image i, int x, int y, int du, int dv, int w, int h) {
+        g.flush();   // a picture is drawn at once, what was told before it only now
+        RenderSystem.enableBlend();
+        g.blit(i.texture(), x + i.x() + du, y + i.y() + dv, i.u() + du, i.v() + dv, w, h, i.fileW(), i.fileH());
+        RenderSystem.disableBlend();
     }
 
-    static void fluid(GuiGraphicsExtractor g, FluidStack stack, int x, int y) {
+    static void fluid(GuiGraphics g, FluidStack stack, int x, int y) {
         Fluid f = stack.getFluid();
         try {
-            var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(f.defaultFluidState());
-            int tint = model.fluidTintSource() != null ? model.fluidTintSource().color(f.defaultFluidState()) : -1;
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, tint | 0xFF000000);
+            var look = IClientFluidTypeExtensions.of(f);
+            int tint = look.getTintColor(stack);
+            var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(look.getStillTexture(stack));
+            g.flush();
+            g.blit(x, y, 0, 16, 16, sprite, (tint >> 16 & 255) / 255F, (tint >> 8 & 255) / 255F, (tint & 255) / 255F, 1);
         } catch (RuntimeException | LinkageError e) {
             g.fill(x, y, x + 16, y + 16, 0xFF3F76E4);   // another mod's liquid that can not be drawn: plain blue, its name is in the tooltip
         }
@@ -393,7 +490,7 @@ final class Draw {
         return lines;
     }
 
-    static void show(GuiGraphicsExtractor g, Font font, ItemStack stack, List<Component> lines, int mx, int my) {
-        g.setTooltipForNextFrame(font, lines, stack.isEmpty() ? java.util.Optional.empty() : stack.getTooltipImage(), stack, mx, my);
+    static void show(GuiGraphics g, Font font, ItemStack stack, List<Component> lines, int mx, int my) {
+        tip(g, font, lines, stack.isEmpty() ? java.util.Optional.empty() : stack.getTooltipImage(), stack, mx, my);
     }
 }

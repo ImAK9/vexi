@@ -6,7 +6,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jspecify.annotations.Nullable;
 
 /** Things straight from the item list, in creative mode or by cheating. */
@@ -17,7 +17,7 @@ final class Creative {
     static boolean can(@Nullable Screen screen, boolean cheat) {
         if (inCreative(screen)) return true;
         var player = Minecraft.getInstance().player;
-        return cheat && player != null && !player.isSpectator() && screen instanceof AbstractContainerScreen<?> && TakeItem.allowed(false, player.permissions()) && player.connection.hasChannel(TakeItem.TYPE);
+        return cheat && player != null && !player.isSpectator() && screen instanceof AbstractContainerScreen<?> && TakeItem.allowed(false, player.hasPermissions(TakeItem.COMMANDS)) && player.connection.hasChannel(TakeItem.TYPE);
     }
 
     static boolean inCreative(@Nullable Screen screen) {
@@ -35,7 +35,7 @@ final class Creative {
         if (screen instanceof CreativeModeInventoryScreen) menu.setCarried(stack);   // the server knows nothing of this window
         else if (player.connection.hasChannel(TakeItem.TYPE)) {
             menu.setCarried(stack);
-            ClientPacketDistributor.sendToServer(new TakeItem(stack));
+            PacketDistributor.sendToServer(new TakeItem(stack));
         } else {   // a server without the viewer: into a free slot, which the game can do itself
             int free = player.getInventory().getFreeSlot();
             if (free >= 0) put(stack, free);

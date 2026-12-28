@@ -38,7 +38,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
 
     public static final Type<FillSlots> TYPE = new Type<>(Viewer.id("fill_slots"));
     public static final StreamCodec<RegistryFriendlyByteBuf, FillSlots> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.CONTAINER_ID, FillSlots::menu, Put.STREAM_CODEC.apply(ByteBufCodecs.list(MOST)), FillSlots::puts, FillSlots::new);
+            ByteBufCodecs.VAR_INT, FillSlots::menu, Put.STREAM_CODEC.apply(ByteBufCodecs.list(MOST)), FillSlots::puts, FillSlots::new);
 
     @Override
     public Type<FillSlots> type() {
@@ -69,7 +69,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
     /** What there is to lay out: what the player carries, and what lies in these slots. */
     private static List<Pile> piles(AbstractContainerMenu menu, Player player, Iterable<Integer> slots) {
         List<Pile> piles = new ArrayList<>();
-        for (ItemStack s : player.getInventory().getNonEquipmentItems()) add(piles, s);
+        for (ItemStack s : player.getInventory().items) add(piles, s);
         for (int i : slots) add(piles, menu.getSlot(i).getItem());
         return piles;
     }
@@ -178,7 +178,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
             s.shrink(n);
             need -= n;
         }
-        List<ItemStack> carried = inventory.getNonEquipmentItems();
+        List<ItemStack> carried = inventory.items;
         for (int i = 0; i < carried.size() && need > 0; i++) if (ItemStack.isSameItemSameComponents(carried.get(i), p.what)) need -= inventory.removeItem(i, need).getCount();
         return p.what.copyWithCount(p.count - need);
     }

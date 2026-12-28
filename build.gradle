@@ -16,7 +16,7 @@ base {
     archivesName = mod_id
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 neoForge {
     version = project.neo_version
@@ -41,6 +41,13 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+}
+
+// only marks for editors, not needed in the game
+dependencies {
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+    // some tests look at classes of the client, which a server has no keyboard library for
+    for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) gameTestServerAdditionalRuntimeClasspath "org.lwjgl:$part:3.3.3$os"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
@@ -113,7 +120,7 @@ publishMods {
         projectId = curseforgeId
         accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
         minecraftVersions.add(minecraft_version)
-        javaVersions.add(JavaVersion.VERSION_25)
+        javaVersions.add(JavaVersion.VERSION_21)
         client = true
         server = true
     }

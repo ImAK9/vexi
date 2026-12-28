@@ -8,12 +8,10 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
@@ -34,7 +32,7 @@ import java.util.stream.Stream;
 public final class Ways {
     /** Ways the book does not have. Returns the recipes of the book that are not to be shown. */
     public interface More {
-        Set<ResourceKey<Recipe<?>>> add(Thing thing, Taker to);
+        Set<ResourceLocation> add(Thing thing, Taker to);
     }
 
     /** Where a way of the book stands in it. */
@@ -42,7 +40,7 @@ public final class Ways {
 
     /** Takes a page, if it makes the thing. from: what {@link #from} answers for it. */
     public interface Taker {
-        void take(Identifier kind, Component title, ItemStack station, @Nullable Identifier key, Page page, Object from);
+        void take(ResourceLocation kind, Component title, ItemStack station, @Nullable ResourceLocation key, Page page, Object from);
     }
 
     /** More of one kind for one thing nobody chooses from. */
@@ -50,7 +48,7 @@ public final class Ways {
     /** What comes from the world or stands for it: a tree ends there, unless the player goes on. Few pack makers would want more, and a click changes it. */
     private static final List<TagKey<Item>> GATHERED = Stream.of("c:ingots", "c:gems", "c:raw_materials", "c:ores", "c:cobblestones", "c:stones", "c:sands", "c:gravels", "c:netherracks", "c:end_stones", "c:obsidians",
             "c:leathers", "c:strings", "c:feathers", "c:bones", "c:slime_balls", "c:gunpowders", "c:ender_pearls", "c:nether_stars", "c:rods/blaze", "c:rods/breeze", "c:dusts/redstone", "c:dusts/glowstone", "c:crops", "c:seeds", "c:eggs",
-            "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, Identifier.parse(id))).toList();
+            "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, ResourceLocation.parse(id))).toList();
 
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
@@ -61,14 +59,14 @@ public final class Ways {
     private final More more;
     private final Map<Thing, List<Way>> found = new HashMap<>();
     /** Kinds only another mod's viewer pages have: what the book has comes first, as more is known about it. */
-    private final Set<Identifier> foreign = new HashSet<>();
+    private final Set<ResourceLocation> foreign = new HashSet<>();
     private final Map<Way, Object> from = new IdentityHashMap<>();
     private final Map<Thing, String> usual = new HashMap<>();
     private final Map<Thing, String> machine = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
     /** Kinds whose machines failed to say it, told once. */
-    private static final Set<Identifier> SILENT = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private Map<Identifier, Work.Worker> workers = Map.of();
+    private static final Set<ResourceLocation> SILENT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private Map<ResourceLocation, Work.Worker> workers = Map.of();
     /** What only the planner knows, read. */
     private List<Way> planned = List.of();
     /** Of the game's, how many a machine does at once. */
@@ -86,7 +84,7 @@ public final class Ways {
     }
 
     /** How fast machines are, by the kind they do, and ways only the factory planner knows. */
-    public Ways working(Map<Identifier, Work.Worker> workers, List<Kind<?>> planned) {
+    public Ways working(Map<ResourceLocation, Work.Worker> workers, List<Kind<?>> planned) {
         this.workers = workers;
         List<Way> all = new ArrayList<>();
         for (Kind<?> k : planned) plan(k, all);
@@ -109,14 +107,14 @@ public final class Ways {
         }
     }
 
-    private List<Work> works(Identifier kind, ItemStack station, Object recipe, Page page) {
+    private List<Work> works(ResourceLocation kind, ItemStack station, Object recipe, Page page) {
         Work.Worker worker = workers.get(kind);
         if (worker == null) return page.ticks() <= 0 || station.isEmpty() ? List.of() : List.of(Work.timed(station, page.ticks() / (double) AT_ONCE.getOrDefault(kind.toString(), 1)));
         return ask(worker, kind, recipe, page);
     }
 
     /** What a mod says about its machines, the first a player has first; none if it can not say. */
-    public static List<Work> ask(Work.Worker worker, Identifier kind, Object recipe, Page page) {
+    public static List<Work> ask(Work.Worker worker, ResourceLocation kind, Object recipe, Page page) {
         try {
             List<Work> all = worker.of(recipe, page);
             return all == null ? List.of() : all.stream().sorted(Comparator.comparingInt(Work::tier)).toList();
@@ -162,7 +160,7 @@ public final class Ways {
             all.add(w);
             from.put(w, origin);
         };
-        Set<ResourceKey<Recipe<?>>> hidden = Set.of();
+        Set<ResourceLocation> hidden = Set.of();
         List<Way> others = new ArrayList<>();
         try {
             hidden = more.add(thing, to);
@@ -179,9 +177,9 @@ public final class Ways {
             for (int r : t.recipes()) {
                 if (n++ >= MOST) break;
                 Page p = book.page(r);
-                ResourceKey<Recipe<?>> key = book.key(r);
+                ResourceLocation key = book.key(r);
                 recipe[0] = book.recipe(r);
-                if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key.identifier(), p, new Place(book, r));
+                if (p != null && (key == null || !hidden.contains(key))) to.take(k.id(), k.title(), station, key == null ? null : key, p, new Place(book, r));
             }
         }
         all.addAll(others);
@@ -199,11 +197,11 @@ public final class Ways {
     }
 
     /** Whether only another mod's viewer pages have it. */
-    public boolean isForeign(Identifier kind) {
+    public boolean isForeign(ResourceLocation kind) {
         return foreign.contains(kind);
     }
 
-    public static boolean isNone(Identifier kind) {
+    public static boolean isNone(ResourceLocation kind) {
         return NONE.contains(kind.getNamespace()) || NONE.contains(kind.toString());
     }
 
@@ -298,7 +296,7 @@ public final class Ways {
     static Thing first(Way.Part part, Thing made) {
         List<Thing> any = part.any();
         if (any.size() == 1) return any.getFirst();
-        for (String mod : List.of(Identifier.DEFAULT_NAMESPACE, made.id().getNamespace())) for (Thing t : any) if (t.id().getNamespace().equals(mod)) return t;
+        for (String mod : List.of(ResourceLocation.DEFAULT_NAMESPACE, made.id().getNamespace())) for (Thing t : any) if (t.id().getNamespace().equals(mod)) return t;
         return any.getFirst();
     }
 }

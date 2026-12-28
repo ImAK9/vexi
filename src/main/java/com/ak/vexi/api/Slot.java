@@ -100,7 +100,7 @@ public record Slot(int x, int y, Role role, List<ItemStack> items, FluidStack fl
 
     /** Any item of an ingredient, so many of it. */
     public static Slot ingredient(Role role, net.minecraft.world.item.crafting.Ingredient of, int count) {
-        return items(role, of.items().map(i -> new ItemStack(i, count)).toList());
+        return items(role, java.util.Arrays.stream(of.getItems()).map(i -> i.copyWithCount(count)).toList());
     }
 
     public static Slot fluid(Role role, FluidStack fluid) {

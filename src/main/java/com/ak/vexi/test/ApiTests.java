@@ -33,20 +33,17 @@ import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeMap;
-import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -70,18 +67,24 @@ final class ApiTests {
 
     private record Made(AddItems items, AddRecipes recipes, Book book) {}
 
+    private static RecipeManager recipes(net.minecraft.server.level.ServerLevel level, List<RecipeHolder<?>> all) {
+        RecipeManager recipes = new RecipeManager(level.registryAccess());
+        recipes.replaceRecipes(all);
+        return recipes;
+    }
+
     /** As ClientBook does it. */
     private static Made make(GameTestHelper h, List<Plugin> plugins) {
         var level = h.getLevel();
         AddItems told = new AddItems(level.registryAccess(), BookTests.items(h));
         Plugins.each(plugins, "items", p -> p.items(told));
         List<ItemStack> items = told.finish();
-        List<RecipeHolder<?>> all = new ArrayList<>(level.recipeAccess().recipeMap().values());
-        all.add(new RecipeHolder<>(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:disc")),
+        List<RecipeHolder<?>> all = new ArrayList<>(level.getRecipeManager().getRecipes());
+        all.add(new RecipeHolder<>(ResourceLocation.parse("example:disc"),
                 new PressRecipe(Ingredient.of(Items.IRON_INGOT), 2, Ingredient.of(Items.BRICK, Items.NETHER_BRICK), new ItemStack(Items.HEAVY_WEIGHTED_PRESSURE_PLATE), 80)));
-        AddRecipes recipes = new AddRecipes(level.registryAccess(), RecipeMap.create(all));
+        AddRecipes recipes = new AddRecipes(level.registryAccess(), recipes(level, all));
         Plugins.each(plugins, "recipes", p -> p.recipes(recipes));
-        List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(recipes, SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items));
+        List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(recipes, level.potionBrewing(), GameKinds.fuels(), items));
         Builds.of(recipes.builds()).forEach(k -> kinds.add(recipes.finished(k)));
         kinds.addAll(Abouts.of(recipes.abouts()));
         return new Made(told, recipes, Book.make(items, told.words(), told.families(), recipes.sorted(kinds), id -> id));
@@ -92,8 +95,8 @@ final class ApiTests {
         return made;
     }
 
-    private static Identifier game(String id) {
-        return Identifier.withDefaultNamespace(id);
+    private static ResourceLocation game(String id) {
+        return ResourceLocation.withDefaultNamespace(id);
     }
 
     static void recipes(GameTestHelper h) {
@@ -101,7 +104,7 @@ final class ApiTests {
         List<Known.Entry> press = book.all(ExamplePlugin.PRESS);
         same(h, press.size(), 1, "recipes of the press");
         Known.Entry disc = press.getFirst();
-        same(h, String.valueOf(disc.key().identifier()), "example:disc", "the recipe's own name");
+        same(h, String.valueOf(disc.key()), "example:disc", "the recipe's own name");
         same(h, disc.page().slots().getFirst().count(), 2L, "ingots");
         check(h, disc.page().slots().get(1).role() == Slot.Role.KEPT && disc.page().slots().get(1).items().size() == 2, "the mold is used up");
         same(h, disc.page().ticks(), 80, "ticks");
@@ -113,7 +116,7 @@ final class ApiTests {
         same(h, melts.getFirst().page().slots().getLast().mark().getString(), "10%", "the chance");
         same(h, book.kinds().getFirst().id(), ExamplePlugin.PRESS, "the first tab");
         same(h, book.kinds().get(1).id(), game("crafting"), "the second tab");
-        same(h, book.all(Identifier.parse("example:none")).size(), 0, "recipes of a kind that is not there");
+        same(h, book.all(ResourceLocation.parse("example:none")).size(), 0, "recipes of a kind that is not there");
     }
 
     static void chances(GameTestHelper h) {
@@ -181,8 +184,8 @@ final class ApiTests {
         Book book = example(h).book;
         Ask mana = Ask.of(ExamplePlugin.MANA);
         same(h, book.using(mana).stream().filter(e -> e.kind().id().equals(ExamplePlugin.ALTAR)).count(), 1L, "uses of mana");
-        same(h, book.using(Ask.of(Stuff.of(Identifier.parse("example:mana"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), book.using(mana).size(), "uses of another object with mana's id");
-        same(h, book.using(Ask.of(Stuff.of(Identifier.parse("example:other"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), 0, "uses of other stuff");
+        same(h, book.using(Ask.of(Stuff.of(ResourceLocation.parse("example:mana"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), book.using(mana).size(), "uses of another object with mana's id");
+        same(h, book.using(Ask.of(Stuff.of(ResourceLocation.parse("example:other"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), 0, "uses of other stuff");
         check(h, !mana.isEmpty() && !mana.same(Ask.of(Items.STONE)) && mana.same(Ask.of(ExamplePlugin.MANA)), "mana is not itself");
         Ways ways = new Ways(book, (t, to) -> java.util.Set.of()).building(example(h).recipes.builds()).working(example(h).recipes.works(), example(h).recipes.planned());
         Thing diamond = Thing.of(new ItemStack(Items.DIAMOND));
@@ -218,7 +221,7 @@ final class ApiTests {
                 items.hide(s -> {
                     throw new IllegalStateException("on purpose, for the test");
                 });
-                items.addFamily(Identifier.parse("example:bad"), s -> {
+                items.addFamily(ResourceLocation.parse("example:bad"), s -> {
                     throw new IllegalStateException("on purpose, for the test");
                 });
                 throw new IllegalStateException("on purpose, for the test");
@@ -262,7 +265,7 @@ final class ApiTests {
         check(h, screen.filter.is(Items.CLOCK), "nothing was dropped");
         same(h, viewer("send", new Class<?>[]{Screen.class, Ask.class}, screen, Ask.of(Items.STICK)), false, "a click with shift when the filter is full");
         check(h, viewer("window", new Class<?>[]{Screen.class}, screen) == null, "a window nobody spoke of");
-        same(h, ((List<?>) viewer("painters", new Class<?>[]{Identifier.class}, ExamplePlugin.ALTAR)).size(), 1, "painters of the altar");
+        same(h, ((List<?>) viewer("painters", new Class<?>[]{ResourceLocation.class}, ExamplePlugin.ALTAR)).size(), 1, "painters of the altar");
     }
 
     /** Asks the viewer what it keeps to itself. */
@@ -289,7 +292,7 @@ final class ApiTests {
 
     static void pages(GameTestHelper h) {
         com.ak.vexi.test.example.ExampleMod.check(h.getLevel(), EXAMPLE);
-        AddRecipes hello = new AddRecipes(h.getLevel().registryAccess(), RecipeMap.EMPTY);
+        AddRecipes hello = new AddRecipes(h.getLevel().registryAccess(), recipes(h.getLevel(), List.of()));
         new com.ak.vexi.test.example.HelloPlugin().recipes(hello);
         same(h, hello.finish().getFirst().title().getString() + " " + hello.finish().getFirst().recipes().size(), "Campfire 2", "the wiki's first plugin");
         Page p = example(h).book.all(ExamplePlugin.ALTAR).getFirst().page();

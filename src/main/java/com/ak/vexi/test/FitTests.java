@@ -2,11 +2,15 @@ package com.ak.vexi.test;
 
 import com.ak.vexi.client.Fit;
 import net.minecraft.client.StringSplitter;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2f;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -67,6 +71,25 @@ final class FitTests {
     }
 
     static void caught(GameTestHelper h) {
-        check(h, Arrays.stream(GuiGraphicsExtractor.class.getDeclaredMethods()).anyMatch(m -> m.getName().contains("vexi$fit")), "the game's text is not caught");
+        // no client here, so only whether the places it is caught at are there
+        ClassNode game = read(h, "net/minecraft/client/gui/GuiGraphics"), ours = read(h, "com/ak/vexi/mixin/GuiTextMixin");
+        int found = 0;
+        for (MethodNode m : ours.methods) for (AnnotationNode a : m.visibleAnnotations == null ? List.<AnnotationNode>of() : m.visibleAnnotations) {
+            if (!a.desc.endsWith("/Inject;")) continue;
+            String place = String.valueOf(((List<?>) a.values.get(a.values.indexOf("method") + 1)).getFirst());
+            check(h, game.methods.stream().anyMatch(g -> (g.name + g.desc).equals(place)), "the game has no " + place);
+            found++;
+        }
+        same(h, found, 2, "places where text is caught");
+    }
+
+    private static ClassNode read(GameTestHelper h, String name) {
+        ClassNode node = new ClassNode();
+        try (var in = FitTests.class.getClassLoader().getResourceAsStream(name + ".class")) {
+            new ClassReader(in).accept(node, ClassReader.SKIP_CODE);
+        } catch (IOException e) {
+            h.fail(name + " can not be read: " + e);
+        }
+        return node;
     }
 }

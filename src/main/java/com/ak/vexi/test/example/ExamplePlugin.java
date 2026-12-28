@@ -17,12 +17,10 @@ import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.client.Vexi;
 import com.ak.vexi.api.client.VexiPlugin;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -38,14 +36,14 @@ import java.util.Set;
  */
 @VexiPlugin(needs = "example_is_only_for_tests")
 public final class ExamplePlugin implements Plugin {
-    public static final Identifier PRESS = Identifier.parse("example:press"), MELTER = Identifier.parse("example:melter"), ALTAR = Identifier.parse("example:altar"), DRIP = Identifier.parse("example:drip");
+    public static final ResourceLocation PRESS = ResourceLocation.parse("example:press"), MELTER = ResourceLocation.parse("example:melter"), ALTAR = ResourceLocation.parse("example:altar"), DRIP = ResourceLocation.parse("example:drip");
     public boolean ready;
 
     // <wiki stuff>
     public static final Stuff MANA = Stuff.of(
-            Identifier.parse("example:mana"),
+            ResourceLocation.parse("example:mana"),
             Component.literal("Mana"),
-            new Stuff.Icon.Texture(Identifier.withDefaultNamespace("textures/item/heart_of_the_sea.png"), 0xFFFFFFFF),
+            new Stuff.Icon.Texture(ResourceLocation.withDefaultNamespace("textures/item/heart_of_the_sea.png"), 0xFFFFFFFF),
             "");                                    // the unit behind amounts, "mB" for a gas
     // </wiki>
 
@@ -95,8 +93,8 @@ public final class ExamplePlugin implements Plugin {
 
     private static void altar(AddRecipes recipes) {
         // <wiki altar>
-        Identifier moon = Identifier.withDefaultNamespace("textures/mob_effect/night_vision.png");
-        Identifier flame = Identifier.withDefaultNamespace("textures/gui/sprites/container/furnace/lit_progress.png");
+        ResourceLocation moon = ResourceLocation.withDefaultNamespace("textures/mob_effect/night_vision.png");
+        ResourceLocation flame = ResourceLocation.withDefaultNamespace("textures/gui/sprites/container/furnace/lit_progress.png");
         recipes.add(Kind.of(ALTAR, List.of(Items.DIAMOND), gem -> Page.canvas(120, 58)
                         .image(moon, 0, 0, 18, 18)
                         .text(Component.literal("At night"), 22, 5)
@@ -115,7 +113,7 @@ public final class ExamplePlugin implements Plugin {
 
     private static void others(AddRecipes recipes) {
         // <wiki stations>
-        recipes.addStations(Identifier.withDefaultNamespace("smelting"), Items.MAGMA_BLOCK);
+        recipes.addStations(ResourceLocation.withDefaultNamespace("smelting"), Items.MAGMA_BLOCK);
         // </wiki>
         // <wiki about>
         recipes.addAbout(Items.SPONGE, Component.literal("Elder guardians drop one."),
@@ -126,17 +124,17 @@ public final class ExamplePlugin implements Plugin {
         recipes.addBuild(Items.BEACON, List.of(new ItemStack(Items.IRON_BLOCK, 164)));
         // </wiki>
         // <wiki change>
-        recipes.change(Identifier.withDefaultNamespace("smelting"), (page, recipe, key) ->
+        recipes.change(ResourceLocation.withDefaultNamespace("smelting"), (page, recipe, key) ->
                 page.plus(Component.literal("Also works on a magma block")));
         // </wiki>
         // <wiki hide>
-        recipes.hide(ResourceKey.create(Registries.RECIPE, Identifier.withDefaultNamespace("bread")));
-        recipes.hideKind(Identifier.withDefaultNamespace("fuel"));
-        recipes.change(Identifier.withDefaultNamespace("stonecutting"), (page, recipe, key) ->
+        recipes.hide(ResourceLocation.withDefaultNamespace("bread"));
+        recipes.hideKind(ResourceLocation.withDefaultNamespace("fuel"));
+        recipes.change(ResourceLocation.withDefaultNamespace("stonecutting"), (page, recipe, key) ->
                 page.slots().getLast().items().getFirst().is(ItemTags.STAIRS) ? null : page);
         // </wiki>
         // <wiki before>
-        recipes.putBefore(PRESS, Identifier.withDefaultNamespace("crafting"));
+        recipes.putBefore(PRESS, ResourceLocation.withDefaultNamespace("crafting"));
         // </wiki>
     }
 
@@ -168,7 +166,7 @@ public final class ExamplePlugin implements Plugin {
         items.addWords(Items.CRAFTING_TABLE, "workbench");
         // </wiki>
         // <wiki family>
-        items.addFamily(Identifier.parse("example:music"), stack -> stack.has(DataComponents.JUKEBOX_PLAYABLE));
+        items.addFamily(ResourceLocation.parse("example:music"), stack -> stack.has(DataComponents.JUKEBOX_PLAYABLE));
         items.alone(stack -> stack.is(ItemTags.PICKAXES));
         // </wiki>
         // <wiki variants>
@@ -187,7 +185,7 @@ public final class ExamplePlugin implements Plugin {
         screens.keepClear(PressScreen.class, screen -> List.of(screen.panel()));
         // </wiki>
         // <wiki arrow>
-        screens.arrow(PressScreen.class, screen -> new AddScreens.Arrow(screen.getLeftPos() + 84, screen.getTopPos() + 35, 24, 17, PRESS));
+        screens.arrow(PressScreen.class, screen -> new AddScreens.Arrow(screen.getGuiLeft() + 84, screen.getGuiTop() + 35, 24, 17, PRESS));
         // </wiki>
         // <wiki under>
         screens.under(PressScreen.class, (screen, mx, my) ->
@@ -217,8 +215,8 @@ public final class ExamplePlugin implements Plugin {
         // <wiki paint>
         screens.paint(ALTAR, new Painter() {
             @Override
-            public void over(GuiGraphicsExtractor g, Painter.Shown page) {
-                if (page.over(24, 24, 18, 18)) g.outline(page.x() + 23, page.y() + 23, 20, 20, 0xFF7A3FD0);
+            public void over(GuiGraphics g, Painter.Shown page) {
+                if (page.over(24, 24, 18, 18)) g.renderOutline(page.x() + 23, page.y() + 23, 20, 20, 0xFF7A3FD0);
             }
         });
         // </wiki>
@@ -226,7 +224,7 @@ public final class ExamplePlugin implements Plugin {
         screens.source((ask, uses, known) -> {
             if (uses || !ask.stack().is(Items.ENCHANTED_BOOK)) return List.of();
             Page page = Page.flow(List.of(Slot.item(Slot.Role.IN, Items.BOOK, 1)), List.of(Slot.item(Slot.Role.OUT, ask.stack())), 0, List.of());
-            return List.of(new Source.Found(Identifier.parse("example:scribe"), Component.literal("Scribe"), null,
+            return List.of(new Source.Found(ResourceLocation.parse("example:scribe"), Component.literal("Scribe"), null,
                     List.of(new ItemStack(Items.LECTERN)), 1, n -> Source.Made.of(page), Set.of()));
         });
         // </wiki>

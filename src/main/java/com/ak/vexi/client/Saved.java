@@ -13,7 +13,7 @@ import com.ak.vexi.book.Hidden;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
@@ -69,7 +69,7 @@ final class Saved {
      * @param tab     where it is in the recipe window
      * @param station the machine, or empty
      */
-    record Favourite(ItemStack stack, @Nullable String recipe, @Nullable Identifier tab, ItemStack station) {
+    record Favourite(ItemStack stack, @Nullable String recipe, @Nullable ResourceLocation tab, ItemStack station) {
         static Favourite of(ItemStack stack) {
             return new Favourite(stack.copyWithCount(1), null, null, ItemStack.EMPTY);
         }
@@ -149,10 +149,10 @@ final class Saved {
         for (JsonElement e : writtenRecent) if (recent.size() < RECENT) stack(e, ops).ifPresent(recent::add);
         for (JsonElement e : writtenHidden) {   // "minecraft:stone", "@minecraft" for a mod, or a thing with more to it
             String text = e.isJsonPrimitive() ? e.getAsString() : "";
-            Identifier id = text.startsWith("@") ? null : Identifier.tryParse(text);
+            ResourceLocation id = text.startsWith("@") ? null : ResourceLocation.tryParse(text);
             if (text.startsWith("@")) hidden.hide(text.substring(1));
             else if (e.isJsonObject() && stack(e, ops).isPresent()) hidden.hide(stack(e, ops).get());
-            else if (id != null && !text.isEmpty() && BuiltInRegistries.ITEM.containsKey(id)) hidden.hide(new ItemStack(BuiltInRegistries.ITEM.getValue(id)));
+            else if (id != null && !text.isEmpty() && BuiltInRegistries.ITEM.containsKey(id)) hidden.hide(new ItemStack(BuiltInRegistries.ITEM.get(id)));
             else unreadHidden.add(e);
         }
     }
@@ -164,7 +164,7 @@ final class Saved {
     private static @Nullable Favourite read(JsonElement e, com.mojang.serialization.DynamicOps<JsonElement> ops) {
         if (!(e instanceof JsonObject j) || !j.has("recipe")) return stack(e, ops).map(Favourite::of).orElse(null);
         ItemStack stack = stack(j.get("item"), ops).orElse(ItemStack.EMPTY);
-        Identifier tab = j.has("tab") ? Identifier.tryParse(j.get("tab").getAsString()) : null;
+        ResourceLocation tab = j.has("tab") ? ResourceLocation.tryParse(j.get("tab").getAsString()) : null;
         if (stack.isEmpty() || tab == null) return null;
         return new Favourite(stack, j.get("recipe").getAsString(), tab, stack(j.get("made_in"), ops).orElse(ItemStack.EMPTY));
     }

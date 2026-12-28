@@ -1,6 +1,7 @@
 package com.ak.vexi.test.example;
 
 import com.ak.vexi.api.Area;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,6 +15,11 @@ public class PressScreen extends AbstractContainerScreen<PressMenu> {
 
     public PressScreen(PressMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics g, float part, int mouseX, int mouseY) {
+        // a real one draws its picture here
     }
 
     public Area panel() {

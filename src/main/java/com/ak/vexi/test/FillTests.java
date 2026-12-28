@@ -4,21 +4,16 @@ import com.ak.vexi.net.FillGrid;
 import com.ak.vexi.net.TakeItem;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.entity.player.StackedItemContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
-import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -36,8 +31,8 @@ final class FillTests {
 
     private FillTests() {}
 
-    private static ResourceKey<Recipe<?>> recipe(String id) {
-        return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
+    private static ResourceLocation recipe(String id) {
+        return ResourceLocation.parse(id);
     }
 
     static FakePlayer player(GameTestHelper h, ItemStack... items) {
@@ -78,7 +73,7 @@ final class FillTests {
     /** A stack from the list onto the mouse: only in creative mode or for who may cheat, and never in place of something else. */
     static void creative(GameTestHelper h) {
         FakePlayer p = player(h);
-        PermissionSet none = PermissionSet.NO_PERMISSIONS;
+        boolean none = false, may = true;   // may use /give
         TakeItem stone = new TakeItem(new ItemStack(Items.STONE, 64));
         check(h, !stone.apply(p, none) && p.containerMenu.getCarried().isEmpty(), "given in survival");
         p.setGameMode(GameType.ADVENTURE);
@@ -93,12 +88,12 @@ final class FillTests {
         p.containerMenu.setCarried(ItemStack.EMPTY);
         // cheating in survival: with what /give asks for, no less
         p.setGameMode(GameType.SURVIVAL);
-        check(h, !stone.apply(p, LevelBasedPermissionSet.MODERATOR) && !stone.apply(p, p.permissions()), "given to who may not cheat");
-        check(h, stone.apply(p, LevelBasedPermissionSet.GAMEMASTER) && p.containerMenu.getCarried().getCount() == 64, "not given to who may cheat");
-        check(h, !new TakeItem(new ItemStack(Items.DIRT)).apply(p, LevelBasedPermissionSet.GAMEMASTER) && p.containerMenu.getCarried().is(Items.STONE), "what was held is lost by cheating");
+        check(h, !stone.apply(p, none) && !stone.apply(p, p.hasPermissions(TakeItem.COMMANDS)), "given to who may not cheat");
+        check(h, stone.apply(p, may) && p.containerMenu.getCarried().getCount() == 64, "not given to who may cheat");
+        check(h, !new TakeItem(new ItemStack(Items.DIRT)).apply(p, may) && p.containerMenu.getCarried().is(Items.STONE), "what was held is lost by cheating");
         p.containerMenu.setCarried(ItemStack.EMPTY);
         p.setGameMode(GameType.SPECTATOR);
-        check(h, !stone.apply(p, LevelBasedPermissionSet.GAMEMASTER), "given to a spectator who may cheat");
+        check(h, !stone.apply(p, may), "given to a spectator who may cheat");
         p.setGameMode(GameType.SURVIVAL);
     }
 
@@ -128,18 +123,18 @@ final class FillTests {
     }
 
     private static int most(GameTestHelper h, FakePlayer p, String id) {
-        StackedItemContents have = new StackedItemContents();
+        StackedContents have = new StackedContents();
         p.getInventory().fillStackedContents(have);
         p.containerMenu.slots.stream().filter(s -> s.container != p.getInventory() && s.index > 0).forEach(s -> have.accountStack(s.getItem()));
-        return FillGrid.most(h.getLevel().recipeAccess().byKey(recipe(id)).orElseThrow().value(), have);
+        return FillGrid.most(h.getLevel().getRecipeManager().byKey(recipe(id)).orElseThrow(), have);
     }
 
     private static String laid(CraftingMenu menu) {
-        return menu.getInputGridSlots().stream().filter(Slot::hasItem).map(s -> String.valueOf(s.getItem().getCount())).collect(Collectors.joining(" "));
+        return menu.slots.subList(1, 10).stream().filter(Slot::hasItem).map(s -> String.valueOf(s.getItem().getCount())).collect(Collectors.joining(" "));
     }
 
     private static int count(FakePlayer p, CraftingMenu menu, Item item) {
-        return p.getInventory().countItem(item) + menu.getInputGridSlots().stream().map(Slot::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
+        return p.getInventory().countItem(item) + menu.slots.subList(1, 10).stream().map(Slot::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
     static void refuses(GameTestHelper h) {

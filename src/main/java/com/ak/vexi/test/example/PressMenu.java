@@ -32,7 +32,8 @@ public class PressMenu extends AbstractContainerMenu {
                 return false;
             }
         });
-        addStandardInventorySlots(inventory, 8, 84);
+        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, 9 + i, 8 + i % 9 * 18, 84 + i / 9 * 18));
+        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 8 + i * 18, 142));
     }
 
     @Override

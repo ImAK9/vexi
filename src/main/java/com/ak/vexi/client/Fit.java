@@ -4,7 +4,7 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Area;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -97,11 +98,13 @@ public final class Fit {
     }
 
     /** Called for every text of the game: whether it was written here instead. */
-    public static boolean write(GuiGraphicsExtractor g, Font font, FormattedCharSequence text, int x, int y, int colour, boolean shadow) {
+    public static boolean write(GuiGraphics g, Font font, FormattedCharSequence text, float x, float y, int colour, boolean shadow) {
         if (!on || picture(text)) return false;
         on = false;   // for what is written here
         try {
-            Matrix3x2f pose = g.pose();
+            Matrix4f on = g.pose().last().pose();
+            Matrix3x2f pose = new Matrix3x2f(on.m00(), on.m01(), on.m10(), on.m11(), on.m30(), on.m31());
+            float deep = on.m32();
             float k = pose.m00(), wide = font.getSplitter().stringWidth(text) * k, from = k * x + pose.m20(), top = pose.m11() * y + pose.m21();
             float to = right, start = left;
             if (pose.m01() == 0 && pose.m10() == 0 && k > 0 && wide > 0) {
@@ -115,10 +118,10 @@ public final class Fit {
             if (all.isEmpty() && scale < 1) all = List.of(new Piece(text, from, Math.round(top + 4.5F * k * (1 - scale)), k * scale));
             if (all.isEmpty()) return false;
             for (Piece p : all) {
-                g.pose().pushMatrix();
-                g.pose().set(new Matrix3x2f().translation(p.x, p.y).scale(p.scale));
-                g.text(font, p.text, 0, 0, colour, shadow);
-                g.pose().popMatrix();
+                g.pose().pushPose();
+                g.pose().last().pose().translation(p.x, p.y, deep).scale(p.scale, p.scale, 1);
+                g.drawString(font, p.text, 0, 0, colour, shadow);
+                g.pose().popPose();
             }
             return true;
         } catch (RuntimeException | LinkageError e) {
@@ -145,7 +148,7 @@ public final class Fit {
     }
 
     /** Where the text goes instead; nothing if it fits as it is. small: how much smaller it may get. */
-    public static List<Piece> pieces(StringSplitter font, FormattedCharSequence text, Matrix3x2fc pose, int x, int y, float left, float right, float small) {
+    public static List<Piece> pieces(StringSplitter font, FormattedCharSequence text, Matrix3x2fc pose, float x, float y, float left, float right, float small) {
         float k = pose.m00(), room = right - left;
         if (pose.m01() != 0 || pose.m10() != 0 || k <= 0 || room <= 0) return List.of();   // turned
         float wide = font.stringWidth(text), from = k * x + pose.m20(), top = pose.m11() * y + pose.m21(), w = wide * k;

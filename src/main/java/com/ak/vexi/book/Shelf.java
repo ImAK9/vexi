@@ -167,7 +167,7 @@ public final class Shelf {
     private record Word(char kind, String text, boolean not) {}
 
     private static boolean tagged(ItemStack stack, String text) {
-        return stack.typeHolder().tags().anyMatch(t -> t.location().toString().contains(text));
+        return stack.getTags().anyMatch(t -> t.location().toString().contains(text));
     }
 
     /** These items as cells. together: those that belong together share the cell of the first one. */

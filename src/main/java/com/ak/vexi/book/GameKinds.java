@@ -5,10 +5,11 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.context.ContextMap;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -16,33 +17,41 @@ import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
-import net.minecraft.world.item.crafting.display.RecipeDisplay;
-import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
-import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
-import net.minecraft.world.item.crafting.display.SlotDisplay;
-import net.minecraft.world.item.crafting.display.SmithingRecipeDisplay;
-import net.minecraft.world.item.crafting.display.StonecutterRecipeDisplay;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShulkerBoxColoring;
+import net.minecraft.world.item.crafting.SmithingRecipeInput;
+import net.minecraft.world.item.crafting.SmithingTransformRecipe;
+import net.minecraft.world.item.crafting.SmithingTrimRecipe;
+import net.minecraft.world.item.crafting.StonecutterRecipe;
+import net.minecraft.world.item.crafting.TippedArrowRecipe;
 import net.minecraft.world.level.ItemLike;
-import net.minecraft.world.level.block.entity.FuelValues;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
-/** The game's own ways of making things, and any mod's recipes that say how they look in the game's own words (RecipeDisplay). */
+/** The game's own ways of making things, with what other mods add to them. A mod's own recipe types need a plugin. */
 public final class GameKinds {
     /** The arrow's note of a recipe without a shape. */
     public static final Component ANY_ORDER = Component.translatable("vexi.any_order");
 
-    /** A recipe and one of the ways it says it looks. */
-    private record Shown(RecipeHolder<?> holder, RecipeDisplay display) {}
+    /** A recipe, with the id of its file, and how its page is made. */
+    private record Shown(@Nullable ResourceLocation id, Supplier<Page> page) {}
 
     private static final Map<RecipeType<?>, ItemLike[]> STATIONS = new LinkedHashMap<>();
 
@@ -58,64 +67,106 @@ public final class GameKinds {
 
     private GameKinds() {}
 
-    /** Adds them all: the game's before the mods' kinds that are in the event already, other mods' recipes by their displays after. */
-    public static List<Kind<?>> addTo(AddRecipes event, ContextMap context, PotionBrewing brewing, FuelValues fuel, List<ItemStack> items) {
+    /**
+     * Adds them all: the game's before the mods' kinds that are in the event already.
+     *
+     * @param fuel how long everything burns, see {@link #fuels}
+     */
+    public static List<Kind<?>> addTo(AddRecipes event, PotionBrewing brewing, Map<Item, Integer> fuel, List<ItemStack> items) {
         Map<RecipeType<?>, List<Shown>> byType = new LinkedHashMap<>();
         for (RecipeType<?> t : STATIONS.keySet()) byType.put(t, new ArrayList<>());
-        for (RecipeHolder<?> h : event.recipes().values()) {
-            if (event.isClaimed(h.value().getType())) continue;
-            try {
-                for (RecipeDisplay d : h.value().display()) byType.computeIfAbsent(h.value().getType(), t -> new ArrayList<>()).add(new Shown(h, d));
-            } catch (RuntimeException | LinkageError e) {
-                // a mod's recipe that can not say how it looks: not shown
-            }
+        for (RecipeHolder<?> h : event.recipes().getRecipes()) {
+            List<Shown> to = byType.get(h.value().getType());
+            if (to == null || event.isClaimed(h.value().getType())) continue;
+            if (h.value() instanceof ShulkerBoxColoring) dyed(to);
+            else if (h.value() instanceof TippedArrowRecipe) tipped(to, event.registries());
+            // what has no fixed parts can not be shown
+            else if (!h.value().isSpecial()) to.add(new Shown(h.id(), () -> page(h.value(), event.registries())));
         }
         AddRecipes mine = new AddRecipes(event.registries(), event.recipes());
-        for (RecipeType<?> t : STATIONS.keySet()) mine.add(kind(t, byType.remove(t), context, STATIONS.get(t)));
+        for (RecipeType<?> t : STATIONS.keySet()) mine.add(kind(t, byType.get(t), STATIONS.get(t)));
         mine.add(brewing(event, brewing, items));
         mine.add(fuel(fuel));
         List<Kind<?>> all = new ArrayList<>();
         List<Kind<?>> theirs = event.finish();
-        Set<Identifier> taken = new HashSet<>();
+        Set<ResourceLocation> taken = new HashSet<>();
         for (Kind<?> k : theirs) taken.add(k.id());
         for (Kind<?> k : mine.finish()) if (!taken.contains(k.id())) all.add(event.finished(k));
         all.addAll(theirs);
-        byType.forEach((t, shown) -> {
-            if (shown.isEmpty()) return;
-            ItemStack station = shown.getFirst().display.craftingStation().resolveForFirstStack(context);
-            Kind<?> k = kind(t, shown, context, station.isEmpty() ? new ItemLike[0] : new ItemLike[]{station.getItem()});
-            if (!taken.contains(k.id())) all.add(event.finished(k));
-        });
         return all;
     }
 
-    private static Kind<Shown> kind(RecipeType<?> type, List<Shown> recipes, ContextMap context, ItemLike... blocks) {
-        Identifier id = BuiltInRegistries.RECIPE_TYPE.getKey(type);
+    private static Kind<Shown> kind(RecipeType<?> type, List<Shown> recipes, ItemLike... blocks) {
         List<ItemStack> stations = new ArrayList<>();
         for (ItemLike b : blocks) stations.add(new ItemStack(b));
-        Component title = stations.isEmpty() ? Component.literal(id.getPath().replace('_', ' ').replace('/', ' ')) : stations.getFirst().getHoverName();
-        return new Kind<>(id, title, stations, recipes, s -> page(s.display, context), s -> s.holder.id());
+        return new Kind<>(BuiltInRegistries.RECIPE_TYPE.getKey(type), stations.getFirst().getHoverName(), stations, recipes, s -> s.page.get(), s -> s.id);
     }
 
-    private static Slot slot(Slot.Role role, SlotDisplay display, ContextMap context) {
-        return Slot.items(role, display.resolveForStacks(context).stream().filter(s -> !s.isEmpty()).toList());
+    private static Slot in(Ingredient of) {
+        return Slot.items(Slot.Role.IN, Arrays.stream(of.getItems()).filter(s -> !s.isEmpty()).toList());
     }
 
-    private static Page page(RecipeDisplay display, ContextMap context) {
-        return switch (display) {
-            case ShapedCraftingRecipeDisplay d -> Page.grid(d.ingredients().stream().map(i -> slot(Slot.Role.IN, i, context)).toList(), d.width(), slot(Slot.Role.OUT, d.result(), context), null);
-            case ShapelessCraftingRecipeDisplay d -> Page.grid(d.ingredients().stream().map(i -> slot(Slot.Role.IN, i, context)).toList(), 3, slot(Slot.Role.OUT, d.result(), context),
-                    d.ingredients().size() > 1 ? ANY_ORDER : null);
-            case FurnaceRecipeDisplay d -> Page.flow(List.of(slot(Slot.Role.IN, d.ingredient(), context)), List.of(slot(Slot.Role.OUT, d.result(), context)), d.duration(),
-                    d.experience() > 0 ? List.of(Component.translatable("vexi.experience", number(d.experience()))) : List.of());
-            case StonecutterRecipeDisplay d -> Page.flow(List.of(slot(Slot.Role.IN, d.input(), context)), List.of(slot(Slot.Role.OUT, d.result(), context)), 0, List.of());
-            case SmithingRecipeDisplay d -> {
-                // an armor trim shows any armor with the trim on: no way to make the armor itself
-                Slot.Role out = d.result() instanceof SlotDisplay.SmithingTrimDemoSlotDisplay ? Slot.Role.SHOWN : Slot.Role.OUT;
-                yield Page.row(List.of(slot(Slot.Role.IN, d.template(), context), slot(Slot.Role.IN, d.base(), context), slot(Slot.Role.IN, d.addition(), context)), slot(out, d.result(), context));
-            }
-            default -> throw new Book.NoPage(display.getClass().getName());
+    private static Slot out(Recipe<?> recipe, HolderLookup.Provider registries) {
+        ItemStack made = recipe.getResultItem(registries);
+        if (made == null || made.isEmpty()) throw new Book.NoPage(recipe.getClass().getName());   // it does not say what it makes
+        return Slot.item(Slot.Role.OUT, made);
+    }
+
+    private static Page page(Recipe<?> recipe, HolderLookup.Provider registries) {
+        return switch (recipe) {
+            case CraftingRecipe r -> crafting(r, registries);
+            case AbstractCookingRecipe r -> Page.flow(List.of(in(r.getIngredients().getFirst())), List.of(out(r, registries)), r.getCookingTime(),
+                    r.getExperience() > 0 ? List.of(Component.translatable("vexi.experience", number(r.getExperience()))) : List.of());
+            case StonecutterRecipe r -> Page.flow(List.of(in(r.getIngredients().getFirst())), List.of(out(r, registries)), 0, List.of());
+            case SmithingTransformRecipe r -> Page.row(List.of(in(r.template), in(r.base), in(r.addition)), out(r, registries));
+            // an armor trim shows any armor with the trim on: no way to make the armor itself
+            case SmithingTrimRecipe r -> Page.row(List.of(in(r.template), in(r.base), in(r.addition)), Slot.items(Slot.Role.SHOWN, trimmed(r, registries)));
+            default -> throw new Book.NoPage(recipe.getClass().getName());
         };
+    }
+
+    private static Page crafting(CraftingRecipe r, HolderLookup.Provider registries) {
+        List<Ingredient> parts = r.getIngredients();
+        if (parts.isEmpty() || parts.size() > 9) throw new Book.NoPage(r.getClass().getName());
+        int wide = r instanceof ShapedRecipe s ? s.getWidth() : 3;
+        boolean shape = r instanceof ShapedRecipe;
+        if (!shape && parts.stream().anyMatch(Ingredient::isEmpty)) {   // a mod's own kind with holes in it, so it has a shape: the narrowest grid it says it fits
+            shape = true;
+            for (int w = 1; w < 3; w++) if (parts.size() % w == 0 && r.canCraftInDimensions(w, parts.size() / w)) {
+                wide = w;
+                break;
+            }
+        }
+        return Page.grid(parts.stream().map(GameKinds::in).toList(), wide, out(r, registries), shape || parts.size() == 1 ? null : ANY_ORDER);
+    }
+
+    private static List<ItemStack> trimmed(SmithingTrimRecipe r, HolderLookup.Provider registries) {
+        ItemStack[] templates = r.template.getItems(), materials = r.addition.getItems();
+        List<ItemStack> all = new ArrayList<>();
+        if (templates.length > 0 && materials.length > 0) for (ItemStack base : r.base.getItems()) {
+            ItemStack made = r.assemble(new SmithingRecipeInput(templates[0], base, materials[all.size() % materials.length]), registries);
+            if (!made.isEmpty()) all.add(made);
+        }
+        return all;
+    }
+
+    /** The game keeps no parts for these two, but anybody would look for them. */
+    private static void dyed(List<Shown> to) {
+        List<ItemStack> boxes = Stream.concat(Stream.of(ShulkerBoxBlock.getBlockByColor(null)), Arrays.stream(DyeColor.values()).map(ShulkerBoxBlock::getBlockByColor)).map(ItemStack::new).toList();
+        for (DyeColor c : DyeColor.values()) {
+            ItemStack made = new ItemStack(ShulkerBoxBlock.getBlockByColor(c));
+            to.add(new Shown(null, () -> Page.grid(List.of(Slot.items(Slot.Role.IN, boxes.stream().filter(b -> !b.is(made.getItem())).toList()), in(Ingredient.of(c.getTag()))), 3, Slot.item(Slot.Role.OUT, made), ANY_ORDER)));
+        }
+    }
+
+    private static void tipped(List<Shown> to, HolderLookup.Provider registries) {
+        registries.lookupOrThrow(net.minecraft.core.registries.Registries.POTION).listElements().forEach((Holder.Reference<Potion> p) -> {
+            if (p.value().getEffects().isEmpty()) return;
+            Slot arrow = Slot.item(Slot.Role.IN, new ItemStack(Items.ARROW)), potion = Slot.item(Slot.Role.IN, PotionContents.createItemStack(Items.LINGERING_POTION, p));
+            ItemStack made = PotionContents.createItemStack(Items.TIPPED_ARROW, p);
+            made.setCount(8);
+            to.add(new Shown(null, () -> Page.grid(List.of(arrow, arrow, arrow, arrow, potion, arrow, arrow, arrow, arrow), 3, Slot.item(Slot.Role.OUT, made), null)));
+        });
     }
 
     /** 0.7, 1, 0.35. */
@@ -144,13 +195,28 @@ public final class GameKinds {
                 }
         // the first of a chain first: a water bottle before what is brewed from what it makes
         brews.sort(java.util.Comparator.comparingInt(b -> b.from.getOrDefault(net.minecraft.core.component.DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER) ? 0 : 1));
-        return new Kind<>(Identifier.withDefaultNamespace("brewing"), new ItemStack(Items.BREWING_STAND).getHoverName(), List.of(new ItemStack(Items.BREWING_STAND)), brews,
+        return new Kind<>(ResourceLocation.withDefaultNamespace("brewing"), new ItemStack(Items.BREWING_STAND).getHoverName(), List.of(new ItemStack(Items.BREWING_STAND)), brews,
                 b -> Page.row(List.of(Slot.item(Slot.Role.IN, b.from), Slot.item(Slot.Role.IN, b.ingredient)), Slot.item(Slot.Role.OUT, b.to)).taking(PotionBrewing.BREWING_TIME_SECONDS * 20), b -> null);
     }
 
-    private static Kind<Item> fuel(FuelValues fuel) {
-        return new Kind<>(Identifier.withDefaultNamespace("fuel"), Component.translatable("vexi.fuel"), new ItemStack(Items.COAL), List.of(), List.copyOf(fuel.fuelItems()), item -> {
-            int ticks = fuel.burnDuration(new ItemStack(item));
+    /** How long each thing burns in a furnace. Mods may answer for theirs, so it is asked on the game's thread. */
+    public static Map<Item, Integer> fuels() {
+        Map<Item, Integer> all = new LinkedHashMap<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item == Items.AIR) continue;
+            try {
+                int ticks = new ItemStack(item).getBurnTime(RecipeType.SMELTING);
+                if (ticks > 0) all.put(item, ticks);
+            } catch (RuntimeException | LinkageError e) {
+                // a mod's item that can not say: no fuel
+            }
+        }
+        return all;
+    }
+
+    private static Kind<Item> fuel(Map<Item, Integer> fuel) {
+        return new Kind<>(ResourceLocation.withDefaultNamespace("fuel"), Component.translatable("vexi.fuel"), new ItemStack(Items.COAL), List.of(), List.copyOf(fuel.keySet()), item -> {
+            int ticks = fuel.get(item);
             return Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(item))), List.of(), 0,
                     List.of(Component.translatable("vexi.burns", number(ticks / 20.0), number(ticks / 200.0))));
         }, i -> null);

@@ -18,22 +18,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
-import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -59,7 +57,7 @@ import java.util.function.Supplier;
 /** The client side, and what other mods may ask of it. */
 @Mod(value = Viewer.ID, dist = Dist.CLIENT)
 public final class ViewerClient {
-    private static final KeyMapping.Category KEYS = new KeyMapping.Category(Viewer.id("keys"));
+    private static final String KEYS = "key.category." + Viewer.ID + ".keys";
     static final KeyMapping RECIPES = key("recipes", KeyModifier.NONE, GLFW.GLFW_KEY_R), USES = key("uses", KeyModifier.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", KeyModifier.NONE, GLFW.GLFW_KEY_A), TREE = key("tree", KeyModifier.NONE, GLFW.GLFW_KEY_T),
             SEARCH = key("search", KeyModifier.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", KeyModifier.CONTROL, GLFW.GLFW_KEY_O),
             CHEAT = new KeyMapping("key." + Viewer.ID + ".cheat", KeyConflictContext.GUI, KeyModifier.NONE, InputConstants.UNKNOWN, KEYS),
@@ -104,7 +102,7 @@ public final class ViewerClient {
     private static final Said<BiFunction<Screen, Ask, List<Source.Drop>>> DROPS = new Said<>("where a thing may be dropped");
     private static final Said<BiPredicate<Screen, Ask>> SENDS = new Said<>("whether it takes a thing");
     private static final Said<Boolean> NO_LIST = new Said<>("whether the list is wanted");
-    private static final Map<Identifier, List<Painter>> PAINTERS = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, List<Painter>> PAINTERS = new ConcurrentHashMap<>();
     /** Lines under things' names, from the plugins. */
     private static List<AddItems.Tip> tips = List.of();
     private static final Set<AddItems.Tip> NO_TIPS = ConcurrentHashMap.newKeySet();
@@ -116,15 +114,14 @@ public final class ViewerClient {
     public ViewerClient(IEventBus modBus, ModContainer mod) {
         mod.registerExtensionPoint(IConfigScreenFactory.class, (of, parent) -> new SettingsScreen(parent));
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
-            e.registerCategory(KEYS);
             for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, CHEAT, PIN)) e.register(k);
         });
-        modBus.addListener((AddClientReloadListenersEvent e) -> e.addListener(Viewer.id("book"), (ResourceManagerReloadListener) manager -> ClientBook.refresh()));
+        modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener((ResourceManagerReloadListener) manager -> ClientBook.refresh()));
         modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> {
             e.register(PaceTip.Of.class, t -> new PaceTip(t.rows()));
             e.register(CardTip.Of.class, t -> new CardTip(t.card()));
         });
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
+        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (RenderTooltipEvent.GatherComponents e) -> Draw.nameOnce(e.getTooltipElements()));
         modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(Plugins::load));
@@ -196,15 +193,15 @@ public final class ViewerClient {
         SENDS.add(screen, (BiPredicate<Screen, Ask>) (BiPredicate<?, ?>) taken);
     }
 
-    public static void addSlots(Class<?> menu, Identifier kind, int[] slots) {
+    public static void addSlots(Class<?> menu, ResourceLocation kind, int[] slots) {
         FILLERS.addLast(new SlotFiller(menu, kind, slots.clone()));
     }
 
-    public static void addPainter(Identifier kind, Painter painter) {
+    public static void addPainter(ResourceLocation kind, Painter painter) {
         PAINTERS.computeIfAbsent(kind, k -> new CopyOnWriteArrayList<>()).add(painter);
     }
 
-    static List<Painter> painters(Identifier kind) {
+    static List<Painter> painters(ResourceLocation kind) {
         return PAINTERS.getOrDefault(kind, List.of());
     }
 
@@ -301,13 +298,13 @@ public final class ViewerClient {
     }
 
     /** The kinds this screen's arrow shows. */
-    static List<Identifier> makes(Screen screen) {
+    static List<ResourceLocation> makes(Screen screen) {
         AddScreens.Arrow a = ARROWS.first(screen, f -> f.apply(screen));
         return a == null ? List.of() : List.of(a.kinds());
     }
 
     /** Whether a mod's own + says that this menu can not make this. */
-    static boolean refused(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Page page) {
+    static boolean refused(AbstractContainerMenu menu, Kind<?> kind, @Nullable ResourceLocation key, Page page) {
         for (Filler f : FILLERS) {
             Filler.Offer offer = guarded(f, key, () -> f.offer(menu, kind, key, page));
             if (offer != null) return !offer.can();
@@ -324,7 +321,7 @@ public final class ViewerClient {
      * What the + of this recipe does in this screen's menu: what a mod added for it, or else what fills the game's own menus. In another
      * mod's menu a source may know more than its grid, as the chest beside it; of the two the one that works now is taken.
      */
-    static Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, @Nullable Kind<?> kind, @Nullable ResourceKey<Recipe<?>> key, Source.Made made) {
+    static Filler.@Nullable Offer offer(AbstractContainerScreen<?> screen, @Nullable Kind<?> kind, @Nullable ResourceLocation key, Source.Made made) {
         AbstractContainerMenu menu = screen.getMenu();
         if (made.plus() != null) return guarded(made.plus(), key, () -> made.plus().offer(screen));
         if (kind == null || made.live() != null) return null;
@@ -347,7 +344,7 @@ public final class ViewerClient {
     }
 
     /** One that fails is passed over. */
-    private static Filler.@Nullable Offer guarded(Object who, @Nullable ResourceKey<Recipe<?>> key, Supplier<Filler.@Nullable Offer> ask) {
+    private static Filler.@Nullable Offer guarded(Object who, @Nullable ResourceLocation key, Supplier<Filler.@Nullable Offer> ask) {
         try {
             return ask.get();
         } catch (RuntimeException | LinkageError problem) {
@@ -453,9 +450,9 @@ public final class ViewerClient {
     }
 
     /** Opens the recipes of these kinds, as a click on a machine's arrow does. False if there are none, or the viewer is off. */
-    public static boolean show(Identifier... kinds) {
+    public static boolean show(ResourceLocation... kinds) {
         if (!OVERLAY.isOn()) return false;
-        for (Identifier id : kinds)
+        for (ResourceLocation id : kinds)
             for (var k : ClientBook.book().kinds()) if (k.id().equals(id)) {
                 RecipeScreen.open(k);
                 return true;

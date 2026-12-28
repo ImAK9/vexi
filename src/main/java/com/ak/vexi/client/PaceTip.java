@@ -2,7 +2,7 @@ package com.ak.vexi.client;
 
 import com.ak.vexi.tree.Pace;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
@@ -18,7 +18,7 @@ record PaceTip(List<Pace.Row> rows) implements ClientTooltipComponent {
     record Of(List<Pace.Row> rows) implements TooltipComponent {}
 
     @Override
-    public int getHeight(Font font) {
+    public int getHeight() {
         return rows.size() * LINE;
     }
 
@@ -35,13 +35,13 @@ record PaceTip(List<Pace.Row> rows) implements ClientTooltipComponent {
     }
 
     @Override
-    public void extractText(GuiGraphicsExtractor g, Font font, int x, int y) {
+    public void renderImage(Font font, int x, int y, GuiGraphics g) {
         int time = x + wide(font, Pace.Row::name) + BETWEEN + wide(font, Pace.Row::time), takes = x + getWidth(font);
         for (int i = 0; i < rows.size(); i++) {
             Pace.Row r = rows.get(i);
-            g.text(font, r.name(), x, y + i * LINE, 0xFFFFFFFF, true);
-            g.text(font, r.time(), time - font.width(r.time()), y + i * LINE, 0xFFFFFFFF, true);
-            g.text(font, r.takes(), takes - font.width(r.takes()), y + i * LINE, 0xFFAAAAAA, true);
+            g.drawString(font, r.name(), x, y + i * LINE, 0xFFFFFFFF, true);
+            g.drawString(font, r.time(), time - font.width(r.time()), y + i * LINE, 0xFFFFFFFF, true);
+            g.drawString(font, r.takes(), takes - font.width(r.takes()), y + i * LINE, 0xFFAAAAAA, true);
         }
     }
 }
