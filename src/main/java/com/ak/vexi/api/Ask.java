@@ -15,11 +15,11 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * What is being looked up: an item, a liquid, or both for a bucket, which also stands for what is in it; or {@link Stuff}.
+ * What's being looked up: an item, a fluid or {@link Stuff}. A filled bucket counts as both the item and the fluid.
  *
- * @param stack empty if no item is meant
- * @param fluid Fluids.EMPTY if no liquid is meant
- * @param stuff null if none is meant
+ * @param stack empty if it's not an item
+ * @param fluid Fluids.EMPTY if it's not a fluid
+ * @param stuff null if it's not stuff
  */
 public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
     /** What tells the stacks of an item apart, as mods said it with {@link AddItems#variants}. */
@@ -29,7 +29,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
         this(stack, fluid, null);
     }
 
-    /** An item, and what is in it if it is a bucket, a cell or a can. */
+    /** An item, and the fluid inside if it's a bucket or tank. */
     public static Ask of(ItemStack stack) {
         ItemStack one = stack.copyWithCount(1);
         Fluid held = Fluids.EMPTY;
@@ -53,7 +53,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
         return new Ask(ItemStack.EMPTY, Fluids.EMPTY, stuff);
     }
 
-    /** What lies in a slot; shown: which of its items, if it holds items. */
+    /** What's in a slot. shown is the item it's showing right now. */
     public static Ask of(Slot slot, ItemStack shown) {
         return slot.stuff() != null ? of(slot.stuff()) : slot.fluid().isEmpty() ? of(shown) : of(slot.fluid());
     }
@@ -62,18 +62,18 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
         return stack.isEmpty() && fluid.isSame(Fluids.EMPTY) && stuff == null;
     }
 
-    /** What makes this stack another thing than others of its item, or null if nothing does or no mod said so. */
+    /** What makes this stack different from others of the same item, or null. See {@link AddItems#variants}. */
     public static @Nullable Object variant(ItemStack stack) {
         var f = variants.get(stack.getItem());
         return f == null ? null : f.apply(stack);
     }
 
-    /** Whether the stacks of this item differ in more than looks: a potion is what is in it, a drill with half its charge is still a drill. */
+    /** Is this a different thing than a plain stack of the item? True for potions, false for a half charged drill. */
     public boolean strict() {
         return stack.has(DataComponents.POTION_CONTENTS) || stack.has(DataComponents.STORED_ENCHANTMENTS) || variant(stack) != null;
     }
 
-    /** Whether a recipe's stack is the one asked for. A plain one on either side stands for all of its item. */
+    /** Does this stack match? A plain stack on either side matches every stack of that item. */
     public boolean is(ItemStack other) {
         if (!stack.is(other.getItem())) return false;
         if (ItemStack.isSameItemSameComponents(stack, other)) return true;
@@ -84,7 +84,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
         return !strict() && stack.getComponentsPatch().isEmpty() || other.getComponentsPatch().isEmpty();
     }
 
-    /** Whether this slot holds it. */
+    /** Is it in this slot? */
     public boolean in(Slot slot) {
         if (slot.stuff() != null) return stuff != null && stuff.id().equals(slot.stuff().id());
         if (!slot.fluid().isEmpty()) return !fluid.isSame(Fluids.EMPTY) && fluid.isSame(slot.fluid().getFluid());
@@ -93,7 +93,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
         return false;
     }
 
-    /** Whether both mean the same. */
+    /** Do both mean the same thing? */
     public boolean same(Ask other) {
         return fluid == other.fluid && ItemStack.isSameItemSameComponents(stack, other.stack) && (stuff == null ? other.stuff == null : other.stuff != null && stuff.id().equals(other.stuff.id()));
     }

@@ -1,30 +1,30 @@
 # Your screens
 
-All of this goes into `screens(AddScreens)`. What you say about a class goes for the classes made from it too, so one line can do for all your machines.
+Everything here goes in `screens(AddScreens)`. If you register something for a class it also works for its subclasses, so one line can cover all your machines.
 
-**Places are the whole window's pixels.** Add `leftPos` and `topPos` to what you draw.
+**All positions are for the whole window**, so remember to add `leftPos` and `topPos`.
 
-## Keep the list off your side panels
+## Side panels
 
 <!-- code: clear -->
 ```java
 screens.keepClear(PressScreen.class, screen -> List.of(screen.panel()));
 ```
 
-Asked every tick, so it may open and close. The list and the favourites make room.
+The item list and favourites move out of the way. It's checked every tick, so panels can open and close.
 
-## A click on your arrow opens recipes
+## Clickable arrows
 
 <!-- code: arrow -->
 ```java
 screens.arrow(PressScreen.class, screen -> new AddScreens.Arrow(screen.getLeftPos() + 84, screen.getTopPos() + 35, 24, 17, PRESS));
 ```
 
-Name several kinds and the first that has recipes opens. Return `null` while there is no arrow.
+If you pass more than one tab, it opens the first one that has recipes. Return `null` if there's no arrow right now.
 
-## What is under the mouse
+## Tanks and other things that aren't slots
 
-Item slots work by themselves. For anything else, such as a tank, say what is there. Then the keys for recipes, uses and the tree work on it:
+Item slots already work with the recipe, uses and tree keys. For tanks and the like you have to say what's under the mouse:
 
 <!-- code: under -->
 ```java
@@ -32,7 +32,7 @@ screens.under(PressScreen.class, (screen, mx, my) ->
         screen.tank().has(mx, my) ? Ask.of(new FluidStack(screen.inTank(), 1)) : null);
 ```
 
-## Dragging into a filter
+## Dragging into filters
 
 <!-- code: drops -->
 ```java
@@ -45,19 +45,13 @@ screens.send(PressScreen.class, (screen, thing) -> {
 });
 ```
 
-- `drops` is asked when the player picks a thing up from the list. The places you return light up while it is dragged. Return an empty list for nowhere.
-- `send` is Shift and a click on a thing in the list: put it into your first free slot and return `true`.
+- `drops` runs when the player picks something up from the list. Return the places it can go, they light up while dragging. Return an empty list if there are none.
+- `send` is for Shift + click in the list. Put the item in your first free slot and return `true`.
 
-A bucket from the list also stands for its liquid: `thing.fluid()`. Nothing is moved on the server for you. Send your own packet, as you do for a click.
+If they drag a bucket, `thing.fluid()` gives you what's inside. VEXI doesn't touch the server here, so send your own packet like you would for a normal click.
 
-## Where the list shows
+## Showing or hiding the list
 
-| Call | What for |
-|---|---|
-| `listBeside(MyScreen.class, screen -> area)` | Shows the list beside a screen without slots. The area is where your window is; `null` for no list now. |
-| `noList(MyScreen.class)` | Never shows it beside this screen. |
+Your screen has no slots but you want the list next to it? Use `listBeside(MyScreen.class, screen -> area)`, where the area is your window. Return `null` to hide the list for now.
 
-## Everything else
-
-- [The + button](The-plus-button)
-- [Drawing on pages with code](Pages#drawing-with-code)
+To never show it on a screen, use `noList(MyScreen.class)`.
