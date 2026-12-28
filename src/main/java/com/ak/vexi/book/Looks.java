@@ -6,7 +6,9 @@ import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import net.neoforged.fml.ModList;
 
+import java.io.IOException;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -21,15 +23,20 @@ public final class Looks {
     static synchronized Map<String, String> chisel() {
         if (known != null) return known;
         Map<String, String> all = new HashMap<>();
-        var mod = ModList.get().getModFileById(MOD);
-        if (mod != null) mod.getFile().getContents().visitContent(FOLDER, (path, file) -> {
-            if (!path.endsWith(".json")) return;
-            try (Reader in = file.bufferedReader()) {
-                read(JsonParser.parseReader(in).getAsJsonObject(), all);
-            } catch (Exception e) {
-                LogUtils.getLogger().warn("{} can not be read, its blocks stay on their own", path, e);
-            }
-        });
+        try {
+            var mod = ModList.get().getModFileById(MOD);
+            if (mod != null) mod.getFile().getContents().visitContent(FOLDER, (path, file) -> {
+                if (!path.endsWith(".json")) return;
+                try (Reader in = file.bufferedReader()) {
+                    read(JsonParser.parseReader(in).getAsJsonObject(), all);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (RuntimeException e) {
+            LogUtils.getLogger().warn("The looks of Chisel's blocks can not be read, they stay on their own", e);
+            all.clear();
+        }
         return known = Map.copyOf(all);
     }
 
