@@ -649,7 +649,8 @@ final class Overlay {
             int needed = (members.length + columns - 1) / columns;
             rows = Math.min(needed, Math.max(1, Math.min(8, (screen.height - 20) / 18)));
             int cx = list.xs()[cell], cy = list.ys()[cell];
-            x = Math.clamp(cx + 9 - w() / 2, 2, screen.width - w() - 2);
+            int end = screen.width - w() - 2, over = Math.min(end, list.x() + list.columns() * 18 + 4 - w());   // over the list if it is wide enough, so the open window and its buttons stay free
+            x = over >= list.x() - 4 ? Math.clamp(cx + 9 - w() / 2, list.x() - 4, over) : Math.clamp(cx + 9 - w() / 2, 2, end);
             y = cy + 20 + h() <= screen.height - 2 ? cy + 20 : Math.max(2, cy - h() - 2);
             Shelf shelf = ClientBook.book().shelf;
             icons = java.util.Arrays.stream(members).mapToObj(m -> new Draw.Icon(shelf.item(m))).toArray(Draw.Icon[]::new);
