@@ -45,6 +45,7 @@ public final class Tests {
         add("search_words", ShelfTests::words);
         add("families_share_a_cell", ShelfTests::groups);
         add("looks_of_a_block_share_a_cell", ShelfTests::looks);
+        add("looks_from_chisels_files", ShelfTests::chisel);
         add("open_groups", ShelfTests::open);
         add("own_groups", ShelfTests::own);
         add("border_of_a_group", ShelfTests::border);

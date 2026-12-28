@@ -9,6 +9,7 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Groups;
 import com.ak.vexi.book.Hidden;
+import com.ak.vexi.book.Looks;
 import com.ak.vexi.book.Makeable;
 import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Places;
@@ -103,6 +104,12 @@ final class ShelfTests {
         String o = "chisel:oak_planks", g = "chisel:glass";
         same(h, Arrays.toString(Groups.looks(mods, tags, Set.of("oak_planks", "stone", "glass"))), Arrays.toString(new String[]{o, o, o, null, null, null, null, null, g, g, g, g}), "looks");
         same(h, Arrays.toString(Groups.looks(mods, tags, Set.of("stone"))), Arrays.toString(new String[12]), "tags not named like an item");
+    }
+
+    static void chisel(GameTestHelper h) {
+        java.util.Map<String, String> all = new java.util.TreeMap<>();
+        Looks.read(JsonParser.parseString("{'family_name': 'obsidian', 'tag': 'c:chisel/obsidian', 'variants': [{'block': 'minecraft:obsidian', 'name': 'a'}, {'block': 'chisel:obsidian_raw'}, {'block': 'chisel:obsidian_braid', 'name': 'b'}]}").getAsJsonObject(), all);
+        same(h, all.toString(), "{chisel:obsidian_braid=chisel:obsidian, chisel:obsidian_raw=chisel:obsidian}", "looks in Chisel's file");
     }
 
     private static String parts(Shelf shelf, List<Shelf.Cell> cells) {

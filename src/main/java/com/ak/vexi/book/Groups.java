@@ -91,7 +91,10 @@ public record Groups(int[] of, List<String> ids) {
             mods[i] = Hidden.mod(items[i]);
             tags.add(mods[i].equals(Identifier.DEFAULT_NAMESPACE) ? List.of() : items[i].typeHolder().tags().map(TagKey::location).toList());
         }
-        return looks(mods, tags, names);
+        String[] looks = looks(mods, tags, names);
+        Map<String, String> chisel = Looks.chisel();
+        if (!chisel.isEmpty()) for (int i = 0; i < items.length; i++) if (looks[i] == null && mods[i].equals(Looks.MOD)) looks[i] = chisel.get(BuiltInRegistries.ITEM.getKey(items[i].getItem()).toString());
+        return looks;
     }
 
     /**
