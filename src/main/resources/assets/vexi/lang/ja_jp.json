@@ -231,6 +231,7 @@
   "vexi.fuel": "燃料",
   "vexi.burns": "%s秒燃える、%s個精錬",
   "vexi.experience": "経験値 %s",
+  "vexi.sponge_bucket": "燃料スロットのバケツに水が入ります",
   "vexi.any_order": "順不同",
   "vexi.seconds": "%s秒",
   "vexi.minutes": "%s分",

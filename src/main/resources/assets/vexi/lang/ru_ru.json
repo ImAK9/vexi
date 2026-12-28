@@ -231,6 +231,7 @@
   "vexi.fuel": "Топливо",
   "vexi.burns": "Горит %s с, плавит предметов: %s",
   "vexi.experience": "Опыт: %s",
+  "vexi.sponge_bucket": "Ведро в слоте топлива наполняется водой",
   "vexi.any_order": "Любой порядок",
   "vexi.seconds": "%s с",
   "vexi.minutes": "%s мин",

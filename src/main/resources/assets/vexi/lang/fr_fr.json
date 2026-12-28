@@ -231,6 +231,7 @@
   "vexi.fuel": "Combustible",
   "vexi.burns": "Brûle %s s, cuit %s objets",
   "vexi.experience": "%s d'expérience",
+  "vexi.sponge_bucket": "Un seau dans l'emplacement de combustible se remplit d'eau",
   "vexi.any_order": "Ordre libre",
   "vexi.seconds": "%s s",
   "vexi.minutes": "%s min",

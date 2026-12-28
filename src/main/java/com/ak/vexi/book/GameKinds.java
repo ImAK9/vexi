@@ -107,7 +107,12 @@ public final class GameKinds {
     private static Kind<Shown> kind(RecipeType<?> type, List<Shown> recipes, ItemLike... blocks) {
         List<ItemStack> stations = new ArrayList<>();
         for (ItemLike b : blocks) stations.add(new ItemStack(b));
-        return new Kind<>(BuiltInRegistries.RECIPE_TYPE.getKey(type), stations.getFirst().getHoverName(), stations, recipes, s -> s.page.get(), s -> s.id);
+        return new Kind<>(BuiltInRegistries.RECIPE_TYPE.getKey(type), stations.getFirst().getHoverName(), stations, recipes, s -> wet(type, s.page.get()), s -> s.id);
+    }
+
+    /** The game's own trick with a wet sponge: an empty bucket where the fuel goes comes out full. */
+    private static Page wet(RecipeType<?> type, Page page) {
+        return type == RecipeType.SMELTING && page.slots().stream().anyMatch(s -> s.role() == Slot.Role.IN && s.items().stream().anyMatch(i -> i.is(Items.WET_SPONGE))) ? page.plus(Component.translatable("vexi.sponge_bucket")) : page;
     }
 
     private static Slot in(Ingredient of) {

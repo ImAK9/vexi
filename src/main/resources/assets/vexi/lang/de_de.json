@@ -231,6 +231,7 @@
   "vexi.fuel": "Brennstoff",
   "vexi.burns": "Brennt %s s, schmilzt %s Dinge",
   "vexi.experience": "%s Erfahrung",
+  "vexi.sponge_bucket": "Ein Eimer im Brennstoff-Slot füllt sich mit Wasser",
   "vexi.any_order": "Beliebige Ordnung",
   "vexi.seconds": "%s s",
   "vexi.minutes": "%s min",
