@@ -10,9 +10,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import com.ak.vexi.book.Hidden;
-import com.google.gson.JsonPrimitive;
+import com.ak.vexi.book.Own;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
@@ -26,6 +25,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 
 /**
@@ -57,9 +58,13 @@ final class Saved {
     final List<ItemStack> recent = new ArrayList<>();
     static final int RECENT = 40;
     final Hidden hidden = new Hidden();
+    /** The groups the player made, in a file of their own, as a pack may take it for its own; and which groups of the list are open. */
+    final Own own = new Own();
+    final Set<String> open = new TreeSet<>();
+    private static final Path GROUPS = FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + "_groups.json");
     private JsonArray written = new JsonArray(), writtenRecent = new JsonArray(), writtenHidden = new JsonArray();
     /** What could not be read. */
-    private final List<JsonElement> unread = new ArrayList<>(), unreadHidden = new ArrayList<>();
+    private final List<JsonElement> unread = new ArrayList<>();
     private boolean looked;
 
     /**
@@ -114,6 +119,7 @@ final class Saved {
             if (j.has("favourites")) written = j.getAsJsonArray("favourites");
             if (j.has("recent")) writtenRecent = j.getAsJsonArray("recent");
             if (j.has("hidden")) writtenHidden = j.getAsJsonArray("hidden");
+            if (j.has("open_groups")) for (JsonElement e : j.getAsJsonArray("open_groups")) open.add(e.getAsString());
         });
     }
 
@@ -137,8 +143,6 @@ final class Saved {
         favourites.clear();
         unread.clear();
         recent.clear();
-        hidden.clear();
-        unreadHidden.clear();
         looked = false;
         var ops = registries.createSerializationContext(JsonOps.INSTANCE);
         for (JsonElement e : written) {
@@ -147,14 +151,9 @@ final class Saved {
             else unread.add(e);
         }
         for (JsonElement e : writtenRecent) if (recent.size() < RECENT) stack(e, ops).ifPresent(recent::add);
-        for (JsonElement e : writtenHidden) {   // "minecraft:stone", "@minecraft" for a mod, or a thing with more to it
-            String text = e.isJsonPrimitive() ? e.getAsString() : "";
-            ResourceLocation id = text.startsWith("@") ? null : ResourceLocation.tryParse(text);
-            if (text.startsWith("@")) hidden.hide(text.substring(1));
-            else if (e.isJsonObject() && stack(e, ops).isPresent()) hidden.hide(stack(e, ops).get());
-            else if (id != null && !text.isEmpty() && BuiltInRegistries.ITEM.containsKey(id)) hidden.hide(new ItemStack(BuiltInRegistries.ITEM.get(id)));
-            else unreadHidden.add(e);
-        }
+        hidden.read(writtenHidden, ops);
+        own.read(new JsonObject(), ops);
+        read(GROUPS, j -> own.read(j, ops));
     }
 
     private static java.util.Optional<ItemStack> stack(@Nullable JsonElement e, com.mojang.serialization.DynamicOps<JsonElement> ops) {
@@ -217,13 +216,18 @@ final class Saved {
 
     /** Something was hidden or shown again. */
     void hid(HolderLookup.Provider registries) {
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
-        JsonArray all = new JsonArray();
-        for (String m : hidden.mods()) all.add(new JsonPrimitive("@" + m));
-        for (var i : hidden.plain()) all.add(new JsonPrimitive(BuiltInRegistries.ITEM.getKey(i).toString()));
-        for (ItemStack s : hidden.special()) ItemStack.CODEC.encodeStart(ops, s).result().ifPresent(all::add);
-        unreadHidden.forEach(all::add);
-        writtenHidden = all;
+        writtenHidden = hidden.write(registries.createSerializationContext(JsonOps.INSTANCE));
+        save();
+    }
+
+    /** A group of the player was changed. */
+    void grouped(HolderLookup.Provider registries) {
+        write(GROUPS, own.write(registries.createSerializationContext(JsonOps.INSTANCE)));
+    }
+
+    /** Opens a group of the list, or closes it. */
+    void fold(String group) {
+        if (!open.remove(group)) open.add(group);
         save();
     }
 
@@ -239,6 +243,9 @@ final class Saved {
         j.add("favourites", written);
         j.add("recent", writtenRecent);
         j.add("hidden", writtenHidden);
+        JsonArray groups = new JsonArray();
+        open.forEach(groups::add);
+        j.add("open_groups", groups);
         write(FILE, j);
     }
 

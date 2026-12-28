@@ -7,11 +7,15 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.book.Groups;
 import com.ak.vexi.book.Hidden;
 import com.ak.vexi.book.Makeable;
+import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import com.ak.vexi.book.Tabs;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,6 +30,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import static com.ak.vexi.test.BookTests.check;
 import static com.ak.vexi.test.BookTests.same;
@@ -88,6 +93,107 @@ final class ShelfTests {
     private static Shelf.Cell cell(Shelf shelf, List<Shelf.Cell> cells, Item item) {
         for (Shelf.Cell c : cells) for (int m : c.members()) if (shelf.item(m).is(item)) return c;
         throw new IllegalStateException("no " + item);
+    }
+
+    /** A chisel's blocks have a tag for each block they look like. */
+    static void looks(GameTestHelper h) {
+        List<ResourceLocation> planks = List.of(ResourceLocation.parse("minecraft:planks"), ResourceLocation.parse("chisel:oak_planks")), few = List.of(ResourceLocation.parse("chisel:stone")), other = List.of(ResourceLocation.parse("chisel:tools")), both = List.of(ResourceLocation.parse("chisel:oak_planks"), ResourceLocation.parse("chisel:glass"));
+        String[] mods = {"chisel", "chisel", "chisel", "other", "chisel", "chisel", "chisel", "chisel", "chisel", "chisel", "chisel", "chisel"};
+        List<List<ResourceLocation>> tags = List.of(planks, planks, planks, planks, few, few, few, other, both, both, both, both);
+        String o = "chisel:oak_planks", g = "chisel:glass";
+        same(h, Arrays.toString(Groups.looks(mods, tags, Set.of("oak_planks", "stone", "glass"))), Arrays.toString(new String[]{o, o, o, null, null, null, null, null, g, g, g, g}), "looks");
+        same(h, Arrays.toString(Groups.looks(mods, tags, Set.of("stone"))), Arrays.toString(new String[12]), "tags not named like an item");
+    }
+
+    private static String parts(Shelf shelf, List<Shelf.Cell> cells) {
+        return cells.stream().map(c -> shelf.item(c.first()).getItem().toString().substring(10) + (c.part() == Shelf.Part.ONE ? "" : c.part() == Shelf.Part.CLOSED ? "+" + c.members().length : c.part() == Shelf.Part.HEAD ? "-" + c.members().length : ".")).collect(java.util.stream.Collectors.joining(" "));
+    }
+
+    private static int[] numbers(Shelf shelf, Item... items) {
+        return Arrays.stream(items).mapToInt(i -> number(shelf, new ItemStack(i))).toArray();
+    }
+
+    /** What an open group holds follows its first cell, each with its name; what was found of it, not all. */
+    static void open(GameTestHelper h) {
+        Shelf shelf = BookTests.game(h).shelf;
+        int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.IRON_PICKAXE, Items.CHERRY_PLANKS, Items.APPLE, Items.DIAMOND_PICKAXE, Items.CHERRY_LOG);
+        String planks = "#minecraft:planks";
+        same(h, parts(shelf, shelf.cells(found, true)), "stick oak_planks+2 iron_pickaxe+2 apple cherry_log", "closed");
+        List<Shelf.Cell> cells = shelf.cells(found, true, null, Set.of(planks, "gone:group"));
+        same(h, parts(shelf, cells), "stick oak_planks-2 oak_planks. cherry_planks. iron_pickaxe+2 apple cherry_log", "planks open");
+        same(h, cells.stream().map(Shelf.Cell::group).toList(), Arrays.asList(null, planks, planks, planks, "#minecraft:pickaxes", null, null), "names of groups");
+        same(h, parts(shelf, shelf.cells(found, false, null, Set.of(planks))), "stick oak_planks iron_pickaxe cherry_planks apple diamond_pickaxe cherry_log", "one by one");
+        List<Shelf.Cell> all = shelf.cells(shelf.find(""), true);
+        check(h, all.stream().filter(c -> c.part() == Shelf.Part.CLOSED).allMatch(c -> c.group() != null && c.members().length > 1), "a group without a name");
+        same(h, all.stream().filter(c -> c.group() != null).map(Shelf.Cell::group).distinct().count(), all.stream().filter(c -> c.group() != null).count(), "a name for each group");
+        Set<String> every = all.stream().filter(c -> c.group() != null).map(Shelf.Cell::group).collect(java.util.stream.Collectors.toSet());
+        same(h, (long) shelf.cells(shelf.find(""), true, null, every).stream().filter(c -> c.part() != Shelf.Part.HEAD).count(), (long) shelf.size(), "everything once with all open");
+    }
+
+    /** Groups the player makes and those of a pack. */
+    static void own(GameTestHelper h) {
+        Shelf shelf = BookTests.game(h).shelf;
+        var ops = h.getLevel().registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.APPLE, Items.CHERRY_PLANKS, Items.BIRCH_PLANKS, Items.IRON_INGOT, Items.GOLD_INGOT);
+        Own own = new Own();
+        same(h, parts(shelf, shelf.cells(found, true, own.in(shelf), Set.of())), "stick oak_planks+3 apple iron_ingot gold_ingot", "no own groups");
+        own.edit(null);
+        Own.Group one = own.editing();
+        one.things().toggle(shelf, numbers(shelf, Items.STICK, Items.CHERRY_PLANKS));
+        own.changed();
+        same(h, parts(shelf, shelf.cells(found, false, own.in(shelf), Set.of())), "stick oak_planks apple cherry_planks birch_planks iron_ingot gold_ingot", "while picking");
+        own.edit(null);
+        Own.Group two = own.editing();
+        check(h, !two.id().equals(one.id()), "two groups of one name");
+        same(h, parts(shelf, shelf.cells(found, false, own.in(shelf), Set.of())), "stick+2 oak_planks apple birch_planks iron_ingot gold_ingot", "the first while picking the second");
+        two.things().toggle(shelf, numbers(shelf, Items.APPLE));
+        own.stop();   // one thing makes no group
+        check(h, own.get(two.id()) == null && own.get(one.id()) == one, "a group of one thing is kept");
+        same(h, parts(shelf, shelf.cells(found, true, own.in(shelf), Set.of(one.id()))), "stick-2 stick. cherry_planks. oak_planks+2 apple iron_ingot gold_ingot", "an own group open");
+
+        // a pack's file: rules, a name, and what is not there any more
+        JsonObject file = JsonParser.parseString("""
+                {"groups": [
+                    {"name": "Metal", "items": ["minecraft:*_ingot", "gone:cake"]},
+                    {"items": ["#minecraft:planks", "minecraft:apple"]}
+                ]}""").getAsJsonObject();
+        own.tell(Own.read(file, "pack:a.json", ops));
+        same(h, parts(shelf, shelf.cells(found, true, own.in(shelf), Set.of())), "stick+2 oak_planks+3 iron_ingot+2", "with a pack's groups, after the player's");
+        same(h, own.get("pack:a.json:Metal").name(), "Metal", "a name");
+        Own again = new Own();
+        again.read(file, ops);
+        same(h, again.write(ops), file, "a file read and written");
+        again.edit(again.get("own:1"));
+        again.editing().things().toggle(shelf, numbers(shelf, Items.OAK_PLANKS));   // one of a rule taken out: the others stay
+        again.stop();
+        same(h, parts(shelf, shelf.cells(found, false, again.in(shelf), Set.of())), "stick oak_planks apple+3 iron_ingot+2", "a rule taken apart");
+        check(h, again.write(ops).toString().contains("gone:cake"), "what is gone was lost");
+        for (String bad : List.of("{}", "{\"groups\": [1]}", "{\"groups\": [{}]}")) {
+            boolean thrown = false;
+            try {
+                Own.read(JsonParser.parseString(bad).getAsJsonObject(), "bad", ops);
+            } catch (RuntimeException e) {
+                thrown = true;
+            }
+            check(h, thrown, "read: " + bad);
+        }
+    }
+
+    /** All around a group, also over the end of a page and beside cells that are not there. */
+    static void border(GameTestHelper h) {
+        Places p = Places.list(true, 0, 6 + 9 + 4 * 18, 24 + 30 + 3 * 18, 4, 24, 30, 4, List.of());
+        same(h, p.columns() + "x" + p.rows(), "4x3", "cells");
+        String a = "a", b = "b";
+        // . a a a
+        // a a b b
+        // b b b .
+        int U = Places.UP, R = Places.RIGHT, D = Places.DOWN, L = Places.LEFT;
+        same(h, Arrays.toString(p.edges(new String[]{null, a, a, a, a, a, b, b, b, b, b, null}, null, null)), Arrays.toString(new int[]{0, U | L | Places.DOWN_RIGHT, U | D, U | R | D, U | L | D, R | D | Places.UP_LEFT, U | L | Places.DOWN_RIGHT, U | R | D,
+                U | L | D, U | D, R | D | Places.UP_LEFT, 0}), "borders");
+        int[] whole = p.edges(new String[]{a, a, a, a, a, a, a, a, a, a, a, a}, a, a);
+        same(h, Arrays.toString(whole), Arrays.toString(new int[]{L, 0, 0, R, L, 0, 0, R, L, 0, 0, R}), "a group that began before and goes on");
+        same(h, p.edges(new String[]{a}, b, b)[0], U | R | D | L, "one cell");
+        same(h, Places.NONE.edges(new String[0], null, null).length, 0, "no list");
     }
 
     static void places(GameTestHelper h) {

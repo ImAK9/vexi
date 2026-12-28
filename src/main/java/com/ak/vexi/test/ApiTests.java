@@ -159,8 +159,8 @@ final class ApiTests {
         check(h, java.util.Arrays.stream(shelf.find("workbench")).anyMatch(i -> shelf.item(i).is(Items.CRAFTING_TABLE)), "workbench finds no crafting table");
         var cells = shelf.cells(shelf.find(""), true);
         check(h, cells.stream().anyMatch(c -> shelf.item(c.first()).has(DataComponents.JUKEBOX_PLAYABLE) && c.members().length > 10), "the discs have a cell each");
-        check(h, cells.stream().filter(c -> shelf.item(c.first()).is(net.minecraft.tags.ItemTags.PICKAXES)).allMatch(c -> !c.many()), "pickaxes share a cell");
-        check(h, cells.stream().anyMatch(c -> shelf.item(c.first()).is(net.minecraft.tags.ItemTags.AXES) && c.many()), "the viewer's own families are gone");
+        check(h, cells.stream().filter(c -> shelf.item(c.first()).is(net.minecraft.tags.ItemTags.PICKAXES)).allMatch(c -> c.part() == com.ak.vexi.book.Shelf.Part.ONE), "pickaxes share a cell");
+        check(h, cells.stream().anyMatch(c -> shelf.item(c.first()).is(net.minecraft.tags.ItemTags.AXES) && c.part() == com.ak.vexi.book.Shelf.Part.CLOSED), "the viewer's own families are gone");
         same(h, m.items.tips().getFirst().of(Ask.of(Items.PISTON)).size(), 1, "lines about a piston");
     }
 

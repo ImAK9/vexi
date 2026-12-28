@@ -9,9 +9,12 @@ import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
+import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Tabs;
 import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
@@ -131,6 +134,7 @@ public final class ClientBook {
         AddItems told = new AddItems(mc.level.registryAccess(), items(mc));
         Plugins.each("items", p -> p.items(told));
         List<ItemStack> items = ViewerClient.listed(told.finish());
+        ViewerClient.OVERLAY.saved().own.tell(groups(mc));
         AddRecipes event = new AddRecipes(mc.level.registryAccess(), map);
         Plugins.each("recipes", p -> p.recipes(event));
         Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(ResourceLocation.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
@@ -163,6 +167,20 @@ public final class ClientBook {
                 Plugins.each("ready", p -> p.ready(made));
             }
         }, mc);
+    }
+
+    /** The groups of the item list that packs and mods have in their resources: vexi_groups/anything.json. */
+    private static List<Own.Group> groups(Minecraft mc) {
+        List<Own.Group> all = new ArrayList<>();
+        var ops = mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        mc.getResourceManager().listResources(Viewer.ID + "_groups", id -> id.getPath().endsWith(".json")).forEach((id, file) -> {
+            try (var in = file.openAsReader()) {
+                all.addAll(Own.read(JsonParser.parseReader(in).getAsJsonObject(), id.toString(), ops));
+            } catch (java.io.IOException | RuntimeException e) {
+                Viewer.LOG.error("The groups in {} of {} can not be read", id, file.sourcePackId(), e);
+            }
+        });
+        return all;
     }
 
     /** What the creative search shows, in its order. */
