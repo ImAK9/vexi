@@ -4,6 +4,8 @@ import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -135,6 +137,40 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
             from = Math.min(from, c.x());
         }
         return Math.max(0, from);
+    }
+
+    /** On which side of a cell the border of its group is, and where only a corner of it is, as the group goes around another cell there. */
+    public static final int UP = 1, RIGHT = 2, DOWN = 4, LEFT = 8, UP_LEFT = 16, UP_RIGHT = 32, DOWN_LEFT = 64, DOWN_RIGHT = 128;
+
+    /**
+     * Where the borders of open groups go: around all cells of a group that touch.
+     *
+     * @param groups what each cell is in, null for none
+     * @param before the group the page before ended with, which has no border on top if it goes on here
+     * @param after  the same for the next page
+     */
+    public int[] edges(@Nullable String[] groups, @Nullable String before, @Nullable String after) {
+        int[] edges = new int[groups.length];
+        for (int i = 0; i < groups.length; i++) {
+            String g = groups[i];
+            if (g == null) continue;
+            int cx = xs[i], cy = ys[i];
+            boolean first = cy == y && g.equals(before), last = cy == y + (rows - 1) * CELL && g.equals(after);
+            boolean up = first || g.equals(in(groups, cx, cy - CELL)), down = last || g.equals(in(groups, cx, cy + CELL));
+            boolean left = g.equals(in(groups, cx - CELL, cy)), right = g.equals(in(groups, cx + CELL, cy));
+            int e = (up ? 0 : UP) | (right ? 0 : RIGHT) | (down ? 0 : DOWN) | (left ? 0 : LEFT);
+            if (!first && up && left && !g.equals(in(groups, cx - CELL, cy - CELL))) e |= UP_LEFT;
+            if (!first && up && right && !g.equals(in(groups, cx + CELL, cy - CELL))) e |= UP_RIGHT;
+            if (!last && down && left && !g.equals(in(groups, cx - CELL, cy + CELL))) e |= DOWN_LEFT;
+            if (!last && down && right && !g.equals(in(groups, cx + CELL, cy + CELL))) e |= DOWN_RIGHT;
+            edges[i] = e;
+        }
+        return edges;
+    }
+
+    private @Nullable String in(@Nullable String[] groups, int cx, int cy) {
+        int i = at(cx, cy);
+        return i < 0 || i >= groups.length ? null : groups[i];
     }
 
     /** How many cells there are. */

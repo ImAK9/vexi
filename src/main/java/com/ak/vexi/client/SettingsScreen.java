@@ -98,10 +98,13 @@ final class SettingsScreen extends Screen {
                 either("mod_names", "shown", "hidden", () -> saved.modNames, v -> saved.modNames = v, usual.modNames);
                 either("hints", "shown", "hidden", () -> saved.hints, v -> saved.hints = v, usual.hints);
                 either("recent", "shown", "hidden", () -> saved.showRecent, v -> saved.showRecent = v, usual.showRecent);
-                if (ViewerClient.OVERLAY.canHide(parent)) rows.add(new Row(word("hide"), tip("hide"), () -> word("pick"), by -> {
-                    onClose();
-                    ViewerClient.OVERLAY.hide(true);
-                }, false, () -> {}));   // the usual settings bring nothing back
+                if (ViewerClient.OVERLAY.canHide(parent)) for (boolean group : new boolean[]{true, false}) {
+                    String key = group ? "own_groups" : "hide";
+                    rows.add(new Row(word(key), tip(key), () -> word("pick"), by -> {
+                        onClose();
+                        ViewerClient.OVERLAY.pick(group);
+                    }, false, () -> {}));   // the usual settings bring nothing back
+                }
             }
             case RECIPES -> {
                 either("size", "as_needed", "always_large", () -> !saved.large, v -> saved.large = !v, !usual.large);

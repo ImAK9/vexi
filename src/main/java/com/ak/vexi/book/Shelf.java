@@ -12,20 +12,30 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
  * The item list: every item with its name ready for searching, and which ones share a cell. Never changed once made.
  */
 public final class Shelf {
-    /** One place in the list: one item, or several under one +. members are numbers of items. */
-    public record Cell(int[] members) {
+    /** What a cell is: one thing; a closed group; the first cell of an open one, a click on which closes it; or one of the things that then follow. */
+    public enum Part { ONE, CLOSED, HEAD, INSIDE }
+
+    /**
+     * One place in the list.
+     *
+     * @param members numbers of items: all of the group for a closed one and the head of an open one
+     * @param group   which group it belongs to, the same each time the game starts; null for a thing on its own
+     */
+    public record Cell(int[] members, @Nullable String group, Part part) {
         public int first() {
             return members[0];
         }
 
-        public boolean many() {
-            return members.length > 1;
+        /** Whether a click opens or closes it. */
+        public boolean folds() {
+            return part == Part.CLOSED || part == Part.HEAD;
         }
     }
 
@@ -37,11 +47,11 @@ public final class Shelf {
     private final String[] initials;
     /** The mod's id and its name without spaces, so @ae2 and @appliedenergistics2 both find it. */
     private final String[] mods;
-    private final int[] groups;
+    private final Groups groups;
     /** The numbers of an item's stacks, made when first asked for. */
     private java.util.@Nullable Map<Item, IntArrayList> numbers;
 
-    private Shelf(ItemStack[] items, String[] names, String[] extras, String[] initials, String[] mods, int[] groups) {
+    private Shelf(ItemStack[] items, String[] names, String[] extras, String[] initials, String[] mods, Groups groups) {
         this.items = items;
         this.names = names;
         this.extras = extras;
@@ -98,7 +108,8 @@ public final class Shelf {
 
     /** All that share a cell with this one, itself too. */
     public int[] alike(int i) {
-        return groups[i] < 0 ? new int[]{i} : java.util.stream.IntStream.range(0, items.length).filter(n -> groups[n] == groups[i]).toArray();
+        int[] of = groups.of();
+        return of[i] < 0 ? new int[]{i} : java.util.stream.IntStream.range(0, items.length).filter(n -> of[n] == of[i]).toArray();
     }
 
     /** The number of this thing, else of the first of its item, or -1. */
@@ -170,24 +181,43 @@ public final class Shelf {
         return stack.typeHolder().tags().anyMatch(t -> t.location().toString().contains(text));
     }
 
-    /** These items as cells. together: those that belong together share the cell of the first one. */
+    /** These items as cells, no group open. together: those that belong together share the cell of the first one. */
     public List<Cell> cells(int[] found, boolean together) {
+        return cells(found, together, null, Set.of());
+    }
+
+    /**
+     * These items as cells.
+     *
+     * @param together whether VEXI's own groups are made
+     * @param own      the groups of the player and the pack, which come first; null for none
+     * @param open     the groups that are open: all they hold follows their first cell
+     */
+    public List<Cell> cells(int[] found, boolean together, Own.@Nullable In own, Set<String> open) {
         List<Cell> cells = new ArrayList<>(found.length);
-        if (!together) {
-            for (int i : found) cells.add(new Cell(new int[]{i}));
-            return cells;
-        }
         Int2IntOpenHashMap at = new Int2IntOpenHashMap();
         at.defaultReturnValue(-1);
         List<IntArrayList> members = new ArrayList<>(found.length);
+        int more = own == null ? 0 : own.ids().size();
         for (int i : found) {
-            int g = groups[i], c = g < 0 ? -1 : at.get(g);
+            int mine = own == null ? -1 : own.of()[i], g = mine >= 0 ? mine : together && groups.of()[i] >= 0 ? more + groups.of()[i] : -1, c = g < 0 ? -1 : at.get(g);
             if (c < 0) {
                 if (g >= 0) at.put(g, members.size());
-                members.add(IntArrayList.of(i));
+                members.add(IntArrayList.of(g, i));   // which group, then who
             } else members.get(c).add(i);
         }
-        for (IntArrayList m : members) cells.add(new Cell(m.toIntArray()));
+        for (IntArrayList m : members) {
+            int g = m.removeInt(0);
+            int[] all = m.toIntArray();
+            if (all.length == 1) {
+                cells.add(new Cell(all, null, Part.ONE));
+                continue;
+            }
+            String id = g < more ? own.ids().get(g) : groups.ids().get(g - more);
+            boolean is = open.contains(id);
+            cells.add(new Cell(all, id, is ? Part.HEAD : Part.CLOSED));
+            if (is) for (int i : all) cells.add(new Cell(new int[]{i}, id, Part.INSIDE));
+        }
         return cells;
     }
 }

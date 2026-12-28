@@ -44,6 +44,10 @@ public final class Tests {
         add("search_ranks", ShelfTests::ranks);
         add("search_words", ShelfTests::words);
         add("families_share_a_cell", ShelfTests::groups);
+        add("looks_of_a_block_share_a_cell", ShelfTests::looks);
+        add("open_groups", ShelfTests::open);
+        add("own_groups", ShelfTests::own);
+        add("border_of_a_group", ShelfTests::border);
         add("list_places", ShelfTests::places);
         add("machines_at_the_side", ShelfTests::side);
         add("what_can_be_made_now", ShelfTests::makeable);

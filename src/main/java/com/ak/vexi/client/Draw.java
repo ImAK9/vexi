@@ -4,6 +4,7 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.book.Places;
 import com.ak.vexi.api.Stuff;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
@@ -217,6 +218,34 @@ final class Draw {
         g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
         g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
         g.fill(x + 13, y + 10, x + 14, y + 15, WHITE);
+    }
+
+    /** The small - on the first cell of an open group. */
+    static void fewer(GuiGraphicsExtractor g, int x, int y) {
+        g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
+        g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
+    }
+
+    /** One cell of an open group: a light ground, and the border where the group ends. */
+    static void group(GuiGraphicsExtractor g, int x, int y, int edges) {
+        int s = Places.CELL, c = 0xFFC8C8C8;
+        g.fill(x, y, x + s, y + s, 0x30FFFFFF);
+        if ((edges & Places.UP) != 0) g.fill(x, y, x + s, y + 1, c);
+        if ((edges & Places.DOWN) != 0) g.fill(x, y + s - 1, x + s, y + s, c);
+        if ((edges & Places.LEFT) != 0) g.fill(x, y, x + 1, y + s, c);
+        if ((edges & Places.RIGHT) != 0) g.fill(x + s - 1, y, x + s, y + s, c);
+        if ((edges & Places.UP_LEFT) != 0) g.fill(x, y, x + 1, y + 1, c);
+        if ((edges & Places.UP_RIGHT) != 0) g.fill(x + s - 1, y, x + s, y + 1, c);
+        if ((edges & Places.DOWN_LEFT) != 0) g.fill(x, y + s - 1, x + 1, y + s, c);
+        if ((edges & Places.DOWN_RIGHT) != 0) g.fill(x + s - 1, y + s - 1, x + s, y + s, c);
+    }
+
+    /** A sunken line around a recipe. */
+    static void frame(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w - 1, y + 1, MID);
+        g.fill(x, y + 1, x + 1, y + h - 1, MID);
+        g.fill(x + 1, y + h - 1, x + w, y + h, LIGHT);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, LIGHT);
     }
 
     /** The small star on a recipe that is a favourite, in the corner the + of {@link #many} is not in. */

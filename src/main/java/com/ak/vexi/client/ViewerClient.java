@@ -123,6 +123,7 @@ public final class ViewerClient {
         modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> {
             e.register(PaceTip.Of.class, t -> new PaceTip(t.rows()));
             e.register(CardTip.Of.class, t -> new CardTip(t.card()));
+            e.register(GroupTip.Of.class, t -> new GroupTip(t.icons()));
         });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.AFTER_CAMERA_DECORATIONS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
