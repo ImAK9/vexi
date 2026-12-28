@@ -6,9 +6,11 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,9 +31,11 @@ import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.item.crafting.SmithingTransformRecipe;
 import net.minecraft.world.item.crafting.SmithingTrimRecipe;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
+import net.minecraft.world.item.crafting.SuspiciousStewRecipe;
 import net.minecraft.world.item.crafting.TippedArrowRecipe;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.SuspiciousEffectHolder;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -80,6 +84,7 @@ public final class GameKinds {
             if (to == null || event.isClaimed(h.value().getType())) continue;
             if (h.value() instanceof ShulkerBoxColoring) dyed(to);
             else if (h.value() instanceof TippedArrowRecipe) tipped(to, event.registries());
+            else if (h.value() instanceof SuspiciousStewRecipe) stews(to);
             // what has no fixed parts can not be shown
             else if (!h.value().isSpecial()) to.add(new Shown(h.id(), () -> page(h.value(), event.registries())));
         }
@@ -150,7 +155,7 @@ public final class GameKinds {
         return all;
     }
 
-    /** The game keeps no parts for these two, but anybody would look for them. */
+    /** The game keeps no parts for these three, but anybody would look for them. */
     private static void dyed(List<Shown> to) {
         List<ItemStack> boxes = Stream.concat(Stream.of(ShulkerBoxBlock.getBlockByColor(null)), Arrays.stream(DyeColor.values()).map(ShulkerBoxBlock::getBlockByColor)).map(ItemStack::new).toList();
         for (DyeColor c : DyeColor.values()) {
@@ -167,6 +172,16 @@ public final class GameKinds {
             made.setCount(8);
             to.add(new Shown(null, () -> Page.grid(List.of(arrow, arrow, arrow, arrow, potion, arrow, arrow, arrow, arrow), 3, Slot.item(Slot.Role.OUT, made), null)));
         });
+    }
+
+    private static void stews(List<Shown> to) {
+        for (Holder<Item> flower : BuiltInRegistries.ITEM.getTagOrEmpty(ItemTags.SMALL_FLOWERS)) {
+            SuspiciousEffectHolder what = SuspiciousEffectHolder.tryGet(flower.value());
+            if (what == null) continue;
+            ItemStack made = new ItemStack(Items.SUSPICIOUS_STEW);
+            made.set(DataComponents.SUSPICIOUS_STEW_EFFECTS, what.getSuspiciousEffects());
+            to.add(new Shown(null, () -> Page.grid(Stream.of(Items.BROWN_MUSHROOM, Items.RED_MUSHROOM, Items.BOWL, flower.value()).map(i -> Slot.item(Slot.Role.IN, new ItemStack(i))).toList(), 3, Slot.item(Slot.Role.OUT, made), ANY_ORDER)));
+        }
     }
 
     /** 0.7, 1, 0.35. */

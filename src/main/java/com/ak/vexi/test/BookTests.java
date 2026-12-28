@@ -103,7 +103,8 @@ final class BookTests {
         ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
         worn.setDamageValue(20);
         same(h, kinds(book.recipes(Ask.of(worn))), List.of("crafting"), "ways to make a worn pickaxe");
-        // the game says no parts for these two
+        // the game says no parts for these three
+        check(h, book.uses(ask(Items.POPPY)).stream().anyMatch(t -> java.util.stream.IntStream.of(t.recipes()).anyMatch(r -> book.page(r).slots().getLast().items().getFirst().is(Items.SUSPICIOUS_STEW))), "a poppy goes into no stew");
         same(h, book.recipes(ask(Items.RED_SHULKER_BOX)).getFirst().recipes().length, 1, "ways to dye a shulker box red");
         check(h, kinds(book.recipes(Ask.of(PotionContents.createItemStack(Items.TIPPED_ARROW, Potions.SWIFTNESS)))).equals(List.of("crafting")), "tipped arrows can not be made");
     }
