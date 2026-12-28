@@ -1,16 +1,18 @@
 ## 0.2.0
 
-**New**
-- A click opens a group right in the list, with a border around it. It stays open until you close it. Point at a group to see what is in it.
-- The many looks from Chipped, Rechiseled and Chisel are groups now, so the list is much shorter.
-- Make your own groups: Settings, List, Own groups.
-- Packs can add groups with a small file. How it works is in the wiki.
-- A frame around each recipe.
+**Added**
+- Groups open in the list with a click
+- Hover a group to see what's in it
+- Change groups, turn them off or make your own in the settings
+- Modpacks can do the same ([wiki](https://github.com/ImAK9/vexi/wiki/Items))
+- Chisel blocks are grouped
+
+**Changed**
+- Each recipe has a frame
 
 **Fixed**
-- A crash when looking up some items with VEXI JEI Bridge, the Crafting Table in some packs.
-- With FastWorkbench, + shows what you are making.
-- Names in bright colours can be read in the recipe window.
+- Crash when looking up some items with VEXI JEI Bridge
+- Bright item names being hard to read
 
 ## 0.1.0 (beta)
 
