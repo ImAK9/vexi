@@ -231,6 +231,7 @@
   "vexi.fuel": "연료",
   "vexi.burns": "%s초 연소, %s개 제련",
   "vexi.experience": "경험치 %s",
+  "vexi.sponge_bucket": "연료 칸의 양동이에 물이 채워집니다",
   "vexi.any_order": "순서 무관",
   "vexi.seconds": "%s초",
   "vexi.minutes": "%s분",
