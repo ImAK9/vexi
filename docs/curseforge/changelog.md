@@ -1,3 +1,11 @@
+## 0.2.1
+
+**Added**
+- Fabric version
+
+**Changed**
+- Page arrows are easier to see
+
 ## 0.2.0
 
 First version for Minecraft 1.21.1, with the same features as on 26.1.2.

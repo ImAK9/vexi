@@ -39,4 +39,4 @@ A plugin gives you more: a page that looks right, a +, the planner, and the fast
 
 ## What stays the same
 
-Only `com.ak.vexi.api` and `com.ak.vexi.api.client` are for you. Anything else in VEXI may change with every version. VEXI is at 0.2.0, so until 1.0 the API may still change too; the news of each version will say how.
+Only `com.ak.vexi.api` and `com.ak.vexi.api.client` are for you. Anything else in VEXI may change with every version. VEXI is at 0.2.1, so until 1.0 the API may still change too; the news of each version will say how.
