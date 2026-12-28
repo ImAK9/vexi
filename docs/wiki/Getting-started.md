@@ -30,7 +30,7 @@ You don't have to make VEXI a required dependency. On NeoForge, mark it as optio
 
 ## 2. Write a plugin
 
-Make a public class that implements `Plugin`, put `@VexiPlugin` on it and give it a public constructor with no parameters. NeoForge finds it on its own. On Fabric you also need to list it in `fabric.mod.json`:
+Make a public class that implements `Plugin`, put `@VexiPlugin` on it and give it a public constructor with no parameters. On NeoForge VEXI finds it on its own. On Fabric you also need to list it in `fabric.mod.json`:
 
 ```json
 "entrypoints": {
