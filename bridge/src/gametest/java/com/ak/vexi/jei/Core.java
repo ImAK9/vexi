@@ -289,7 +289,7 @@ final class Core {
         crafting.addExtension(FireworkStarRecipe.class, stars);
         crafting.addExtension(FireworkStarFadeRecipe.class, stars);
         crafting.addExtension(CraftingRecipe.class, new CraftingCategoryExtension());
-        List<IRecipeCategory<?>> categories = List.of(crafting, new AnvilRecipeCategory(gui), new CompostableRecipeCategory(gui),
+        List<IRecipeCategory<?>> categories = List.of(crafting, new AnvilRecipeCategory(gui), new CompostableRecipeCategory(gui), new mezz.jei.library.plugins.vanilla.cooking.FurnaceSmeltingCategory(gui),
                 new Plain<>(RecipeTypes.BREWING, 100, 60, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 0, 0).addItemStacks(r.getPotionInputs());
                     b.addSlot(RecipeIngredientRole.INPUT, 20, 0).addItemStacks(r.getIngredients());
@@ -329,7 +329,7 @@ final class Core {
         source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper(ingredients)));
     }
 
-    /** All that JEI itself puts in for the game: crafting with what it takes apart, and brewing. */
+    /** All that JEI itself puts in for the game: crafting with what it takes apart, brewing, and a sponge dried with a bucket. */
     void fill(GameTestHelper h) {
         var level = h.getLevel();
         var factory = new VanillaRecipeFactory(ingredients.getIngredientHelper(VanillaTypes.ITEM_STACK), context);
@@ -342,6 +342,7 @@ final class Core {
                 parts.add(part);
             });
         recipes.addRecipes(RecipeTypes.CRAFTING, parts);
+        recipes.addRecipes(RecipeTypes.SMELTING, mezz.jei.library.plugins.vanilla.cooking.FurnaceRecipeMaker.getRecipes(factory, level.recipeAccess().recipeMap()));
         recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.potionBrewing(), context, new BrewingExtensionHelper()));
     }
 
