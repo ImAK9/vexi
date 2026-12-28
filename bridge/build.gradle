@@ -45,7 +45,7 @@ neoForge {
         pack {
             type = "gameTestServer"
             gameDirectory = project.file('run/pack')
-            systemProperty 'neoforge.enabledGameTestNamespaces', bridge_id
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
             systemProperty 'vexi.pack', 'true'
             if (providers.gradleProperty('where').present) systemProperty 'vexi.pack.where', 'true'
             jvmArgument '-Xmx6G'
