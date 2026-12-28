@@ -261,6 +261,8 @@ final class FindTests {
     static void pages(GameTestHelper h) {
         Book b = book(h);
         same(h, b.kinds().stream().map(k -> k.id().getPath()).toList(), List.of("ores", "blocks", "mobs", "chests"), "kinds");
+        check(h, b.kinds().stream().allMatch(k -> FindKinds.isPlace(k.id())), "a kind counts as a recipe");
+        same(h, java.util.stream.Stream.of("vexi:build", "minecraft:crafting", "jeresources:worldgen", "jeresources:enchantment", "jei_biome:biome_blocks", "twilightforest:ores").filter(t -> FindKinds.isPlace(net.minecraft.resources.Identifier.parse(t))).toList(), List.of("jeresources:worldgen", "jei_biome:biome_blocks"), "other tabs");
         for (int i = 0; i < b.size(); i++) {
             Page p = b.page(i);
             check(h, p != null && p.extra().from() != null, "a page says not where it is from");

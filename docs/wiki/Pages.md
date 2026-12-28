@@ -14,7 +14,7 @@ A `Page` is one recipe as it is drawn. It is only data, so you can make and test
 
 Use `flow` if you can. Players know it, and it looks like every other mod's page.
 
-`ticks` is how long it takes, written under the arrow. 0 leaves it out. The [planner](Planner-and-trees) counts with it. `lines` stand below, small, and are broken where they are too long: "Needs a fire below".
+`ticks` is how long it takes, written under the arrow, which fills up in that time (one second at least, ten at most). 0 leaves it out. The [planner](Planner-and-trees) counts with it. `lines` stand below, small, and are broken where they are too long: "Needs a fire below".
 
 ## A page all your own
 

@@ -13,6 +13,7 @@ import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.book.Places;
+import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Thing;
@@ -46,11 +47,13 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -170,7 +173,6 @@ final class RecipeScreen extends Screen {
             return i < own.length ? ClientBook.book().key(own[i]) : null;
         }
 
-        /** The recipe as its kind knows it, or null for a source's. */
         /** How fast its machines make one of its recipes. */
         Pace pace(int i) {
             Work.Worker worker = i < own.length ? ClientBook.works().get(kind.id()) : null;
@@ -183,6 +185,7 @@ final class RecipeScreen extends Screen {
             return powered ? Math.max(0, (high + Page.ARROW_H) / 2 + 2 * line() - high) : 0;
         }
 
+        /** The recipe as its kind knows it, or null for a source's. */
         @Nullable Object own(int i) {
             return i < own.length ? ClientBook.book().recipe(own[i]) : null;
         }
@@ -229,7 +232,7 @@ final class RecipeScreen extends Screen {
             if (there != null) there.more.add(f);
             else if (f.count() > 0) all.put(f.id(), new Tab(f));
         }
-        return all.values().stream().filter(t -> t.count() > 0).toList();
+        return all.entrySet().stream().filter(t -> t.getValue().count() > 0).sorted(Comparator.comparing(t -> FindKinds.isPlace(t.getKey()))).map(Map.Entry::getValue).toList();   // how to make it comes before where to find it
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
@@ -272,6 +275,10 @@ final class RecipeScreen extends Screen {
     private List<Shown> shown = List.of();
     private Draw.Icon icon = new Draw.Icon(ItemStack.EMPTY);
     private Draw.Icon[] stations = {};
+    /** Since when this page is open, which its arrows fill up from; and which page that is. */
+    private long since;
+    private @Nullable Object onLook;
+    private int onTab, onFirst;
     private Places.Side side = Places.Side.NONE;
     /** Whether there is more than one page. */
     private boolean paged;
@@ -455,6 +462,10 @@ final class RecipeScreen extends Screen {
 
     /** Lays out the recipes from the first one shown. */
     private void lay() {
+        if (onLook != look || onTab != look.tab || onFirst != look.first) since = Util.getMillis();   // not when it is only laid out again
+        onLook = look;
+        onTab = look.tab;
+        onFirst = look.first;
         firstTab = Math.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);
         firstTab = Math.min(firstTab, Math.max(0, tabs.size() - TABS));
         wide = widest;
@@ -667,7 +678,8 @@ final class RecipeScreen extends Screen {
             int x = px + 5 + i / side.rows() * Places.CELL, y = py + 5 + i % side.rows() * Places.CELL;
             if (i == on) {
                 g.fill(x, y, x + 16, y + 16, 0xFFE3E3E3);
-                Draw.show(g, font, stations[i].stack, Draw.tooltip(stations[i].stack), mx, my);
+                ItemStack stack = stations[i].stack;
+                Draw.show(g, font, stack, speed(stack).map(s -> Draw.tooltip(stack, s)).orElseGet(() -> Draw.tooltip(stack)), mx, my);
             }
             stations[i].draw(g, x, y, now);
         }
@@ -676,6 +688,13 @@ final class RecipeScreen extends Screen {
         Component text = Component.literal("+" + more);
         g.text(font, text, px + 5 + side.shown() / side.rows() * Places.CELL + (16 - font.width(text)) / 2, py + 9 + side.shown() % side.rows() * Places.CELL, 0xFF6A6A6A, false);
         if (on == side.shown()) g.setComponentTooltipForNextFrame(font, java.util.Arrays.stream(stations).skip(side.shown()).map(s -> s.stack.getHoverName()).toList(), mx, my);
+    }
+
+    /** What a machine gets to at full speed, for its tooltip; only with a single recipe on the page, as nobody could tell which one it is for. */
+    private Optional<Component> speed(ItemStack machine) {
+        Pace.Row row = shown.size() == 1 ? shown.getFirst().pace.of(machine) : null;
+        if (row == null) return Optional.empty();
+        return Optional.of(Component.empty().append(row.time().copy().withStyle(ChatFormatting.WHITE)).append("   ").append(row.takes().copy().withStyle(ChatFormatting.GRAY)));
     }
 
     /** Where the machines are, for what stands beside the window; null for nowhere. */
@@ -700,7 +719,7 @@ final class RecipeScreen extends Screen {
         }
         if (p.arrowX() >= 0) {
             int x = s.x + p.arrowX(), y = s.y + p.arrowY();
-            Draw.arrow(g, x, y);
+            Draw.arrow(g, x, y, p.ticks() > 0 ? Pace.fill(now - since, p.ticks(), Page.ARROW_W) : 0);
             if (p.ticks() > 0) {
                 var time = Pace.time(p.ticks()).getVisualOrderText();
                 Draw.smallText(g, font, time, x + (Page.ARROW_W - font.width(time) * Draw.small()) / 2, y + Page.ARROW_H + 1, 0xFF6A6A6A, false);

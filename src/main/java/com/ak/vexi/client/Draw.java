@@ -124,9 +124,14 @@ final class Draw {
         g.fill(x + size - 1, y + 1, x + size, y + size, LIGHT);
     }
 
-    static void arrow(GuiGraphicsExtractor g, int x, int y) {
-        g.fill(x, y + 6, x + 15, y + 9, MID);
-        for (int i = 0; i < 8; i++) g.fill(x + 15 + i, y + i, x + 16 + i, y + 15 - i, MID);
+    static void arrow(GuiGraphicsExtractor g, int x, int y, int full) {
+        arrow(g, x, y, com.ak.vexi.api.Page.ARROW_W, MID);
+        if (full > 0) arrow(g, x, y, full, LIGHT);
+    }
+
+    private static void arrow(GuiGraphicsExtractor g, int x, int y, int wide, int colour) {
+        g.fill(x, y + 6, x + Math.min(wide, 15), y + 9, colour);
+        for (int i = 0; i < wide - 15; i++) g.fill(x + 15 + i, y + i, x + 16 + i, y + 15 - i, colour);
     }
 
     /** How much there is at each height: a sunk field with a light hill, and the heights below it. */

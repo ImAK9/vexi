@@ -4,6 +4,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Work;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -18,7 +19,19 @@ import java.util.Locale;
  */
 public record Pace(@Nullable Component power, List<Row> rows) {
     /** One machine. takes: what it uses a tick, empty for nothing or not known. */
-    public record Row(Component name, Component time, Component takes) {}
+    public record Row(ItemStack machine, Component name, Component time, Component takes) {}
+
+    /** What this machine gets to; null if nothing is known of it, or if it stands for several. */
+    public @Nullable Row of(ItemStack machine) {
+        List<Row> its = rows.stream().filter(r -> r.machine.is(machine.getItem())).toList();
+        return its.size() == 1 ? its.getFirst() : null;
+    }
+
+    /** How much of an arrow is full, from 0 to all of it: in the time the recipe takes, but a second at least, so it does not flicker, and ten at most, so it does not seem to stand. */
+    public static int fill(long millis, int ticks, int all) {
+        long takes = Math.clamp(ticks * 50L, 1000, 10_000);
+        return (int) (Math.max(0, millis) % takes * (all + 1) / takes);
+    }
 
     public static final Pace NONE = new Pace(null, List.of());
 
@@ -34,7 +47,7 @@ public record Pace(@Nullable Component power, List<Row> rows) {
             MutableComponent takes = Component.empty();
             if (w.energy() > 0 && w.unit() != null) takes.append(power(w.energy() / w.ticks(), w.unit()));
             if (!w.fluid().isEmpty()) takes.append(takes.getSiblings().isEmpty() ? "" : " + ").append(power(w.fluid().getAmount() / w.ticks(), w.fluid().getHoverName().getString().toLowerCase(Locale.ROOT)));
-            rows.add(new Row(w.title(), time(w.ticks()), takes));
+            rows.add(new Row(w.machine(), w.title(), time(w.ticks()), takes));
         }
         return new Pace(power, List.copyOf(rows));
     }

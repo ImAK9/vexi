@@ -176,7 +176,6 @@ final class FactoryTests {
         same(h, all(factory(trees, ways).in), "trident 200, rabbit_hide 100, coal 20", "tridents from outside");
     }
 
-    /** It never hangs and never tells nonsense, whatever goes round in a circle. */
     /** What a page says of its machines. */
     static void pace(GameTestHelper h) {
         Page page = Page.flow(List.of(), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.STICK))), 200, List.of());
@@ -189,6 +188,10 @@ final class FactoryTests {
         same(h, said(page, new Work(piston, null, 1, 7, 108, "EU", FluidStack.EMPTY, List.of())), "0.5 EU/t [Piston|0.4 s|15 EU/t]", "a part of one a tick, and rounded");
         same(h, said(page, Work.timed(piston, 200)) + said(page) + said(page.taking(0), slow), "- []- []- []", "nothing more to say");
         same(h, said(page, Work.timed(piston, 200), Work.free(sticky, 1, 6000)), "- [Piston|10 s|, Sticky Piston|5 min|]", "machines without power");
+        Pace two = Pace.of(page, List.of(slow, fast));
+        same(h, two.of(sticky).time().getString() + " " + two.of(new ItemStack(Items.LEVER)) + " " + Pace.of(page, List.of(slow, slow)).of(piston), "1.3 s null null", "one machine's own, none, one of two");
+        same(h, java.util.stream.LongStream.of(-5, 0, 2499, 5000, 9999, 10_000).mapToObj(t -> "" + Pace.fill(t, 200, 23)).toList().toString(), "[0, 0, 5, 12, 23, 0]", "the arrow of 10 s");
+        same(h, Pace.fill(500, 2, 23) + " " + Pace.fill(999, 2, 23) + " " + Pace.fill(5000, 72_000, 23) + " " + Pace.fill(9999, 72_000, 23), "12 23 12 23", "one too fast to see, one of an hour");
     }
 
     private static String said(Page page, Work... works) {
@@ -196,6 +199,7 @@ final class FactoryTests {
         return (p.power() == null ? "-" : p.power().getString()) + " " + p.rows().stream().map(r -> r.name().getString() + "|" + r.time().getString() + "|" + r.takes().getString()).toList();
     }
 
+    /** It never hangs and never tells nonsense, whatever goes round in a circle. */
     static void circles(GameTestHelper h) {
         // it takes power to make the lava that power is made of: half of it, all of it, twice as much
         Ways ways = ways(h, "");

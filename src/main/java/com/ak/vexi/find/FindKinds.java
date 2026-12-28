@@ -17,9 +17,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** The pages about where things are found: ores by height, drops, chests. Made from what the server sent. */
 public final class FindKinds {
+    private static final Set<String> PLACES = Set.of("ores", "blocks", "mobs", "chests"), OTHER_PLACES = Set.of("worldgen", "plant", "mob", "dungeon");
+
     /** One thing that one block, mob or chest gives. */
     private record Given(Finds.Source source, Finds.Loot loot) {
         float chance() {
@@ -28,6 +31,16 @@ public final class FindKinds {
     }
 
     private FindKinds() {}
+
+    /** Whether a tab says where a thing is found, not how it is made. Two other mods have such tabs too. */
+    public static boolean isPlace(Identifier tab) {
+        return switch (tab.getNamespace()) {
+            case Viewer.ID -> PLACES.contains(tab.getPath());
+            case "jeresources" -> OTHER_PLACES.contains(tab.getPath());
+            case "jei_biome" -> true;
+            default -> false;
+        };
+    }
 
     public static List<Kind<?>> of(Finds finds) {
         List<Kind<?>> kinds = new ArrayList<>();
