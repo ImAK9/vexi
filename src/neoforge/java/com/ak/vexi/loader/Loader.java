@@ -1,0 +1,80 @@
+package com.ak.vexi.loader;
+
+import com.mojang.authlib.GameProfile;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.fluids.FluidUtil;
+import org.jspecify.annotations.Nullable;
+
+import java.nio.file.Path;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/** What only the mod loader knows, for both sides. There is one class of this name for each loader, with the same methods. */
+public final class Loader {
+    private Loader() {}
+
+    public static boolean has(String mod) {
+        return ModList.get().isLoaded(mod);
+    }
+
+    /** The mod's name, or its id if there is no such mod. */
+    public static String name(String mod) {
+        return ModList.get().getModContainerById(mod).map(m -> m.getModInfo().getDisplayName()).orElse(mod);
+    }
+
+    /** The folder of the settings. */
+    public static Path config() {
+        return FMLPaths.CONFIGDIR.get();
+    }
+
+    /** The liquid in one bucket, cell or can; empty if there is none. */
+    public static FluidStack held(ItemStack one) {
+        return FluidUtil.getFluidContained(one).orElse(FluidStack.EMPTY);
+    }
+
+    public static Component name(Fluid fluid) {
+        return fluid.getFluidType().getDescription();
+    }
+
+    /** Whether the player's game has the viewer and can be sent this. */
+    public static boolean hears(ServerPlayer player, CustomPacketPayload.Type<?> type) {
+        return player.connection.hasChannel(type);
+    }
+
+    public static void send(ServerPlayer player, CustomPacketPayload what) {
+        PacketDistributor.sendToPlayer(player, what);
+    }
+
+    /** synced: a player joined, or null when all are sent the data again after /reload. */
+    public static void server(Consumer<MinecraftServer> started, Runnable stopped, BiConsumer<MinecraftServer, @Nullable ServerPlayer> synced) {
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> started.accept(e.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> stopped.run());
+        NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> synced.accept(e.getPlayerList().getServer(), e.getPlayer()));
+    }
+
+    /** A player nobody plays, for the tests. */
+    public static ServerPlayer nobody(ServerLevel level, GameProfile profile) {
+        return FakePlayerFactory.get(level, profile);
+    }
+
+    /** Whether this goes into a brewing stand's lower slots. */
+    public static boolean bottle(PotionBrewing brewing, ItemStack stack) {
+        return brewing.isInput(stack);
+    }
+}

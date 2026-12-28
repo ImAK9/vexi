@@ -1,6 +1,7 @@
 package com.ak.vexi.find;
 
 import com.ak.vexi.Viewer;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -9,11 +10,6 @@ import net.minecraft.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.OnDatapackSyncEvent;
-import net.neoforged.neoforge.event.server.ServerStartedEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
@@ -28,21 +24,18 @@ public final class Finder {
     private Finder() {}
 
     public static void register() {
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> start(e.getServer()));
-        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> finds = null);
-        NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> {
-            MinecraftServer server = e.getPlayerList().getServer();
-            if (e.getPlayer() == null || finds == null) start(server);
+        Loader.server(Finder::start, () -> finds = null, (server, player) -> {
+            if (player == null || finds == null) start(server);
             var now = finds;
             now.thenAcceptAsync(found -> {
                 if (now != finds) return;   // read again since: those players are sent the newer one
-                (e.getPlayer() == null ? server.getPlayerList().getPlayers() : List.of(e.getPlayer())).forEach(p -> send(p, found));
+                (player == null ? server.getPlayerList().getPlayers() : List.of(player)).forEach(p -> send(p, found));
             }, server);
         });
     }
 
     private static void send(ServerPlayer player, Finds found) {
-        if (!player.hasDisconnected() && player.connection.hasChannel(Finds.TYPE)) PacketDistributor.sendToPlayer(player, found);
+        if (!player.hasDisconnected() && Loader.hears(player, Finds.TYPE)) Loader.send(player, found);
     }
 
     private static void start(MinecraftServer server) {

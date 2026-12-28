@@ -13,6 +13,8 @@ import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Tabs;
 import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
+import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.loader.Loader;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
@@ -24,13 +26,6 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.CreativeModeTabSearchRegistry;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -62,18 +57,16 @@ public final class ClientBook {
     private ClientBook() {}
 
     static void register() {
-        NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent e) -> {
-            recipes = e.getRecipeManager();
+        ClientLoader.recipes(sent -> {
+            recipes = sent;
             stale = true;
         });
         Finds.listener = f -> {
             finds = f;
             stale = true;
         };
-        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent e) -> {
-            if (e.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) stale = true;
-        });
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+        ClientLoader.tags(() -> stale = true);
+        ClientLoader.left(() -> {
             Chests.close();
             recipes = null;
             finds = Finds.NONE;
@@ -82,7 +75,7 @@ public final class ClientBook {
             busy = false;
             making++;
         });
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+        ClientLoader.tick(() -> {
             if (stale && !busy && recipes != null && Minecraft.getInstance().player != null) {
                 stale = false;
                 try {
@@ -200,11 +193,7 @@ public final class ClientBook {
             if (built) {
                 // the creative screen fills its search only when it built the tabs itself, so it is done here for it
                 var search = mc.player.connection.searchTrees();
-                CreativeModeTabs.allTabs().stream().filter(CreativeModeTab::hasSearchBar).forEach(tab -> {
-                    List<ItemStack> in = List.copyOf(tab.getDisplayItems());
-                    search.updateCreativeTooltips(registries, in, CreativeModeTabSearchRegistry.getNameSearchKey(tab));
-                    search.updateCreativeTags(in, CreativeModeTabSearchRegistry.getTagSearchKey(tab));
-                });
+                CreativeModeTabs.allTabs().stream().filter(ClientLoader::searched).forEach(tab -> ClientLoader.search(search, registries, tab, List.copyOf(tab.getDisplayItems())));
             }
         } catch (RuntimeException | LinkageError e) {
             Viewer.LOG.error("The creative tabs could not be read, so the item list may lack items", e);
@@ -213,6 +202,6 @@ public final class ClientBook {
     }
 
     static String modName(String id) {
-        return ModList.get().getModContainerById(id).map(m -> m.getModInfo().getDisplayName()).orElse(id);
+        return Loader.name(id);
     }
 }

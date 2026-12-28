@@ -4,6 +4,7 @@ import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
 import com.ak.vexi.book.Stuffs;
 import com.ak.vexi.api.Ask;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -84,7 +85,7 @@ public final class Thing {
     }
 
     public Component name() {
-        return stuff != null ? stuff.name() : isFluid() ? fluid.getFluidType().getDescription() : stack.getHoverName();
+        return stuff != null ? stuff.name() : isFluid() ? Loader.name(fluid) : stack.getHoverName();
     }
 
     /** What stands behind an amount of it. */

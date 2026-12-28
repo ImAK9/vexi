@@ -50,6 +50,9 @@ dependencies {
     for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) gameTestServerAdditionalRuntimeClasspath "org.lwjgl:$part:3.3.3$os"
 }
 
+// What only NeoForge has. All else is the same for every loader.
+sourceSets.main.java.srcDir 'src/neoforge/java'
+
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version      : minecraft_version,
@@ -97,7 +100,7 @@ var apiSources = tasks.register('apiSourcesJar', Jar) {
 }
 // The example mod, from which the wiki's code is cut, must compile with that jar alone: so nothing in the api asks for a class that is not in it.
 var checkApi = tasks.register('checkApi', JavaCompile) {
-    source = fileTree('src/main/java') { include 'com/ak/vexi/test/example/**' }
+    source = files('src/main/java', 'src/neoforge/java').asFileTree.matching { include 'com/ak/vexi/test/example/**' }
     classpath = files(apiJar) + sourceSets.main.compileClasspath
     destinationDirectory = layout.buildDirectory.dir('checkApi')
     options.compilerArgs += ['-implicit:none', '-proc:none']

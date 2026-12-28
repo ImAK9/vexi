@@ -4,18 +4,14 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.client.AddScreens;
 import com.ak.vexi.api.client.Plugin;
 import com.ak.vexi.api.client.VexiPlugin;
-import net.neoforged.fml.ModList;
-import org.objectweb.asm.Type;
+import com.ak.vexi.loader.ClientLoader;
 
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 
 /** Finds the mods' plugins and calls them. One that fails is named in the log and stops nobody else. Public only for the tests. */
 public final class Plugins {
-    private static final String MARK = Type.getDescriptor(VexiPlugin.class);
     private static List<Plugin> all = List.of();
 
     private Plugins() {}
@@ -28,15 +24,11 @@ public final class Plugins {
     /** Once, when every mod is there. */
     public static void load() {
         List<Plugin> found = new ArrayList<>();
-        ModList.get().getAllScanData().stream().flatMap(d -> d.getAnnotations().stream()).filter(a -> a.annotationType().getDescriptor().equals(MARK))
-                .sorted(Comparator.comparing(a -> a.clazz().getClassName())).forEach(a -> {
-                    if (a.annotationData().get("needs") instanceof Collection<?> needs && !needs.stream().allMatch(n -> ModList.get().isLoaded(n.toString()))) return;
-                    try {
-                        found.add((Plugin) Class.forName(a.clazz().getClassName(), true, Plugins.class.getClassLoader()).getDeclaredConstructor().newInstance());
-                    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-                        Viewer.LOG.error("The plugin {} could not be made", a.clazz().getClassName(), e);
-                    }
-                });
+        for (String name : ClientLoader.marked(VexiPlugin.class)) try {
+            found.add((Plugin) Class.forName(name, true, Plugins.class.getClassLoader()).getDeclaredConstructor().newInstance());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Viewer.LOG.error("The plugin {} could not be made", name, e);
+        }
         all = List.copyOf(found);
         if (!all.isEmpty()) Viewer.LOG.info("Plugins: {}", String.join(", ", all.stream().map(p -> p.getClass().getName()).toList()));
         each("screens", p -> p.screens(new AddScreens()));

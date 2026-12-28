@@ -45,7 +45,7 @@ final class ShelfTests {
 
     /** One the game does not know is broken: it can not be filled. */
     static void broken(GameTestHelper h) {
-        CreativeModeTab broken = CreativeModeTab.builder().title(Component.literal("Broken")).icon(() -> new ItemStack(Items.STONE)).build();
+        CreativeModeTab broken = CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0).title(Component.literal("Broken")).icon(() -> new ItemStack(Items.STONE)).build();
         CreativeModeTab good = BuiltInRegistries.CREATIVE_MODE_TAB.get(CreativeModeTabs.REDSTONE_BLOCKS), search = CreativeModeTabs.searchTab();
         Tabs.fill(List.of(search, broken, good), new CreativeModeTab.ItemDisplayParameters(h.getLevel().enabledFeatures(), false, h.getLevel().registryAccess()));
         check(h, good.contains(new ItemStack(Items.REPEATER)), "a tab after a broken one is empty");

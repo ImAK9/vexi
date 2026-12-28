@@ -17,12 +17,12 @@ import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.client.Plugins;
 import com.ak.vexi.client.ViewerClient;
+import com.ak.vexi.loader.Loader;
 import com.ak.vexi.net.FillSlots;
 import com.ak.vexi.test.example.ExamplePlugin;
 import com.ak.vexi.test.example.PressMenu;
 import com.ak.vexi.test.example.PressRecipe;
 import com.ak.vexi.test.example.PressScreen;
-import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
@@ -37,6 +37,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -46,10 +47,6 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.network.connection.ConnectionType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -305,8 +302,8 @@ final class ApiTests {
 
     // ---- the + in another mod's machine ----
 
-    private static FakePlayer player(GameTestHelper h, ItemStack... items) {
-        FakePlayer p = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.randomUUID(), "slots_test"));
+    private static ServerPlayer player(GameTestHelper h, ItemStack... items) {
+        ServerPlayer p = Loader.nobody(h.getLevel(), new GameProfile(UUID.randomUUID(), "slots_test"));
         p.setGameMode(GameType.SURVIVAL);
         for (ItemStack s : items) p.getInventory().add(s);
         return p;
@@ -314,20 +311,20 @@ final class ApiTests {
 
     private static final int[] SLOTS = {PressMenu.INPUT, PressMenu.MOLD};
 
-    private static int all(FakePlayer p, SimpleContainer machine, Item item) {
+    private static int all(ServerPlayer p, SimpleContainer machine, Item item) {
         return p.getInventory().countItem(item) + machine.countItem(item);
     }
 
     static void fillsMachine(GameTestHelper h) {
         Page page = example(h).book.all(ExamplePlugin.PRESS).getFirst().page();
-        FakePlayer p = player(h, new ItemStack(Items.IRON_INGOT, 64), new ItemStack(Items.IRON_INGOT, 11), new ItemStack(Items.NETHER_BRICK, 3));
+        ServerPlayer p = player(h, new ItemStack(Items.IRON_INGOT, 64), new ItemStack(Items.IRON_INGOT, 11), new ItemStack(Items.NETHER_BRICK, 3));
         SimpleContainer machine = new SimpleContainer(3);
         machine.setItem(0, new ItemStack(Items.GOLD_INGOT, 5));
         PressMenu menu = new PressMenu(9, p.getInventory(), machine);
         p.containerMenu = menu;
         same(h, FillSlots.most(menu, p, SLOTS, page), 32, "times at once");   // a stack of ingots, two each
         FillSlots fill = new FillSlots(9, FillSlots.plan(menu, p, SLOTS, page, 3));
-        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess(), ConnectionType.NEOFORGE);
+        RegistryFriendlyByteBuf buf = RegistryFriendlyByteBuf.decorator(h.getLevel().registryAccess()).apply(Unpooled.buffer());
         FillSlots.STREAM_CODEC.encode(buf, fill);
         check(h, FillSlots.STREAM_CODEC.decode(buf).apply(p), "refused");
         same(h, machine.getItem(0) + ", " + machine.getItem(1), "6 minecraft:iron_ingot, 1 minecraft:nether_brick", "in the machine");
@@ -341,7 +338,7 @@ final class ApiTests {
     /** A client may ask for anything. */
     static void machineRefuses(GameTestHelper h) {
         Page page = example(h).book.all(ExamplePlugin.PRESS).getFirst().page();
-        FakePlayer p = player(h, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.DIRT, 4));
+        ServerPlayer p = player(h, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.DIRT, 4));
         SimpleContainer machine = new SimpleContainer(3);
         PressMenu menu = new PressMenu(9, p.getInventory(), machine);
         p.containerMenu = menu;
@@ -366,7 +363,7 @@ final class ApiTests {
     /** With no room to put back what lay in the machine it is dropped, not lost. */
     static void machineLosesNothing(GameTestHelper h) {
         Page page = example(h).book.all(ExamplePlugin.PRESS).getFirst().page();
-        FakePlayer p = player(h);
+        ServerPlayer p = player(h);
         for (int i = 0; i < 36; i++) p.getInventory().setItem(i, new ItemStack(Items.IRON_INGOT, 64));
         p.getInventory().setItem(7, new ItemStack(Items.BRICK, 2));
         p.setPos(h.absoluteVec(new net.minecraft.world.phys.Vec3(2, 2, 2)));

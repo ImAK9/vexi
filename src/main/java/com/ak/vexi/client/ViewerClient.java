@@ -11,34 +11,20 @@ import com.ak.vexi.api.client.AddScreens;
 import com.ak.vexi.api.client.Painter;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
-import com.ak.vexi.book.Places;
+import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.loader.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RenderTooltipEvent;
-import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
-import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import net.neoforged.neoforge.client.settings.KeyModifier;
-import net.neoforged.neoforge.common.NeoForge;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -55,13 +41,11 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** The client side, and what other mods may ask of it. */
-@Mod(value = Viewer.ID, dist = Dist.CLIENT)
 public final class ViewerClient {
-    private static final String KEYS = "key.category." + Viewer.ID + ".keys";
-    static final KeyMapping RECIPES = key("recipes", KeyModifier.NONE, GLFW.GLFW_KEY_R), USES = key("uses", KeyModifier.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", KeyModifier.NONE, GLFW.GLFW_KEY_A), TREE = key("tree", KeyModifier.NONE, GLFW.GLFW_KEY_T),
-            SEARCH = key("search", KeyModifier.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", KeyModifier.CONTROL, GLFW.GLFW_KEY_O),
-            CHEAT = new KeyMapping("key." + Viewer.ID + ".cheat", KeyConflictContext.GUI, KeyModifier.NONE, InputConstants.UNKNOWN, KEYS),
-            PIN = new KeyMapping("key." + Viewer.ID + ".pin", KeyConflictContext.IN_GAME, KeyModifier.NONE, InputConstants.UNKNOWN, KEYS);
+    public static final String KEYS = "key.category." + Viewer.ID + ".keys";
+    static final KeyMapping RECIPES = key("recipes", Keys.Held.NONE, GLFW.GLFW_KEY_R), USES = key("uses", Keys.Held.NONE, GLFW.GLFW_KEY_U), FAVOURITE = key("favourite", Keys.Held.NONE, GLFW.GLFW_KEY_A), TREE = key("tree", Keys.Held.NONE, GLFW.GLFW_KEY_T),
+            SEARCH = key("search", Keys.Held.CONTROL, GLFW.GLFW_KEY_F), TOGGLE = key("toggle", Keys.Held.CONTROL, GLFW.GLFW_KEY_O),
+            CHEAT = Keys.make("key." + Viewer.ID + ".cheat", false, Keys.Held.NONE, InputConstants.UNKNOWN, KEYS), PIN = Keys.make("key." + Viewer.ID + ".pin", true, Keys.Held.NONE, InputConstants.UNKNOWN, KEYS);
     static final Overlay OVERLAY = new Overlay();
     static final List<Filler> FILLERS = new CopyOnWriteArrayList<>();   // these four: mods add to them while they load, several at once
     private static final Filler GRID = new GridFiller();
@@ -107,28 +91,48 @@ public final class ViewerClient {
     private static List<AddItems.Tip> tips = List.of();
     private static final Set<AddItems.Tip> NO_TIPS = ConcurrentHashMap.newKeySet();
 
-    private static KeyMapping key(String name, KeyModifier modifier, int code) {
-        return new KeyMapping("key." + Viewer.ID + "." + name, KeyConflictContext.GUI, modifier, InputConstants.Type.KEYSYM, code, KEYS);
+    private static KeyMapping key(String name, Keys.Held with, int code) {
+        return Keys.make("key." + Viewer.ID + "." + name, false, with, InputConstants.Type.KEYSYM.getOrCreate(code), KEYS);
     }
 
-    public ViewerClient(IEventBus modBus, ModContainer mod) {
-        mod.registerExtensionPoint(IConfigScreenFactory.class, (of, parent) -> new SettingsScreen(parent));
-        modBus.addListener((RegisterKeyMappingsEvent e) -> {
-            for (KeyMapping k : List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, CHEAT, PIN)) e.register(k);
-        });
-        modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener((ResourceManagerReloadListener) manager -> ClientBook.refresh()));
-        modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> {
-            e.register(PaceTip.Of.class, t -> new PaceTip(t.rows()));
-            e.register(CardTip.Of.class, t -> new CardTip(t.card()));
-            e.register(GroupTip.Of.class, t -> new GroupTip(t.icons()));
-        });
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Viewer.id("pinned"), (g, time) -> Pinned.draw(g)));
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Pinned.tick());
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (RenderTooltipEvent.GatherComponents e) -> Draw.nameOnce(e.getTooltipElements()));
-        modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(Plugins::load));
+    private ViewerClient() {}
+
+    // ---- what the loader's own class calls ----
+
+    public static void start() {
+        ClientLoader.tick(Pinned::tick);
+        ClientLoader.tooltips(Draw::nameOnce);
         Chests.register();
         ClientBook.register();
         OVERLAY.register();
+    }
+
+    /** Every mod is there. */
+    public static void ready() {
+        Plugins.load();
+    }
+
+    public static List<KeyMapping> keys() {
+        return List.of(RECIPES, USES, TREE, FAVOURITE, SEARCH, TOGGLE, CHEAT, PIN);
+    }
+
+    public static Screen settings(@Nullable Screen parent) {
+        return new SettingsScreen(parent);
+    }
+
+    public static void pinned(GuiGraphics g) {
+        Pinned.draw(g);
+    }
+
+    /** Takes the pictures the viewer puts into tooltips. */
+    public interface Tooltips {
+        <T extends TooltipComponent> void add(Class<T> of, Function<? super T, ? extends ClientTooltipComponent> picture);
+    }
+
+    public static void tooltips(Tooltips to) {
+        to.add(PaceTip.Of.class, t -> new PaceTip(t.rows()));
+        to.add(CardTip.Of.class, t -> new CardTip(t.card()));
+        to.add(GroupTip.Of.class, t -> new GroupTip(t.icons()));
     }
 
     /** Parts beside a screen's window that the item list must keep clear of. */

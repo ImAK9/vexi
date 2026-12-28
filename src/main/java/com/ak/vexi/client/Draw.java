@@ -6,6 +6,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.loader.ClientLoader;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -21,13 +22,11 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
@@ -59,7 +58,10 @@ final class Draw {
 
     /** A tooltip for when all is drawn. The first one told in a frame is shown. */
     static void tip(GuiGraphics g, Font font, List<Component> lines, java.util.Optional<TooltipComponent> image, ItemStack stack, int mx, int my) {
-        if (tip == null && !(lines.isEmpty() && image.isEmpty())) tip = () -> g.renderTooltip(font, lines, image, stack, mx, my);
+        List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
+        for (Component line : lines) all.add(Either.left(line));
+        image.ifPresent(i -> all.add(Math.min(1, all.size()), Either.right(i)));
+        tip(g, font, all, mx, my, stack);
     }
 
     static void tip(GuiGraphics g, Font font, List<Component> lines, int mx, int my) {
@@ -71,7 +73,7 @@ final class Draw {
     }
 
     static void tip(GuiGraphics g, Font font, List<Either<FormattedText, TooltipComponent>> lines, int mx, int my, ItemStack stack) {
-        if (tip == null && !lines.isEmpty()) tip = () -> g.renderComponentTooltipFromElements(font, lines, mx, my, stack);
+        if (tip == null && !lines.isEmpty()) tip = () -> ClientLoader.show(g, font, lines, stack, mx, my);
     }
 
     /** Nothing told yet: a new frame. */
@@ -470,9 +472,8 @@ final class Draw {
     static void fluid(GuiGraphics g, FluidStack stack, int x, int y) {
         Fluid f = stack.getFluid();
         try {
-            var look = IClientFluidTypeExtensions.of(f);
-            int tint = look.getTintColor(stack);
-            var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(look.getStillTexture(stack));
+            int tint = ClientLoader.colour(stack);
+            var sprite = ClientLoader.texture(stack);
             g.flush();
             g.blit(x, y, 0, 16, 16, sprite, (tint >> 16 & 255) / 255F, (tint >> 8 & 255) / 255F, (tint & 255) / 255F, 1);
         } catch (RuntimeException | LinkageError e) {

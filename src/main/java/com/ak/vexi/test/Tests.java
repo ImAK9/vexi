@@ -1,28 +1,20 @@
 package com.ak.vexi.test;
 
-import com.ak.vexi.Viewer;
-import cpw.mods.modlauncher.Launcher;
-import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.TestFunction;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.common.asm.RuntimeDistCleaner;
-import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
-/** The game tests, run by gradlew.bat runGameTestServer; only there in a dev setup, and left out of the jar's data. */
-public final class Tests {
-    private static final List<TestFunction> ALL = new ArrayList<>();
+/** The game tests, run by gradlew.bat runGameTestServer and :fabric:runGameTest; only there in a dev setup, and left out of the jar. Each loader has a class that registers them. */
+final class Tests {
+    static final Map<String, Consumer<GameTestHelper>> ALL = new LinkedHashMap<>();
 
-    private static void add(String name, Consumer<GameTestHelper> test) {
-        ALL.add(new TestFunction("vexi", name, "vexi:test/floor", 100, 0, true, helper -> {
+    static void add(String name, Consumer<GameTestHelper> test) {
+        ALL.put(name, helper -> {
             test.accept(helper);
             helper.succeed();
-        }));
+        });
     }
 
     static {
@@ -116,17 +108,4 @@ public final class Tests {
     }
 
     private Tests() {}
-
-    public static void register(IEventBus bus) {
-        // a server may not load the client's classes, but some tests look at them
-        if (Launcher.INSTANCE.environment().findLaunchPlugin("runtimedistcleaner").orElseThrow() instanceof RuntimeDistCleaner guard) guard.setDistribution(null);
-        com.ak.vexi.test.example.PressRecipe.TYPES.register(bus);
-        bus.addListener((net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent event) -> EarlyTests.load());
-        bus.addListener((RegisterGameTestsEvent event) -> event.register(Tests.class));
-    }
-
-    @GameTestGenerator
-    public static Collection<TestFunction> all() {
-        return ALL;
-    }
 }

@@ -6,7 +6,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** A stack from the item list onto the mouse, in creative mode or for who may cheat. The game's own packet only puts things into slots. */
 public record TakeItem(ItemStack stack) implements CustomPacketPayload {
@@ -21,8 +20,8 @@ public record TakeItem(ItemStack stack) implements CustomPacketPayload {
         return TYPE;
     }
 
-    public static void receive(TakeItem t, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player && t.apply(player, player.hasPermissions(COMMANDS)) && !player.hasInfiniteMaterials()) Viewer.LOG.info("{} took {} from the item list", player.getScoreboardName(), t.stack);
+    public static void receive(TakeItem t, ServerPlayer player) {
+        if (t.apply(player, player.hasPermissions(COMMANDS)) && !player.hasInfiniteMaterials()) Viewer.LOG.info("{} took {} from the item list", player.getScoreboardName(), t.stack);
     }
 
     /** commands: whether they have what the game asks for /give, {@link #COMMANDS}. */

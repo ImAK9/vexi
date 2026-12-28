@@ -14,6 +14,7 @@ import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
+import com.ak.vexi.loader.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -1816,9 +1817,9 @@ final class TreeScreen extends Screen {
         else if (popup == null && tree != null && e.hasControlDown() && e.key() == InputConstants.KEY_D) copy(tree);
         else if (popup == null && tree != null && e.key() == InputConstants.KEY_F2) rename(tree);
         else if (popup == null && tree != null && e.key() == InputConstants.KEY_DELETE) delete(tree);
-        else if (minecraft.options.keyInventory.isActiveAndMatches(key)) onClose();
+        else if (Keys.is(minecraft.options.keyInventory, key)) onClose();
         else {
-            boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), own = ViewerClient.TREE.isActiveAndMatches(key);
+            boolean recipes = Keys.is(ViewerClient.RECIPES, key), uses = Keys.is(ViewerClient.USES, key), own = Keys.is(ViewerClient.TREE, key);
             Thing thing = recipes || uses || own ? under() : null;
             if (thing == null) return super.keyPressed(code, scan, modifiers);
             if (own) open(thing);

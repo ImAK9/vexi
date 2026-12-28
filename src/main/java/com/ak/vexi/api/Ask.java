@@ -1,5 +1,6 @@
 package com.ak.vexi.api;
 
+import com.ak.vexi.loader.Loader;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -7,7 +8,6 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
@@ -34,7 +34,7 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
         ItemStack one = stack.copyWithCount(1);
         Fluid held = Fluids.EMPTY;
         try {
-            held = FluidUtil.getFluidContained(one).orElse(net.neoforged.neoforge.fluids.FluidStack.EMPTY).getFluid();
+            held = Loader.held(one).getFluid();
         } catch (RuntimeException e) {
             // another mod's container that can not say: only the item, then
         }

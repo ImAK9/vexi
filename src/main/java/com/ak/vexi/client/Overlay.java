@@ -7,8 +7,11 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import com.ak.vexi.tree.Thing;
+import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.loader.Keys;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.loader.ScreenListener;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -21,25 +24,17 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.ContainerScreenEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The item list beside any screen with slots, and beside the recipe window: icons, a page line, a search box, the favourites on
- * the left. It is no widget of the screen, as it lies over every mod's: it draws and listens through NeoForge's screen events, and takes
+ * the left. It is no widget of the screen, as it lies over every mod's: it draws and listens through the screens' events, and takes
  * a click only where it has something.
  */
-final class Overlay {
+final class Overlay implements ScreenListener {
     /** One cell as it is on screen. */
     private record Shown(Shelf.Cell cell, Draw.Icon icon) {}
 
@@ -80,112 +75,141 @@ final class Overlay {
     private boolean making;
     private java.util.@Nullable BitSet can, foundWith;
     private int carriedThen, ticks;
+    /** JEI with its own screens and keys, which our bridge switches off. */
+    private final boolean jei = Loader.has("jei") && !Loader.has("vexi_jei");
     private static final Draw.Icon TABLE = Draw.Icon.of(net.minecraft.world.item.Items.CRAFTING_TABLE);
 
     void register() {
-        var bus = NeoForge.EVENT_BUS;
-        bus.addListener((ScreenEvent.Init.Post e) -> place(e.getScreen()));
-        bus.addListener((ClientTickEvent.Post e) -> {
-            Screen now = Minecraft.getInstance().screen;
-            if (now == null) {
-                before = null;
-                if (picking) stop();
-                if (!saved().keepSearch && !typed.isEmpty()) {
-                    typed = "";
-                    page = 0;
-                    placedFor = null;
-                }
-                return;
-            }
-            ViewerClient.shown(isOn() && !failed);
-            place(now);
-            if (making && ready(now) && ++ticks % 5 == 0 && MakeNow.state(screen) != carriedThen) make();
-        });
-        bus.addListener((ScreenEvent.Closing e) -> {
-            pressed = -1;
-            putBack();
-            if (search != null) search.setFocused(false);
-            var level = Minecraft.getInstance().level;
-            if (level != null) saved().closed(level.registryAccess());
-        });
-        bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
-            saved().open(e.getPlayer().registryAccess());
-            MyTrees.open(e.getPlayer().registryAccess());
-            Chests.open(e.getPlayer().registryAccess());
+        ClientLoader.tick(this::tick);
+        ClientLoader.joined(player -> {
+            saved().open(player.registryAccess());
+            MyTrees.open(player.registryAccess());
+            Chests.open(player.registryAccess());
             favourites();
             making = false;
             can = null;
         });
-        boolean jei = ModList.get().isLoaded("jei") && !ModList.get().isLoaded("vexi_jei");   // JEI with its own screens and keys, which our bridge switches off
-        // a window with slots draws its tooltips and what hangs on the mouse after this, so those lie over the list
-        bus.addListener((ContainerScreenEvent.Render.Foreground e) -> {
-            GuiGraphics g = e.getGuiGraphics();
-            g.pose().pushPose();
-            g.pose().translate(-e.getContainerScreen().getGuiLeft(), -e.getContainerScreen().getGuiTop(), 0);
-            RenderSystem.enableDepthTest();
-            draw(e.getContainerScreen(), g, e.getMouseX(), e.getMouseY(), jei);
-            g.flush();
-            RenderSystem.disableDepthTest();   // as it was
-            g.pose().popPose();
-        });
-        bus.addListener((ScreenEvent.Render.Post e) -> {
-            if (!(e.getScreen() instanceof AbstractContainerScreen<?>)) draw(e.getScreen(), e.getGuiGraphics(), e.getMouseX(), e.getMouseY(), jei);
-        });
-        bus.addListener(EventPriority.HIGHEST, (ScreenEvent.Render.Pre e) -> Draw.noTip());
-        bus.addListener(EventPriority.LOWEST, (ScreenEvent.Render.Post e) -> Draw.tips(e.getGuiGraphics()));   // over everything, our own windows' too
-        bus.addListener((ScreenEvent.RenderInventoryMobEffects e) -> {
-            if (isOn() && list.size() > 0) e.setCompact(true);
-        });
-        bus.addListener(EventPriority.HIGH, (ScreenEvent.MouseButtonPressed.Pre e) -> {   // before JEI, which has the machines' arrows too
-            if (!ready(e.getScreen())) {   // the machines' arrows work without the list too
-                if (jei || e.getScreen() != screen || e.getButton() != 0 || !carried().isEmpty() || !ViewerClient.arrow(screen, e.getMouseX(), e.getMouseY())) return;
-                pressed = 0;
-                e.setCanceled(true);
-                return;
+        ClientLoader.screens(this);
+    }
+
+    private void tick() {
+        Screen now = Minecraft.getInstance().screen;
+        if (now == null) {
+            before = null;
+            if (picking) stop();
+            if (!saved().keepSearch && !typed.isEmpty()) {
+                typed = "";
+                page = 0;
+                placedFor = null;
             }
-            if (drag != null) e.setCanceled(true);   // another button meanwhile
-            else if (press(new Click(e.getMouseX(), e.getMouseY(), e.getButton()))) {
-                pressed = e.getButton();
-                e.setCanceled(true);
-            }
-        });
-        bus.addListener((ScreenEvent.MouseButtonReleased.Pre e) -> {
-            if (pressed != e.getButton()) return;
-            pressed = -1;
-            e.setCanceled(true);
-            Drag done = drag;
-            drag = null;
-            if (done != null) try {
-                done.release(e.getMouseX(), e.getMouseY());
-            } catch (RuntimeException | LinkageError problem) {
-                Viewer.LOG.error("A thing could not be dropped on {}", e.getScreen().getClass().getName(), problem);
-            }
-        });
-        bus.addListener((ScreenEvent.MouseDragged.Pre e) -> {
-            if (pressed < 0) return;
-            if (search != null && search.isFocused()) search.mouseDragged(e.getMouseX(), e.getMouseY(), e.getMouseButton(), e.getDragX(), e.getDragY());
-            e.setCanceled(true);
-        });
-        bus.addListener((ScreenEvent.MouseScrolled.Pre e) -> {
-            if (ready(e.getScreen()) && scroll(e.getMouseX(), e.getMouseY(), e.getScrollDeltaY())) e.setCanceled(true);
-        });
-        // before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first
-        // JEI has the same keys and takes them before the screen, so with it there we must be earlier
-        bus.addListener(EventPriority.HIGH, (ScreenEvent.KeyPressed.Pre e) -> {
-            if (ready(e.getScreen()) && type(press(e))) e.setCanceled(true);
-            else if (jei && e.getScreen() == screen) {
-                if (ViewerClient.TOGGLE.isActiveAndMatches(press(e).which())) toggle(screen);   // and JEI switches its own
-                else if (key(screen, press(e))) e.setCanceled(true);
-            }
-        });
-        bus.addListener((ScreenEvent.KeyPressed.Post e) -> {
-            if (!jei && e.getScreen() == screen && key(e.getScreen(), press(e))) e.setCanceled(true);
-        });
-        bus.addListener((ScreenEvent.CharacterTyped.Pre e) -> {
-            if (!typing(e.getScreen())) return;
-            search.charTyped(e.getCodePoint(), e.getModifiers());
-            e.setCanceled(true);
-        });
+            return;
+        }
+        ViewerClient.shown(isOn() && !failed);
+        place(now);
+        if (making && ready(now) && ++ticks % 5 == 0 && MakeNow.state(screen) != carriedThen) make();
+    }
+
+    @Override
+    public void placed(Screen s) {
+        place(s);
+    }
+
+    @Override
+    public void closing(Screen s) {
+        pressed = -1;
+        putBack();
+        if (search != null) search.setFocused(false);
+        var level = Minecraft.getInstance().level;
+        if (level != null) saved().closed(level.registryAccess());
+    }
+
+    @Override
+    public void draw(Screen s, GuiGraphics g, int mx, int my) {
+        if (failed || s != screen) return;
+        try {
+            if (!isOn()) {
+                if (!jei) hint(g, mx, my);
+            } else draw(g, mx, my);
+        } catch (RuntimeException | LinkageError problem) {   // a list that can not be drawn must not take the game down with it
+            failed = true;
+            Viewer.LOG.error("The item list could not be drawn, so it is off until the game starts again", problem);
+        }
+    }
+
+    @Override
+    public boolean smallEffects() {
+        return isOn() && list.size() > 0;
+    }
+
+    @Override
+    public boolean pressed(Screen s, Click e) {
+        if (!ready(s)) {   // the machines' arrows work without the list too
+            if (jei || s != screen || e.button() != 0 || !carried().isEmpty() || !ViewerClient.arrow(screen, e.x(), e.y())) return false;
+            pressed = 0;
+            return true;
+        }
+        if (drag != null) return true;   // another button meanwhile
+        if (!press(e)) return false;
+        pressed = e.button();
+        return true;
+    }
+
+    @Override
+    public boolean released(Screen s, Click e) {
+        if (pressed != e.button()) return false;
+        pressed = -1;
+        Drag done = drag;
+        drag = null;
+        if (done != null) try {
+            done.release(e.x(), e.y());
+        } catch (RuntimeException | LinkageError problem) {
+            Viewer.LOG.error("A thing could not be dropped on {}", s.getClass().getName(), problem);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean dragged(Screen s, Click e, double dx, double dy) {
+        if (pressed < 0) return false;
+        if (search != null && search.isFocused()) search.mouseDragged(e.x(), e.y(), e.button(), dx, dy);
+        return true;
+    }
+
+    @Override
+    public boolean scrolled(Screen s, double mx, double my, double by) {
+        return ready(s) && scroll(mx, my, by);
+    }
+
+    /** Before the screen while typing, so that E does not close it; else after it, so that a text field of the screen comes first. JEI takes the same keys before the screen, so with it there we must be earlier. */
+    @Override
+    public boolean keyBefore(Screen s, Press e) {
+        if (ready(s) && type(e)) return true;
+        if (!jei || s != screen) return false;
+        if (!Keys.is(ViewerClient.TOGGLE, e.which())) return key(screen, e);
+        toggle(screen);   // and JEI switches its own
+        return false;
+    }
+
+    @Override
+    public boolean keyAfter(Screen s, Press e) {
+        return !jei && s == screen && key(s, e);
+    }
+
+    @Override
+    public boolean typed(Screen s, char c, int modifiers) {
+        if (!typing(s)) return false;
+        search.charTyped(c, modifiers);
+        return true;
+    }
+
+    @Override
+    public void frame() {
+        Draw.noTip();
+    }
+
+    @Override
+    public void last(GuiGraphics g) {
+        Draw.tips(g);
     }
 
     Saved saved() {
@@ -195,21 +219,6 @@ final class Overlay {
 
     boolean isOn() {
         return saved().shown;
-    }
-
-    private void draw(Screen on, GuiGraphics g, int mx, int my, boolean jei) {
-        if (failed || on != screen) return;
-        try {
-            if (isOn()) draw(g, mx, my);
-            else if (!jei) hint(g, mx, my);
-        } catch (RuntimeException | LinkageError problem) {   // a list that can not be drawn must not take the game down with it
-            failed = true;
-            Viewer.LOG.error("The item list could not be drawn, so it is off until the game starts again", problem);
-        }
-    }
-
-    private static Press press(ScreenEvent.KeyPressed e) {
-        return new Press(e.getKeyCode(), e.getScanCode(), e.getModifiers());
     }
 
     private boolean ready(Screen s) {
@@ -261,15 +270,16 @@ final class Overlay {
             taken = new ArrayList<>();
         }
         if (s instanceof AbstractContainerScreen<?> c) {
-            x = c.getGuiLeft();
-            w = c.getXSize();
-            bottom = c.getGuiTop() + c.getYSize() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
+            Area at = ClientLoader.window(c);
+            x = at.x();
+            w = at.w();
+            bottom = at.y() + at.h() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
             to = x;
             if (s instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener && x != (s.width - w) / 2) to = (s.width - 147) / 2 - 86 - 32;   // the recipe book is open, with its tabs
             var player = Minecraft.getInstance().player;
             if (s instanceof net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen<?> e && e.canSeeEffects() && player != null && !player.getActiveEffects().isEmpty()) {
                 int n = player.getActiveEffects().size();
-                taken.add(new Area(x + w + 2, c.getGuiTop(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
+                taken.add(new Area(x + w + 2, at.y(), 34, 33 + (n - 1) * (n > 5 ? 132 / (n - 1) : 33)));
             }
         } else if (window != null) {
             x = window.x();
@@ -514,7 +524,7 @@ final class Overlay {
 
     /** What another mod's arrow says. */
     private void hint(GuiGraphics g, int mx, int my) {
-        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || c.getSlotUnderMouse() != null) return;
+        if (!carried().isEmpty() || !(screen instanceof AbstractContainerScreen<?> c) || ClientLoader.hovered(c) != null) return;
         List<Component> hint = ViewerClient.hint(c, mx, my);
         if (!hint.isEmpty()) Draw.tip(g, Minecraft.getInstance().font, hint, mx, my);
     }
@@ -647,12 +657,12 @@ final class Overlay {
                 all.add(Either.left(own != null && own.name() != null ? Component.translatable(own.name()) : tip.getHoverName()));
                 if (group.part() == Shelf.Part.CLOSED) all.add(Either.right(new GroupTip.Of(preview(group))));
                 for (Component line : under) all.add(Either.left(line));
-                Draw.tip(g, font, all, mx, my, ItemStack.EMPTY);
+                ClientLoader.show(g, font, all, ItemStack.EMPTY, mx, my);
             } else if (card(of) != null) {
                 List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
                 for (Component line : Draw.tooltip(tip, under.toArray(Component[]::new))) all.add(Either.left(line));
                 all.add(Math.min(2, all.size()), Either.right(new CardTip.Of(card)));   // under its name and what makes it
-                Draw.tip(g, font, all, mx, my, tip);
+                ClientLoader.show(g, font, all, tip, mx, my);
             } else Draw.show(g, font, tip, Draw.tooltip(tip, under.toArray(Component[]::new)), mx, my);
         }
     }
@@ -920,26 +930,26 @@ final class Overlay {
 
     private boolean key(Screen s, Press e) {
         InputConstants.Key key = e.which();
-        if (ViewerClient.TOGGLE.isActiveAndMatches(key)) {
+        if (Keys.is(ViewerClient.TOGGLE, key)) {
             toggle(s);
             return true;
         }
         if (!ready(s) || writing(s)) return false;
-        if (ViewerClient.CHEAT.isActiveAndMatches(key) && cheat()) return true;
+        if (Keys.is(ViewerClient.CHEAT, key) && cheat()) return true;
         if (Creative.inCreative(s) && carried().isEmpty()) {
             Minecraft mc = Minecraft.getInstance();
-            for (int i = 0; i < mc.options.keyHotbarSlots.length; i++) if (mc.options.keyHotbarSlots[i].isActiveAndMatches(key)) {
+            for (int i = 0; i < mc.options.keyHotbarSlots.length; i++) if (Keys.is(mc.options.keyHotbarSlots[i], key)) {
                 Ask mine = mine(Click.mouseX(), Click.mouseY());
                 if (mine == null || mine.stack().isEmpty()) break;
                 Creative.put(mine.stack(), i);
                 return true;
             }
         }
-        if (ViewerClient.SEARCH.isActiveAndMatches(key) && list.size() > 0) {
+        if (Keys.is(ViewerClient.SEARCH, key) && list.size() > 0) {
             search.setFocused(true);
             return true;
         }
-        boolean recipes = ViewerClient.RECIPES.isActiveAndMatches(key), uses = ViewerClient.USES.isActiveAndMatches(key), favourite = ViewerClient.FAVOURITE.isActiveAndMatches(key), tree = ViewerClient.TREE.isActiveAndMatches(key);
+        boolean recipes = Keys.is(ViewerClient.RECIPES, key), uses = Keys.is(ViewerClient.USES, key), favourite = Keys.is(ViewerClient.FAVOURITE, key), tree = Keys.is(ViewerClient.TREE, key);
         if (!recipes && !uses && !favourite && !tree) return false;
         if (favourite) return keep(s);
         Ask under = under(s);
@@ -987,7 +997,7 @@ final class Overlay {
         Ask mine = mine(mx, my);
         if (mine != null) return mine;
         if (s instanceof RecipeScreen r) return r.under(mx, my);
-        if (s instanceof AbstractContainerScreen<?> c && c.getSlotUnderMouse() != null) return Ask.of(c.getSlotUnderMouse().getItem());
+        if (s instanceof AbstractContainerScreen<?> c && ClientLoader.hovered(c) instanceof net.minecraft.world.inventory.Slot slot) return Ask.of(slot.getItem());
         return ViewerClient.at(s, mx, my);
     }
 }

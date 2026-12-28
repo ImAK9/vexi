@@ -1,6 +1,7 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.book.Places;
+import com.ak.vexi.loader.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
@@ -14,9 +15,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
-import net.neoforged.neoforge.client.settings.IKeyConflictContext;
-import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -123,8 +121,7 @@ final class SettingsScreen extends Screen {
             }
             case KEYS -> {
                 for (KeyMapping k : keys) rows.add(new Row(Component.translatable(k.getName()), word("key.tip"), () -> k == waits ? word("press") : k.getTranslatedKeyMessage(), by -> waits = k == waits ? null : k, false, () -> {
-                    k.setToDefault();
-                    KeyMapping.resetMapping();
+                    Keys.reset(k);
                 }));
             }
         }
@@ -191,9 +188,8 @@ final class SettingsScreen extends Screen {
 
     // ---- a new key ----
 
-    private void take(KeyModifier with, InputConstants.Key key) {
-        waits.setKeyModifierAndCode(with, key);
-        KeyMapping.resetMapping();
+    private void take(Keys.Held with, InputConstants.Key key) {
+        Keys.set(waits, with, key);
         waits = null;
         keep();
     }
@@ -203,8 +199,8 @@ final class SettingsScreen extends Screen {
         Press e = new Press(code, scan, modifiers);
         if (waits == null) return super.keyPressed(code, scan, modifiers);
         InputConstants.Key key = e.which();
-        if (e.isEscape()) take(KeyModifier.NONE, InputConstants.UNKNOWN);
-        else if (!KeyModifier.isKeyCodeModifier(key)) take((modifiers & 2) != 0 ? KeyModifier.CONTROL : (modifiers & 1) != 0 ? KeyModifier.SHIFT : (modifiers & 4) != 0 ? KeyModifier.ALT : KeyModifier.NONE, key);
+        if (e.isEscape()) take(Keys.Held.NONE, InputConstants.UNKNOWN);
+        else if (!Keys.isHeld(key)) take((modifiers & 2) != 0 ? Keys.Held.CONTROL : (modifiers & 1) != 0 ? Keys.Held.SHIFT : (modifiers & 4) != 0 ? Keys.Held.ALT : Keys.Held.NONE, key);
         return true;
     }
 
@@ -213,8 +209,8 @@ final class SettingsScreen extends Screen {
     public boolean keyReleased(int code, int scan, int modifiers) {
         Press e = new Press(code, scan, modifiers);
         InputConstants.Key key = e.which();
-        if (waits == null || !KeyModifier.isKeyCodeModifier(key)) return super.keyReleased(code, scan, modifiers);
-        take(KeyModifier.NONE, key);
+        if (waits == null || !Keys.isHeld(key)) return super.keyReleased(code, scan, modifiers);
+        take(Keys.Held.NONE, key);
         return true;
     }
 
@@ -237,12 +233,11 @@ final class SettingsScreen extends Screen {
 
     /** Whether two keys are ever asked at once. Most keys say they work everywhere, chat and walking too, but do nothing while a window is open: of the game's own only these do. */
     private boolean meet(KeyMapping ours, KeyMapping other) {
-        IKeyConflictContext where = other.getKeyConflictContext();
-        if (ours.getKeyConflictContext() != KeyConflictContext.GUI) return where != KeyConflictContext.GUI;
-        if (where != KeyConflictContext.UNIVERSAL && where != KeyConflictContext.IN_GAME) return true;
+        if (!Keys.onlyInWindows(ours)) return !Keys.onlyInWindows(other);
+        if (Keys.forWindows(other)) return true;
         Options o = minecraft.options;
         boolean inWindows = other == o.keyInventory || other == o.keyDrop || other == o.keySwapOffhand || other == o.keyPickItem || List.of(o.keyHotbarSlots).contains(other);
-        return inWindows && ours.getKeyModifier() == other.getKeyModifier();
+        return inWindows && Keys.sameHeld(ours, other);
     }
 
     // ---- drawing ----

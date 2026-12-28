@@ -11,11 +11,10 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import com.ak.vexi.book.Hidden;
 import com.ak.vexi.book.Own;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.ModList;
-import net.neoforged.fml.loading.FMLPaths;
 
 import org.jspecify.annotations.Nullable;
 
@@ -35,10 +34,10 @@ import java.util.function.Consumer;
  */
 final class Saved {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + ".json");
+    private static final Path FILE = Loader.config().resolve(Viewer.ID + ".json");
 
     /** With its bridge to JEI the viewer takes JEI's place. Without it JEI's list can not make room, so the viewer waits for its key. */
-    boolean shown = !ModList.get().isLoaded("jei") || ModList.get().isLoaded("vexi_jei");
+    boolean shown = !Loader.has("jei") || Loader.has("vexi_jei");
     /** How many columns the list has at most. */
     int columns = Places.MOST_COLUMNS;
     /** Where things are: the list on the left and the favourites on the right; how many quarters of the height the list takes; the search bar below the list, above it or in the middle; the buttons beside it; how many columns of favourites. */
@@ -61,7 +60,7 @@ final class Saved {
     /** The groups the player made, in a file of their own, as a pack may take it for its own; and which groups of the list are open. */
     final Own own = new Own();
     final Set<String> open = new TreeSet<>();
-    private static final Path GROUPS = FMLPaths.CONFIGDIR.get().resolve(Viewer.ID + "_groups.json");
+    private static final Path GROUPS = Loader.config().resolve(Viewer.ID + "_groups.json");
     private JsonArray written = new JsonArray(), writtenRecent = new JsonArray(), writtenHidden = new JsonArray();
     /** What could not be read. */
     private final List<JsonElement> unread = new ArrayList<>();

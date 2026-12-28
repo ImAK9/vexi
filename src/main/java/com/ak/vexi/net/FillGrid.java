@@ -25,7 +25,6 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jspecify.annotations.Nullable;
 
 import java.util.stream.IntStream;
@@ -84,8 +83,8 @@ public record FillGrid(int menu, ResourceLocation recipe, int times) implements 
         return slots.mapToObj(menu::getSlot).filter(Slot::hasItem).mapToInt(s -> s.getItem().getCount()).min().orElse(0);
     }
 
-    public static void receive(FillGrid f, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player) f.apply(player);
+    public static void receive(FillGrid f, ServerPlayer player) {
+        f.apply(player);
     }
 
     /** False if nothing was done: another screen by now, no such recipe, or one that does not go in it. */

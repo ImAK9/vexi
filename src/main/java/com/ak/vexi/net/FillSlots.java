@@ -14,7 +14,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -135,8 +134,8 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
         return can;
     }
 
-    public static void receive(FillSlots f, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player) f.apply(player);
+    public static void receive(FillSlots f, ServerPlayer player) {
+        f.apply(player);
     }
 
     /** False if nothing was done: another screen by now, a slot that is not the player's to use, or something is not there. */

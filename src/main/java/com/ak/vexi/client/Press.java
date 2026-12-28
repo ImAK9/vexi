@@ -4,8 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.screens.Screen;
 
 /** A key as the game tells it. */
-record Press(int key, int scan, int modifiers) {
-    InputConstants.Key which() {
+public record Press(int key, int scan, int modifiers) {
+    public InputConstants.Key which() {
         return InputConstants.getKey(key, scan);
     }
 

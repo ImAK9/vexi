@@ -4,7 +4,6 @@ import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
-import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphics;

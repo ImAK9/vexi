@@ -15,10 +15,13 @@ import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.loader.ClientLoader;
 import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
+import com.ak.vexi.loader.Keys;
+import com.ak.vexi.loader.Loader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -790,7 +793,7 @@ final class RecipeScreen extends Screen {
 
     /** Whether the server has no VEXI: then nobody says where things are found. */
     private boolean unsent() {
-        return minecraft.player != null && !minecraft.player.connection.hasChannel(com.ak.vexi.net.FillGrid.TYPE);
+        return minecraft.player != null && !ClientLoader.hears(com.ak.vexi.net.FillGrid.TYPE);
     }
 
     private void tab(GuiGraphics g, int i, boolean on, long now) {
@@ -814,7 +817,7 @@ final class RecipeScreen extends Screen {
         } else if (look.ask.stuff() != null) Draw.stuff(g, look.ask.stuff(), left + 8, top + 7, now);
         else if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
         else icon.draw(g, left + 8, top + 7, now);
-        Component name = look.topic != null ? look.topic.title() != null ? look.topic.title() : on != null ? on.title : Component.empty() : look.kind != null ? look.kind.title() : look.ask.stuff() != null ? look.ask.stuff().name() : icon.stack.isEmpty() ? look.ask.fluid().getFluidType().getDescription() : icon.stack.getHoverName();
+        Component name = look.topic != null ? look.topic.title() != null ? look.topic.title() : on != null ? on.title : Component.empty() : look.kind != null ? look.kind.title() : look.ask.stuff() != null ? look.ask.stuff().name() : icon.stack.isEmpty() ? Loader.name(look.ask.fluid()) : icon.stack.getHoverName();
         line(g, name, left + 28, top + 7, Draw.TEXT);
         Component under = null;
         if (look.kind != null) under = tabs.isEmpty() ? null : count(tabs.getFirst());
@@ -907,7 +910,7 @@ final class RecipeScreen extends Screen {
                 if (p.arrowNote() != null) tip.add(Either.left(p.arrowNote()));
                 tip.add(Either.left(Component.translatable("vexi.pace").withStyle(ChatFormatting.GRAY)));
                 tip.add(Either.right(new PaceTip.Of(s.pace.rows())));
-                Draw.tip(g, font, tip, mx, my, ItemStack.EMPTY);
+                ClientLoader.show(g, font, tip, ItemStack.EMPTY, mx, my);
             }
             float note = p.arrowNote() == GameKinds.ANY_ORDER ? font.width(p.arrowNote()) * Draw.small() : 99;
             if (note <= 35) Draw.smallText(g, font, p.arrowNote().getVisualOrderText(), x + (Page.ARROW_W - note) / 2, y + Page.ARROW_H + 1, 0xFF6A6A6A, false);   // between the grid and what it makes
@@ -1371,7 +1374,7 @@ final class RecipeScreen extends Screen {
             }
             return true;
         }
-        if (minecraft.options.keyInventory.isActiveAndMatches(e.which())) {
+        if (Keys.is(minecraft.options.keyInventory, e.which())) {
             onClose();
             return true;
         }
