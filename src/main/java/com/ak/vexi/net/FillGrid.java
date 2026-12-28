@@ -15,8 +15,11 @@ import net.minecraft.world.inventory.BlastFurnaceMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.RecipeBookType;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmokerMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -107,7 +110,16 @@ public record FillGrid(int menu, ResourceLocation recipe, int times) implements 
         } finally {
             if (!known) player.getRecipeBook().remove(holder);
         }
+        result(open, grid);
         open.broadcastChanges();
         return true;
+    }
+
+    /** Mods with a result slot of their own (FastWorkbench) do not show what the game finds after laying out, only what a change in the grid brings, so it is found again. */
+    private static void result(AbstractContainerMenu open, RecipeBookMenu<?, ?> grid) {
+        Slot result = open.getSlot(grid.getResultSlotIndex());
+        if (!(result.container instanceof ResultContainer) || result.getClass() == ResultSlot.class) return;
+        result.container.setItem(0, ItemStack.EMPTY);
+        open.slotsChanged(result.container);
     }
 }

@@ -62,6 +62,27 @@ final class FillTests {
         check(h, !new FillGrid(p.inventoryMenu.containerId, recipe("stone_pickaxe"), false).apply(p), "a pickaxe goes in a 2 by 2 grid");
     }
 
+    /** FastWorkbench's result slot takes nothing from the game and waits for the grid to change: the result has to be found for it again. */
+    static void fillsOther(GameTestHelper h) {
+        FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.STICK, 2));
+        h.setBlock(TABLE, Blocks.CRAFTING_TABLE);
+        ItemStack[] told = {ItemStack.EMPTY};
+        CraftingMenu menu = new CraftingMenu(7, p.getInventory(), ContainerLevelAccess.create(h.getLevel(), h.absolutePos(TABLE))) {
+            @Override
+            public void slotsChanged(net.minecraft.world.Container c) {
+                super.slotsChanged(c);
+                told[0] = getSlot(0).getItem().copy();
+            }
+        };
+        net.minecraft.world.inventory.Slot old = menu.getSlot(0);
+        net.minecraft.world.inventory.Slot own = new net.minecraft.world.inventory.Slot(old.container, 0, old.x, old.y);
+        own.index = 0;
+        menu.slots.set(0, own);
+        p.containerMenu = menu;
+        check(h, new FillGrid(7, recipe("stone_pickaxe"), false).apply(p), "refused");
+        check(h, told[0].is(Items.STONE_PICKAXE), "the last change of the grid brought " + told[0]);
+    }
+
     static void fillsAll(GameTestHelper h) {
         FakePlayer p = player(h, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 64));
         CraftingMenu menu = table(h, p);
