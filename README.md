@@ -2,7 +2,7 @@
 
 **VEXI** is a clean recipe viewer for Minecraft: how to make it, where to find it and everything it takes.
 
-For NeoForge and Fabric on Minecraft 1.21.1. The code for 26.1.2 is on [the main branch](https://github.com/ImAK9/vexi/tree/main). Download it on [CurseForge](https://www.curseforge.com/minecraft/mc-mods/vexi).
+For NeoForge and Fabric on Minecraft 1.21.1. Other versions have [their own branches](https://github.com/ImAK9/vexi/branches). Download it on [CurseForge](https://www.curseforge.com/minecraft/mc-mods/vexi).
 
 ## What it does
 
