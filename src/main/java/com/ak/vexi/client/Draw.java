@@ -36,7 +36,7 @@ import java.util.Set;
 
 /** The pieces both the list and the recipe window are drawn from: the game's own light window and slots, plain items, tooltips. */
 final class Draw {
-    static final int PANEL = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, MID = 0xFF8B8B8B, DARK = 0xFF555555, TEXT = 0xFF404040, LINE = 0xFFABABAB, SLOT_DARK = 0xFF373737, WHITE = 0xFFFFFFFF, HOVER = 0x80FFFFFF, SOFT = 0xFF6A6A6A, HILL = 0xFFE6EEF2, STRIPE = 0xFFBDBDBD;
+    static final int PANEL = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, MID = 0xFF8B8B8B, DARK = 0xFF555555, TEXT = 0xFF404040, LINE = 0xFFABABAB, SLOT_DARK = 0xFF373737, WHITE = 0xFFFFFFFF, HOVER = 0x80FFFFFF, SOFT = 0xFF6A6A6A, HILL = 0xFFE6EEF2, STRIPE = 0xFFBDBDBD, CANVAS = 0xFFB4B4B4;
     /** Items whose drawing failed once: not tried again, said once. */
     private static final Set<Item> BROKEN = new HashSet<>();
 
@@ -256,6 +256,12 @@ final class Draw {
         g.fill(x, y + 1, x + 1, y + h - 1, MID);
         g.fill(x + 1, y + h - 1, x + w, y + h, LIGHT);
         g.fill(x + w - 1, y + 1, x + w, y + h - 1, LIGHT);
+    }
+
+    /** The sunken ground a tree or a factory lies on. */
+    static void canvas(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        frame(g, x, y, w, h);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, CANVAS);
     }
 
     /** The rows of {@link #star}, light on top. */
