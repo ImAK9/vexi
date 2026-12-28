@@ -1,13 +1,3 @@
 ## 0.1.0
 
-The first version. Another mod's page looks wrong? Tell us which mod and which item, and add a screenshot.
-
-- Recipe pages that other mods made for JEI open in VEXI, as tabs beside its own.
-- + fills the mod's machine or grid, where the mod can do that with JEI. What is missing is marked red.
-- Drag items from the list into filter slots.
-- The arrow in a mod's machine opens its recipes in VEXI.
-- Brings the part of JEI that other mods need, so JEI can stay out of your pack.
-
-**Good to know**
-- Needs VEXI, for NeoForge on Minecraft 1.21.1, on the client and the server.
-- Contains parts of Just Enough Items by mezz (MIT licence). Please report trouble here, not to the makers of JEI.
+First version for Minecraft 1.21.1. Needs VEXI and NeoForge 21.1.238 or newer.

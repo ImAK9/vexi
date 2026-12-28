@@ -5,7 +5,7 @@ plugins {
     id 'me.modmuss50.mod-publish-plugin'
 }
 
-version = mod_version
+version = bridge_version
 group = mod_group_id
 
 base {
@@ -96,7 +96,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             bridge_id              : bridge_id,
             bridge_name            : bridge_name,
             mod_license            : mod_license,
-            mod_version            : mod_version,
+            mod_version            : bridge_version,
             jei_version            : jei_version,
     ]
     inputs.properties replaceProperties
@@ -126,7 +126,7 @@ var curseforgeId = curseforge_bridge
 publishMods {
     file = tasks.named('jar', Jar).flatMap { it.archiveFile }
     type = STABLE
-    displayName = "${bridge_name} ${mod_version} for Minecraft ${minecraft_version}"
+    displayName = "${bridge_name} ${bridge_version} for Minecraft ${minecraft_version}"
     changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/bridge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
     modLoaders.add('neoforge')
     dryRun = !send

@@ -1,3 +1,7 @@
+## 0.2.0
+
+First version for Minecraft 1.21.1, with the same features as on 26.1.2.
+
 ## 0.1.0 (beta)
 
 The first version. Something looks wrong? Tell us which item you looked up, and add a screenshot.
