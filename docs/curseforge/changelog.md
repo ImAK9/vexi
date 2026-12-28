@@ -1,3 +1,11 @@
+## 0.2.1
+
+**Added**
+- Fabric version
+
+**Changed**
+- Page arrows are easier to see
+
 ## 0.2.0
 
 **Added**
