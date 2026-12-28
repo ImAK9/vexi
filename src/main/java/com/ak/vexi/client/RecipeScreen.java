@@ -870,7 +870,17 @@ final class RecipeScreen extends Screen {
     }
 
     private void line(GuiGraphics g, Component text, int x, int y, int colour) {
-        Draw.line(g, font, text, x, y, left + wide - 8 - x, colour);
+        Draw.line(g, font, plain(text), x, y, left + wide - 8 - x, colour);
+    }
+
+    /** Without colours of its own: names are often bright, made for dark tooltips, and can not be read on the light window. */
+    private static Component plain(Component text) {
+        net.minecraft.network.chat.MutableComponent out = Component.empty();
+        text.visit((style, part) -> {
+            out.append(Component.literal(part.replaceAll("\u00a7[0-9a-fA-F]", "")).withStyle(style.withColor((net.minecraft.network.chat.TextColor) null)));
+            return java.util.Optional.empty();
+        }, net.minecraft.network.chat.Style.EMPTY);
+        return out;
     }
 
     private void recipe(GuiGraphics g, Shown s, int mx, int my, long now) {
