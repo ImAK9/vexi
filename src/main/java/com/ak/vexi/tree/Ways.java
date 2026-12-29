@@ -56,6 +56,8 @@ public final class Ways {
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
     /** Machines nobody means unless they say so, as they make what the world gives as well, or take finished things apart. */
     private static final Set<String> SELDOM = Set.of("hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging");
+    /** Recipes few mean, though what goes in is only gathered: most have wood, not bamboo. */
+    private static final Set<String> RARE = Set.of("minecraft:crafting|minecraft:stick_from_bamboo_item");
 
     private final Book book;
     private final More more;
@@ -250,7 +252,7 @@ public final class Ways {
                     if (!isGathered(first(p, thing))) made = 1;
                 }
             }
-            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000) + made * 500 + kept * 100 + Math.min(parts, 99);
+            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000) + made * 500 + (RARE.contains(w.id()) ? 600 : 0) + kept * 100 + Math.min(parts, 99);
             if (cost < least) {
                 least = cost;
                 best = w;
