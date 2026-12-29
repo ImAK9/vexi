@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "jei",
+  "version": "${jei_version}",
+  "name": "VEXI's stand-in for JEI",
+  "description": "Not JEI. What other mods need of JEI ${jei_version} to show their recipes in VEXI, without JEI's own screens and search. A part of VEXI JEI Bridge: please do not report its problems to the makers of JEI.",
+  "authors": ["mezz (JEI)", "AK (stand-in)"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["mezz.jei.fabric.JustEnoughItems"],
+    "client": ["mezz.jei.fabric.JustEnoughItemsClient"],
+    "jei_mod_plugin": [
+      "mezz.jei.library.plugins.vanilla.VanillaPlugin",
+      "mezz.jei.library.plugins.jei.JeiInternalPlugin",
+      "com.ak.vexi.standin.Plugin"
+    ]
+  },
+  "mixins": ["jei.mixins.json"],
+  "accessWidener": "jei.accesswidener",
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": ">=${fabric_api_version}",
+    "mezz_config": ">=${config_version} <1.0.0",
+    "minecraft": "~${minecraft_version}"
+  }
+}

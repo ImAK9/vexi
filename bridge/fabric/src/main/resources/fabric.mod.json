@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "${bridge_id}",
+  "version": "${bridge_version}",
+  "name": "${bridge_name}",
+  "description": "Shows the recipe pages other mods made for JEI in VEXI, without JEI in the pack. Needs VEXI. Holds parts of JEI by mezz (MIT License). Not made by the makers of JEI.",
+  "authors": ["AK"],
+  "contact": {
+    "homepage": "https://www.curseforge.com/minecraft/mc-mods/vexi-jei-bridge",
+    "sources": "https://github.com/ImAK9/vexi",
+    "issues": "https://github.com/ImAK9/vexi/issues"
+  },
+  "license": "${mod_license}",
+  "icon": "vexi_jei_icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "vexi": ["com.ak.vexi.jei.Bridge\$Ours"],
+    "jei_mod_plugin": ["com.ak.vexi.jei.Bridge\$Plugin"]
+  },
+  "accessWidener": "vexi_jei.accesswidener",
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": ">=${fabric_api_version}",
+    "minecraft": "~${minecraft_version}",
+    "vexi": ">=${mod_version}",
+    "jei": ">=${jei_version}"
+  }
+}
