@@ -591,7 +591,8 @@ final class RecipeScreen extends Screen {
 
     /** How wide the window must be for this page, with room for the buttons beside it. */
     private int needs(Page p) {
-        return p.width() + (p.isListed() ? 16 : 20 + PLUS);
+        boolean found = !p.slots().isEmpty() && p.slots().stream().allMatch(s -> s.role() == Slot.Role.OUT);   // nothing to make it of, so no buttons
+        return p.width() + (p.isListed() ? 16 : found ? 20 : 20 + PLUS);
     }
 
     /** A single recipe that is higher than usual. */
@@ -1109,13 +1110,19 @@ final class RecipeScreen extends Screen {
         List<Page.Row> rows = p.extra().rows();
         if (p.isListed()) {
             Page.Row r = rows.getFirst();
+            boolean on = mx >= s.x && mx < s.x + p.width() && my >= s.y && my < s.y + p.height(), opens = on && FindKinds.inside(s.recipe) != null;
+            if (opens) g.fill(s.x, s.y, s.x + p.width(), s.y + p.height(), Draw.HOVER);
             int right = s.x + p.width() - 4, count = right - 31;
             Component text = r.name();
             int room = count - (r.count() == null ? 0 : font.width(r.count()) + 4) - s.x - 4;
             Draw.line(g, font, text, s.x + 4, s.y + 4, room, Draw.TEXT);
             if (r.count() != null) g.text(font, r.count(), count - font.width(r.count()), s.y + 4, Draw.SOFT, false);
             g.text(font, r.value(), right - font.width(r.value()), s.y + 4, Draw.TEXT, false);
-            if (mx >= s.x && mx < s.x + p.width() && my >= s.y && my < s.y + p.height()) g.setComponentTooltipForNextFrame(font, r.tip(), mx, my);
+            if (on) {
+                List<Component> tip = new ArrayList<>(r.tip());
+                if (opens && ViewerClient.OVERLAY.saved().hints) tip.add(Component.translatable("vexi.click_inside").withStyle(ChatFormatting.GRAY));
+                g.setComponentTooltipForNextFrame(font, tip, mx, my);
+            }
             return;
         }
         for (int i = 0; i < rows.size(); i++) {
@@ -1340,6 +1347,11 @@ final class RecipeScreen extends Screen {
             return true;
         }
         if (seen(my)) for (Shown s : shown) if (s.on(mx, my) && under(mx, my) == null && painted(s, mx, my, e.button())) return true;
+        if (seen(my) && e.button() == 0) for (Shown s : shown) if (s.on(mx, my) && FindKinds.inside(s.recipe) instanceof FindKinds.Inside chest) {
+            click();
+            open(Inside.topic(chest, font, Math.max(3, (Math.min(MOST, height - 56) - HEAD - FOOT - AROUND - PAGER) / 18)), false);
+            return true;
+        }
         Ask under = under(mx, my);
         if (under != null && !under.isEmpty() && (e.button() == 0 || e.button() == 1)) {
             open(under, e.button() == 1);

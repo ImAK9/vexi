@@ -281,6 +281,9 @@ final class FindTests {
         check(h, ingot.size() > 15, "few chests with iron");
         same(h, ingot.getFirst().extra().rows().getFirst().name().getString(), "Buried Treasure", "the best chest for iron");
         same(h, ingot.getFirst().extra().rows().getFirst().value().getString(), "99%", "iron in a buried treasure");
+        FindKinds.Inside treasure = java.util.stream.IntStream.range(0, b.size()).mapToObj(i -> FindKinds.inside(b.recipe(i))).filter(i -> i != null && i.id().getPath().equals("chests/buried_treasure")).findFirst().orElseThrow();
+        same(h, treasure.things().getFirst().item().getItem(), Items.HEART_OF_THE_SEA, "the surest thing in a buried treasure");
+        check(h, treasure.things().size() > 8 && treasure.things().stream().anyMatch(t -> t.item().is(Items.IRON_INGOT) && t.chance().equals("99%")), "all of a buried treasure");
         Page rod = pages(h, Items.BLAZE_ROD, "mobs").getFirst();
         same(h, rod.extra().from().title().getString(), "Dropped by Blaze", "where a blaze rod is from");
         same(h, rod.slots().getLast().mark().getString(), "0-1", "how many blaze rods");

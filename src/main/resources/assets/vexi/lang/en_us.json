@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s, about %s blocks each",
   "vexi.size": "About %s blocks a vein",
   "vexi.in_a_stack": "%s in a stack, there may be several",
+  "vexi.click_inside": "Click to see everything inside",
   "vexi.only_in": "Only in %s",
   "vexi.only_in_biomes": "Only in %s biomes",
   "vexi.chance": "%s chance",
