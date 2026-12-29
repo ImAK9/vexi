@@ -14,7 +14,7 @@ Often you don't.
 
 - Items show up in the list as long as they're in a creative tab.
 - Recipes that use vanilla recipe types (crafting, smelting, stonecutting, smithing...) just work, data packs included.
-- Already have a JEI plugin? On NeoForge the VEXI JEI Bridge can show it. There's no bridge for Fabric.
+- Already have a JEI plugin? The VEXI JEI Bridge can show it.
 
 Your own recipe types do need a plugin. On 1.21.1 a recipe can't tell VEXI what it looks like.
 

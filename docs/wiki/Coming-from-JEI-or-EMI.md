@@ -1,6 +1,6 @@
 # Coming from JEI or EMI
 
-On NeoForge you can keep your JEI plugin, the VEXI JEI Bridge shows its pages in VEXI. A real VEXI plugin is faster, doesn't need the bridge, works on Fabric and gives you the planner.
+You can keep your JEI plugin, the VEXI JEI Bridge shows its pages in VEXI. A real VEXI plugin is faster, doesn't need the bridge and gives you the planner.
 
 You can have both in one mod. As soon as you add one tab to VEXI under your mod's id, the bridge hides all of your JEI tabs so nothing shows up twice. So move all your categories over at once.
 

@@ -22,7 +22,7 @@ For NeoForge and Fabric on Minecraft 1.21.1. Other versions have [their own bran
 
 Put VEXI into the `mods` folder of the client and the server. On Fabric it needs [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api). Without it on the server, ores and loot are missing.
 
-**VEXI JEI Bridge** is a mod of its own. It shows the recipes of mods made for JEI, and takes JEI's place. It is for NeoForge only.
+**VEXI JEI Bridge** is a mod of its own. It shows the recipes of mods made for JEI, and takes JEI's place.
 
 ## For mod makers
 
@@ -40,7 +40,7 @@ With a Java 21 JDK:
 gradlew build
 ```
 
-VEXI lands in `build/libs`, for Fabric in `fabric/build/libs`, the bridge in `bridge/build/libs`. `gradlew runGameTestServer` runs the tests, `gradlew :fabric:runGameTest` those on Fabric.
+VEXI lands in `build/libs`, for Fabric in `fabric/build/libs`, the bridge in `bridge/build/libs` and `bridge/fabric/build/libs`. `gradlew runGameTestServer` runs the tests, `gradlew :fabric:runGameTest :bridge:fabric:runGameTest` those on Fabric.
 
 ## Found a problem?
 
