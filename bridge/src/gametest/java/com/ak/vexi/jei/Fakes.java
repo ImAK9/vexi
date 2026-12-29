@@ -65,24 +65,11 @@ final class Fakes {
             return menu;
         }
 
-        @Override
-        public int getGuiLeft() {
-            return 100;
-        }
-
-        @Override
-        public int getGuiTop() {
-            return 50;
-        }
-
-        @Override
-        public int getXSize() {
-            return 176;
-        }
-
-        @Override
-        public int getYSize() {
-            return 166;
+        private void place() {
+            leftPos = 100;
+            topPos = 50;
+            imageWidth = 176;
+            imageHeight = 166;
         }
     }
 
@@ -126,6 +113,7 @@ final class Fakes {
         s.menu = menu;
         s.width = 427;
         s.height = 240;
+        s.place();
         return s;
     }
 

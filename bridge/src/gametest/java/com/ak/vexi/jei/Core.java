@@ -9,7 +9,6 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.ingredients.IIngredientRenderer;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
@@ -63,7 +62,6 @@ import mezz.jei.library.plugins.vanilla.crafting.replacers.TippedArrowRecipeMake
 import mezz.jei.library.recipes.RecipeManager;
 import mezz.jei.library.recipes.RecipeManagerInternal;
 import mezz.jei.library.transfer.RecipeTransferHandlerHelper;
-import mezz.jei.neoforge.platform.FluidHelper;
 import net.mezzdev.config.api.sorting.ISortingConfig;
 import net.mezzdev.config.api.sorting.ISortingSnapshot;
 import net.minecraft.client.gui.GuiGraphics;
@@ -88,7 +86,6 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
@@ -138,7 +135,7 @@ final class Core {
 
         @Override
         public net.minecraft.world.item.crafting.RecipeType<Squash> getType() {
-            return BridgeTests.SQUASHING.get();
+            return Here.SQUASHING.get();
         }
     }
 
@@ -222,7 +219,7 @@ final class Core {
     Core(GameTestHelper h, List<ItemStack> items, @Nullable Player player) {
         source = new JeiSource(() -> player);
         var level = h.getLevel();
-        PackRun.client(level, FakePlayerFactory.getMinecraft(level));   // JEI looks at the client's world and its thread
+        PackRun.client(level, Here.nobody(level));   // JEI looks at the client's world and its thread
         RegistryUtil.setRegistryAccess(level.registryAccess());
         Internal.setClientConfigs(settings(IClientConfigs.class));
         Internal.setKeyMappings((IInternalKeyMappings) Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{IInternalKeyMappings.class}, (self, m, args) -> m.getReturnType().isInterface() ? none(m.getReturnType()) : null));   // no key is down
@@ -247,7 +244,7 @@ final class Core {
             @SuppressWarnings("removal")
             public void registerIngredients(IModIngredientRegistration to) {
                 to.register(VanillaTypes.ITEM_STACK, items, new ItemStackHelper(new StackHelper(subtypes), to.getColorHelper()), new NoPicture<>(), ItemStack.CODEC);
-                to.register(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(Fluids.WATER, 1000), new FluidStack(Fluids.LAVA, 1000)), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), new FluidHelper()), new NoPicture<>(), FluidStack.CODEC);
+                to.register(Liquids.TYPE, List.of(Liquids.theirs(new FluidStack(Fluids.WATER, 1000)), Liquids.theirs(new FluidStack(Fluids.LAVA, 1000))), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), Here.LIQUIDS), new NoPicture<>(), Here.LIQUIDS.getCodec());
             }
         });
         ingredients = builder.build();
@@ -283,7 +280,7 @@ final class Core {
                 }),
                 new Plain<>(PRESS, 150, 40, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 1, 1).addItemStack(r.in);
-                    b.addSlot(RecipeIngredientRole.INPUT, 21, 1).addIngredient(NeoForgeTypes.FLUID_STACK, r.with);
+                    b.addSlot(RecipeIngredientRole.INPUT, 21, 1).addIngredient(Liquids.TYPE, Liquids.theirs(r.with));
                     b.addSlot(RecipeIngredientRole.OUTPUT, 101, 1).addItemStack(r.out);
                 }),
                 new Plain<>(SQUASH, 80, 20, (b, r) -> {

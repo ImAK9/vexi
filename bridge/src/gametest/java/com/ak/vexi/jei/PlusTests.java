@@ -9,7 +9,6 @@ import com.ak.vexi.api.client.Filler;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
@@ -225,7 +224,7 @@ final class PlusTests {
             if (really) {
                 got.add(recipe);
                 for (var role : List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.OUTPUT)) for (IRecipeSlotView s : slots.getSlotViews(role))
-                    s.getDisplayedItemStack().ifPresentOrElse(i -> got.add(i.getCount() + " " + i.getItem()), () -> s.getDisplayedIngredient(NeoForgeTypes.FLUID_STACK).ifPresent(f -> got.add(f.getAmount() + " " + f.getFluid().getFluidType())));
+                    s.getDisplayedItemStack().ifPresentOrElse(i -> got.add(i.getCount() + " " + i.getItem()), () -> s.getDisplayedIngredient(Liquids.TYPE).map(Liquids::ours).ifPresent(f -> got.add(f.getAmount() + " " + net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(f.getFluid()))));
             }
             return null;
         }

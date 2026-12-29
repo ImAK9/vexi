@@ -10,7 +10,6 @@ import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.ingredients.ITypedIngredient;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusFactory;
 import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -25,7 +24,6 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -147,7 +145,7 @@ final class JeiScreens {
     /** The item, and after it the liquid in it: a slot for liquids takes that from a bucket, as the list has no liquids. */
     private Stream<ITypedIngredient<?>> typed(Ask thing) {
         Optional<? extends ITypedIngredient<?>> item = thing.stack().isEmpty() ? Optional.empty() : ingredients.createTypedIngredient(VanillaTypes.ITEM_STACK, thing.stack().copy(), false);
-        Optional<? extends ITypedIngredient<?>> fluid = thing.fluid().isSame(Fluids.EMPTY) ? Optional.empty() : ingredients.createTypedIngredient(NeoForgeTypes.FLUID_STACK, new FluidStack(thing.fluid(), FluidType.BUCKET_VOLUME), false);
+        Optional<? extends ITypedIngredient<?>> fluid = thing.fluid().isSame(Fluids.EMPTY) ? Optional.empty() : ingredients.createTypedIngredient(Liquids.TYPE, Liquids.theirs(new FluidStack(thing.fluid(), Liquids.BUCKET)), false);
         return Stream.concat(item.stream(), fluid.stream());
     }
 
