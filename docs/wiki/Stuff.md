@@ -7,9 +7,9 @@ If your gas is registered as a normal fluid you don't need this, just use `Slot.
 <!-- code: stuff -->
 ```java
 public static final Stuff MANA = Stuff.of(
-        ResourceLocation.parse("example:mana"),
+        new ResourceLocation("example:mana"),
         Component.literal("Mana"),
-        new Stuff.Icon.Texture(ResourceLocation.withDefaultNamespace("textures/item/heart_of_the_sea.png"), 0xFFFFFFFF),
+        new Stuff.Icon.Texture(new ResourceLocation("textures/item/heart_of_the_sea.png"), 0xFFFFFFFF),
         "");                                    // the unit behind amounts, "mB" for a gas
 ```
 

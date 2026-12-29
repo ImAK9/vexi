@@ -10,7 +10,7 @@ Package: `com.ak.vexi.api.client`
 
 ### VexiPlugin
 
-Put this on your plugin class. It has to implement `Plugin` and have a public constructor with no parameters. On NeoForge VEXI finds it on its own, on Fabric you also list it in fabric.mod.json. Only VEXI loads this class, so your mod still works without VEXI as long as you don't use the class anywhere else.
+Put this on your plugin class. It has to implement `Plugin` and have a public constructor with no parameters. VEXI finds it on its own. Only VEXI loads this class, so your mod still works without VEXI as long as you don't use the class anywhere else.
 
 - **`String[] needs()`**<br>Mod ids that have to be installed, otherwise the plugin is skipped. Use it for plugins about another mod.
 
@@ -354,7 +354,7 @@ Fields:
 - `key` (`Function<R, ResourceLocation>`, or null): the recipe's id, or null. Used by the + button and to tell recipes apart
 
 - **`Kind(ResourceLocation id, Component title, List<ItemStack> stations, List<R> recipes, Function<R, @Nullable Page> page, Function<R, @Nullable ResourceLocation> key)`**<br>Uses the first station as the icon.
-- **`static <I extends RecipeInput, T extends Recipe<I>> Builder<RecipeHolder<T>> of(RecipeManager recipes, RecipeType<T> type, Function<T, @Nullable Page> page)`**<br>Every recipe of this type that the server sent. The tab uses the type's id and every recipe keeps its own id, so the + button and choices in trees just work.
+- **`static <C extends Container, T extends Recipe<C>> Builder<T> of(RecipeManager recipes, RecipeType<T> type, Function<T, @Nullable Page> page)`**<br>Every recipe of this type that the server sent. The tab uses the type's id and every recipe keeps its own id, so the + button and choices in trees just work.
 - **`static <R> Builder<R> of(ResourceLocation id, Collection<R> recipes, Function<R, @Nullable Page> page)`**<br>Anything else you can list: any objects, and a function that creates a page for one.
 
 #### Kind.Builder
@@ -647,6 +647,15 @@ Fields:
 - **`boolean is(ItemStack other)`**<br>Does this stack match? A plain stack on either side matches every stack of that item.
 - **`boolean in(Slot slot)`**<br>Is it in this slot?
 - **`boolean same(Ask other)`**<br>Do both mean the same thing?
+
+### Same
+
+Compares what's in item stacks. A new tool may or may not have "Damage: 0" written in its tag, here both are the same.
+
+- **`static @Nullable CompoundTag data(ItemStack stack)`**<br>What's special about the stack, or null if it's a plain one. Don't change it.
+- **`static boolean plain(ItemStack stack)`**<br>Is there nothing special about it?
+- **`static boolean thing(ItemStack a, ItemStack b)`**<br>Is it the same item with the same data? The count doesn't matter.
+- **`static int hash(ItemStack stack)`**<br>The same number for all stacks that are the same `thing`.
 
 ### Known
 

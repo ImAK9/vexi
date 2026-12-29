@@ -31,7 +31,7 @@ Use `Page.slots()`, `ticks()` and `lines()` to check what's on a page.
 
 | Problem | Check this |
 |---|---|
-| Plugin isn't in the log | The class has to be public, have `@VexiPlugin`, implement `Plugin` and have a public constructor with no parameters. On Fabric it also has to be in `fabric.mod.json`. Are all the mods in `needs` installed? |
+| Plugin isn't in the log | The class has to be public, have `@VexiPlugin`, implement `Plugin` and have a public constructor with no parameters. Are all the mods in `needs` installed? |
 | Tab is missing | Tabs without recipes are hidden. If you use recipe files, does the log say they couldn't be read? |
 | Some recipes are missing | Their page threw an error or returned `null`. |
 | Looking up the machine shows nothing | Add it to `.stations(...)`. |

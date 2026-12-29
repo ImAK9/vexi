@@ -9,7 +9,7 @@ The item list starts out the same as creative search. You can change it in `item
 items.hide(Items.BARRIER, Items.LIGHT);
 items.hide(stack -> stack.is(ItemTags.BANNERS));
 ItemStack named = new ItemStack(Items.DIAMOND_SWORD);
-named.set(DataComponents.CUSTOM_NAME, Component.literal("The Example"));
+named.setHoverName(Component.literal("The Example"));
 items.addAfter(Items.DIAMOND_SWORD, named);
 ```
 
@@ -33,7 +33,7 @@ You can add your own:
 
 <!-- code: family -->
 ```java
-items.addFamily(ResourceLocation.parse("example:music"), stack -> stack.has(DataComponents.JUKEBOX_PLAYABLE));
+items.addFamily(new ResourceLocation("example:music"), stack -> stack.getItem() instanceof RecordItem);
 items.alone(stack -> stack.is(ItemTags.PICKAXES));
 ```
 
@@ -93,7 +93,7 @@ Sometimes two stacks of the same item aren't really the same thing, like a canis
 
 <!-- code: variants -->
 ```java
-items.variants(Items.DIAMOND_SWORD, stack -> stack.get(DataComponents.CUSTOM_NAME));
+items.variants(Items.DIAMOND_SWORD, stack -> stack.hasCustomHoverName() ? stack.getHoverName() : null);
 ```
 
 Looking up one now only shows its own recipes. Leave out anything that doesn't matter, like how full it is. Return `null` for an empty one, that matches all of them.

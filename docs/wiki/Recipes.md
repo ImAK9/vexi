@@ -88,7 +88,7 @@ You can add more to a slot:
 
 <!-- code: stations -->
 ```java
-recipes.addStations(ResourceLocation.withDefaultNamespace("smelting"), Items.MAGMA_BLOCK);
+recipes.addStations(new ResourceLocation("smelting"), Items.MAGMA_BLOCK);
 ```
 
 Works for vanilla tabs and other mods. [Here's a list of ids](Changing-pages#ids).
@@ -114,7 +114,7 @@ Vanilla tabs come first, then the rest in the order they were added. To move you
 
 <!-- code: before -->
 ```java
-recipes.putBefore(PRESS, ResourceLocation.withDefaultNamespace("crafting"));
+recipes.putBefore(PRESS, new ResourceLocation("crafting"));
 ```
 
 ## Good to know

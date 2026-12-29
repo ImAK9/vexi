@@ -20,15 +20,15 @@ With `flow`, every recipe in the tab gets the same number of slots, so nothing j
 
 <!-- code: altar -->
 ```java
-ResourceLocation moon = ResourceLocation.withDefaultNamespace("textures/mob_effect/night_vision.png");
-ResourceLocation flame = ResourceLocation.withDefaultNamespace("textures/gui/sprites/container/furnace/lit_progress.png");
+ResourceLocation moon = new ResourceLocation("textures/mob_effect/night_vision.png");
+ResourceLocation flame = new ResourceLocation("textures/gui/container/furnace.png");
 recipes.add(Kind.of(ALTAR, List.of(Items.DIAMOND), gem -> Page.canvas(120, 58)
                 .image(moon, 0, 0, 18, 18)
                 .text(Component.literal("At night"), 22, 5)
                 .tip(0, 0, 66, 18, Component.literal("From dusk to dawn"))
                 .slot(Slot.item(Slot.Role.IN, Items.COAL, 8), 0, 24)
                 .slot(Slot.stuff(Slot.Role.IN, MANA, 500), 24, 24)
-                .add(new Page.Part.Filling(new Page.Part.Image(26, 44, 14, 14, flame, 0, 0, 14, 14), 400, Page.Part.Way.UP))
+                .add(new Page.Part.Filling(new Page.Part.Image(26, 44, 14, 14, flame, 176, 0, 256, 256), 400, Page.Part.Way.UP))
                 .arrow(56, 25, 400)
                 .big(Slot.item(Slot.Role.OUT, gem, 1), 90, 20)
                 .build())

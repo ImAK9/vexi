@@ -6,7 +6,7 @@ You can also change recipes from vanilla and other mods. Handy for addons and mo
 
 <!-- code: change -->
 ```java
-recipes.change(ResourceLocation.withDefaultNamespace("smelting"), (page, recipe, key) ->
+recipes.change(new ResourceLocation("smelting"), (page, recipe, key) ->
         page.plus(Component.literal("Also works on a magma block")));
 ```
 
@@ -20,10 +20,10 @@ This doesn't run on the main thread, and it runs again whenever a page is opened
 
 <!-- code: hide -->
 ```java
-recipes.hide(ResourceLocation.withDefaultNamespace("bread"));
-recipes.hideKind(ResourceLocation.withDefaultNamespace("fuel"));
-recipes.change(ResourceLocation.withDefaultNamespace("stonecutting"), (page, recipe, key) ->
-        page.slots().getLast().items().getFirst().is(ItemTags.STAIRS) ? null : page);
+recipes.hide(new ResourceLocation("bread"));
+recipes.hideKind(new ResourceLocation("fuel"));
+recipes.change(new ResourceLocation("stonecutting"), (page, recipe, key) ->
+        Iterables.getLast(page.slots()).items().get(0).is(ItemTags.STAIRS) ? null : page);
 ```
 
 - `hide` hides one recipe everywhere.

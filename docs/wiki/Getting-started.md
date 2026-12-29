@@ -4,25 +4,29 @@
 
 VEXI isn't on a Maven yet, so for now you have to build it yourself. Download [the source](https://github.com/ImAK9/vexi), run `gradlew build` and copy these from `build/libs` into a `libs` folder in your project:
 
-- `vexi-1.21.1-0.2.2-api.jar` to compile against
-- `vexi-1.21.1-0.2.2.jar` to run the game with
-- `vexi-1.21.1-0.2.2-api-sources.jar` if you want the docs in your IDE
+- `vexi-1.20.1-0.3.0-api.jar` to compile against
+- `vexi-1.20.1-0.3.0.jar` to run the game with
+- `vexi-1.20.1-0.3.0-api-sources.jar` if you want the docs in your IDE
 
 ```groovy
+repositories {
+    flatDir { dir 'libs' }
+}
+
 dependencies {
-    compileOnly files('libs/vexi-1.21.1-0.2.2-api.jar')
-    runtimeOnly files('libs/vexi-1.21.1-0.2.2.jar')
+    compileOnly fg.deobf('blank:vexi-1.20.1:0.3.0:api')
+    runtimeOnly fg.deobf('blank:vexi-1.20.1:0.3.0')
 }
 ```
 
-On Fabric the jar is in `fabric/build/libs` instead. There's no separate API jar there, so use `vexi-fabric-1.21.1-0.2.2.jar` for both.
+That's for ForgeGradle. With ModDevGradle it's `modCompileOnly 'blank:vexi-1.20.1:0.3.0:api'` and `modRuntimeOnly 'blank:vexi-1.20.1:0.3.0'`.
 
-You don't have to make VEXI a required dependency. On NeoForge, mark it as optional in `neoforge.mods.toml`:
+You don't have to make VEXI a required dependency. Mark it as optional in `mods.toml`:
 
 ```toml
 [[dependencies.mymod]]
     modId="vexi"
-    type="optional"
+    mandatory=false
     versionRange="[0.1.0,)"
     ordering="NONE"
     side="CLIENT"
@@ -30,24 +34,18 @@ You don't have to make VEXI a required dependency. On NeoForge, mark it as optio
 
 ## 2. Write a plugin
 
-Make a public class that implements `Plugin`, put `@VexiPlugin` on it and give it a public constructor with no parameters. On NeoForge VEXI finds it on its own. On Fabric you also need to list it in `fabric.mod.json`:
-
-```json
-"entrypoints": {
-    "vexi": ["com.example.mymod.vexi.HelloPlugin"]
-}
-```
+Make a public class that implements `Plugin`, put `@VexiPlugin` on it and give it a public constructor with no parameters. VEXI finds it on its own.
 
 <!-- code: hello -->
 ```java
 package com.example.mymod.vexi;
 
 import com.ak.vexi.api.AddRecipes;
+import com.ak.vexi.api.client.Plugin;
+import com.ak.vexi.api.client.VexiPlugin;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.client.Plugin;
-import com.ak.vexi.api.client.VexiPlugin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -61,7 +59,7 @@ public class HelloPlugin implements Plugin {
 
     @Override
     public void recipes(AddRecipes recipes) {
-        recipes.add(Kind.of(ResourceLocation.parse("mymod:drying"), DRYING.entrySet(), e -> Page.flow(
+        recipes.add(Kind.of(new ResourceLocation("mymod:drying"), DRYING.entrySet(), e -> Page.flow(
                         List.of(Slot.item(Slot.Role.IN, e.getKey(), 1)),
                         List.of(Slot.item(Slot.Role.OUT, e.getValue(), 1)),
                         600, List.of()))
@@ -93,8 +91,4 @@ You only override the ones you need. They all run on the main thread.
 Your mod still works without VEXI, and on servers, because only VEXI ever loads the plugin class. Just don't:
 
 - use the plugin class, or any VEXI class, anywhere else in your mod
-- [call VEXI](Asking-VEXI) without checking for it. Put those calls in their own class and check `ModList.get().isLoaded("vexi")` first, or `FabricLoader.getInstance().isModLoaded("vexi")` on Fabric
-
-## Supporting both loaders
-
-The same plugin code works on NeoForge and Fabric. The one difference is `FluidStack`: NeoForge has its own, on Fabric you use `com.ak.vexi.api.FluidStack`. Both count in mB, so 1000 is a bucket.
+- [call VEXI](Asking-VEXI) without checking for it. Put those calls in their own class and check `ModList.get().isLoaded("vexi")` first

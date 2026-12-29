@@ -16,7 +16,7 @@ Often you don't.
 - Recipes that use vanilla recipe types (crafting, smelting, stonecutting, smithing...) just work, data packs included.
 - Already have a JEI plugin? The VEXI JEI Bridge can show it.
 
-Your own recipe types do need a plugin. On 1.21.1 a recipe can't tell VEXI what it looks like.
+Your own recipe types do need a plugin. On 1.20.1 a recipe can't tell VEXI what it looks like.
 
 With a plugin you get a proper page for your machine, a working + button, the factory planner and faster lookups.
 
