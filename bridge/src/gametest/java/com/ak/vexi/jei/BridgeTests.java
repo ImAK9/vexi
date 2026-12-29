@@ -178,6 +178,10 @@ public final class BridgeTests {
         check(h, page.live() != null && page.page().width() == 150 && page.page().height() == 40 && page.page().slots().isEmpty(), "it draws itself, 150 by 40");
         page.live().place(100, 50);
         check(h, page.live().under(100 + 21 + 4, 50 + 5).fluid().isSame(Fluids.LAVA) && page.live().under(100 + 105, 50 + 5).stack().is(Items.HEART_OF_THE_SEA) && page.live().under(100 + 60, 50 + 5) == null, "what the mouse is on can be looked up");
+        for (int button = 0; button < 2; button++) {
+            var mouse = com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(button);
+            check(h, !page.live().press(100 + 105, 50 + 5, mouse, 0, true) && !page.live().press(100 + 21 + 4, 50 + 5, mouse, 0, true), "a click on it is left to VEXI, button " + button);
+        }
         page.live().tick();
         check(h, tab(h, jei.source.find(ask(Items.GOLD_INGOT), true, book), "testmod:press").count() == 1, "gold goes into one");
         check(h, tab(h, jei.source.find(Ask.of(new FluidStack(Fluids.LAVA, 1)), true, book), "testmod:press").count() == 1, "lava goes into one");

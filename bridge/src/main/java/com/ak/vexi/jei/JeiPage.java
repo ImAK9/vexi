@@ -99,8 +99,10 @@ final class JeiPage implements Source.Live {
 
     @Override
     public boolean press(double mx, double my, InputConstants.Key key, int modifiers, boolean down) {
+        boolean click = down && key.getType() == InputConstants.Type.MOUSE;
+        if (click && key.getValue() <= 1 && thing(mx, my).isPresent()) return false;   // JEI says yes to every click on a page, but what lies in a slot comes first
         // JEI calls it simulated when a button goes down, and real when it comes up; a key is real at once
-        return guard(() -> layout.getInputHandler().handleInput(mx, my, new Input(key, modifiers, down && key.getType() == InputConstants.Type.MOUSE)));
+        return guard(() -> layout.getInputHandler().handleInput(mx, my, new Input(key, modifiers, click)));
     }
 
     @Override
