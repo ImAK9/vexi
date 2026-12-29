@@ -3,6 +3,7 @@ package com.ak.vexi.loader;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.client.ViewerClient;
 import com.ak.vexi.find.Finds;
+import com.ak.vexi.net.CraftSteps;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -40,6 +41,7 @@ public final class VexiClient implements ClientModInitializer {
         });
         ClientTooltipComponentCallback.EVENT.register(t -> pictures.containsKey(t.getClass()) ? pictures.get(t.getClass()).apply(t) : null);
         HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS, Viewer.id("pinned"), (g, time) -> ViewerClient.pinned(g));
+        ClientPlayNetworking.registerGlobalReceiver(CraftSteps.Crafted.TYPE, (crafted, context) -> CraftSteps.Crafted.listener.accept(crafted));
         ClientPlayNetworking.registerGlobalReceiver(Finds.TYPE, (finds, context) -> Finds.listener.accept(finds));
         // Only a server knows which forms of recipes it will send, but it asks first which ones we take: all. Our own world's server said it already.
         ClientConfigurationConnectionEvents.INIT.register((connection, client) -> {

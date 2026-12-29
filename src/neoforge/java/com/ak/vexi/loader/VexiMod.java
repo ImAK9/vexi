@@ -2,6 +2,7 @@ package com.ak.vexi.loader;
 
 import com.ak.vexi.Viewer;
 import com.ak.vexi.find.Finds;
+import com.ak.vexi.net.CraftSteps;
 import com.ak.vexi.net.FillGrid;
 import com.ak.vexi.net.FillSlots;
 import com.ak.vexi.net.TakeItem;
@@ -27,6 +28,8 @@ public final class VexiMod {
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").optional().playToServer(FillGrid.TYPE, FillGrid.STREAM_CODEC, from(FillGrid::receive))
                 .playToServer(FillSlots.TYPE, FillSlots.STREAM_CODEC, from(FillSlots::receive))
                 .playToServer(TakeItem.TYPE, TakeItem.STREAM_CODEC, from(TakeItem::receive))
+                .playToServer(CraftSteps.TYPE, CraftSteps.STREAM_CODEC, from(CraftSteps::receive))
+                .playToClient(CraftSteps.Crafted.TYPE, CraftSteps.Crafted.STREAM_CODEC, (crafted, context) -> CraftSteps.Crafted.listener.accept(crafted))
                 .playToClient(Finds.TYPE, Finds.STREAM_CODEC, (finds, context) -> Finds.listener.accept(finds)));
         Viewer.start();
         if (!FMLEnvironment.isProduction() && Viewer.class.getResource("/data/vexi/structure/test/floor.nbt") != null) NeoTests.register(modBus);   // not in the jar, which other mods' dev runs load

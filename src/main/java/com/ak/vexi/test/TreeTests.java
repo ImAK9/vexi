@@ -5,6 +5,7 @@ import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.tree.Chain;
 import com.ak.vexi.tree.Pin;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
@@ -123,6 +124,21 @@ final class TreeTests {
         ItemStack worn = new ItemStack(Items.SHEARS);
         worn.setDamageValue(9);
         same(h, Thing.of(worn), t(Items.SHEARS), "worn shears");
+    }
+
+    /** What one click crafts: what an earlier step makes goes into the next. */
+    static void chain(GameTestHelper h) {
+        Ways ways = ways(BookTests.game(h));
+        same(h, links(ways, m -> true, pool(Items.SUGAR_CANE, 80, Items.LEATHER, 24, Items.OAK_LOG, 12)), "oak_planks 12 48, paper 24 72, book 24 24, bookshelf 8 8", "with all there");
+        same(h, links(ways, m -> true, pool(Items.SUGAR_CANE, 20, Items.LEATHER, 24, Items.OAK_LOG, 12)), "oak_planks 12 48, paper 6 18, book 6 6, bookshelf 2 2", "with little sugar cane");
+        same(h, links(ways, m -> !m.thing.equals(t(Items.BOOK)), pool(Items.SUGAR_CANE, 80, Items.LEATHER, 24, Items.OAK_LOG, 12)), "oak_planks 12 48, paper 24 72", "where books can not be crafted");
+        same(h, links(ways, m -> true, pool(Items.BOOKSHELF, 8, Items.OAK_LOG, 12)), "", "with nothing left to do");
+        same(h, links(ways, m -> true, new Pool()), "", "with nothing");
+    }
+
+    private static String links(Ways ways, java.util.function.Predicate<Plan.Make> can, Pool carried) {
+        Trees trees = trees(Items.BOOKSHELF, 8);
+        return Chain.of(plan(trees, ways, carried).makes, can, trees::pick, carried, 256).links().stream().map(l -> l.make().thing.id().getPath() + " " + l.runs() + " " + l.count()).collect(Collectors.joining(", "));
     }
 
     /** What a grey + says, and where the + finds a step's recipe. */

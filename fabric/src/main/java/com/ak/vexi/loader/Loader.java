@@ -4,6 +4,7 @@ import com.ak.vexi.api.FluidStack;
 import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
@@ -96,6 +97,11 @@ public final class Loader {
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, data, worked) -> {
             if (worked) synced.accept(server, null);
         });
+    }
+
+    /** After each of the server's ticks. */
+    public static void ticks(Runnable what) {
+        ServerTickEvents.END_SERVER_TICK.register(server -> what.run());
     }
 
     /** A player nobody plays, for the tests. */

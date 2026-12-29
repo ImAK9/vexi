@@ -1,6 +1,8 @@
 package com.ak.vexi;
 
 import com.ak.vexi.find.Finder;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.net.CraftSteps;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -23,6 +25,7 @@ public final class Viewer {
     /** Called by the loader's own class. */
     public static void start() {
         Finder.register();
+        Loader.ticks(CraftSteps::tick);
     }
 
     public static Identifier id(String path) {

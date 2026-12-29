@@ -22,6 +22,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmokerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -91,6 +92,7 @@ public record FillGrid(int menu, ResourceKey<Recipe<?>> recipe, int times) imple
         var holder = player.level().recipeAccess().byKey(recipe).orElse(null);
         if (holder == null || !fits(open, holder.value())) return false;
         if (player.level().getGameRules().get(GameRules.LIMITED_CRAFTING) && !player.getRecipeBook().contains(recipe)) return false;
+        if (open instanceof AbstractCraftingMenu crafting && holder.value() instanceof CraftingRecipe r && Grid.hasTool(r)) return tool(crafting, r, player);
         grid.handlePlacement(times <= 0, player.isCreative(), holder, player.level(), player.getInventory());
         for (int laid = laid(open); times > 1 && laid > 0 && laid < times; ) {   // the game adds one more each time
             grid.handlePlacement(false, player.isCreative(), holder, player.level(), player.getInventory());
@@ -101,6 +103,18 @@ public record FillGrid(int menu, ResourceKey<Recipe<?>> recipe, int times) imple
         if (open instanceof AbstractCraftingMenu crafting) result(crafting);
         open.broadcastChanges();
         return true;
+    }
+
+    /** The game's recipe book takes no worn tool, and only as many of the rest as fit on it. */
+    private boolean tool(AbstractCraftingMenu open, CraftingRecipe r, ServerPlayer player) {
+        int want = times <= 0 ? 64 : times;
+        if (times == 1 && r.matches(CraftingInput.of(open.getGridWidth(), open.getGridHeight(), open.getInputGridSlots().stream().map(Slot::getItem).toList()), player.level()))   // one more, as the game does
+            want = 1 + open.getInputGridSlots().stream().map(Slot::getItem).filter(s -> !s.isEmpty() && !Grid.stays(s)).mapToInt(ItemStack::getCount).min().orElse(0);
+        Grid grid = new Grid(open, player);
+        Grid.Laid laid = grid.lay(r, List.of(), Math.min(want, 64), false);
+        if (laid == null) return false;
+        List<FillSlots.Put> puts = grid.puts(laid.cells(), laid.times());
+        return grid.fits(puts, ItemStack.EMPTY, 0) && new FillSlots(menu, puts).apply(player);
     }
 
     /** Mods with a result slot of their own (FastWorkbench) do not show what the game finds after laying out, only what a change in the grid brings, so it is found again. */

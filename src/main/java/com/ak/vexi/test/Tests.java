@@ -64,6 +64,12 @@ final class Tests {
         add("fill_so_many", FillTests::fillsSome);
         add("fill_refuses", FillTests::refuses);
         add("fill_never_loses_items", FillTests::losesNothing);
+        add("craft_steps", CraftTests::chain);
+        add("craft_steps_give_back", CraftTests::givesBack);
+        add("craft_steps_need_room", CraftTests::room);
+        add("craft_steps_refuse", CraftTests::refuses);
+        add("craft_steps_choose", CraftTests::chooses);
+        add("tree_steps_that_can_be_crafted", TreeTests::chain);
         add("tree_costs", TreeTests::costs);
         add("tree_with_what_is_there", TreeTests::have);
         add("tree_steps_find_their_recipe", TreeTests::steps);

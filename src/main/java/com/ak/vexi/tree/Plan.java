@@ -307,7 +307,7 @@ public final class Plan {
         spare.add(n.thing, made - needed);
     }
 
-    private static List<Thing> first(Thing first, List<Thing> any) {
+    static List<Thing> first(Thing first, List<Thing> any) {
         if (any.getFirst().equals(first)) return any;
         List<Thing> all = new ArrayList<>(any);
         all.remove(first);
