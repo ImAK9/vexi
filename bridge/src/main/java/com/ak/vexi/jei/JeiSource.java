@@ -22,7 +22,6 @@ import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocus;
 import mezz.jei.api.recipe.IFocusFactory;
 import mezz.jei.api.recipe.IFocusGroup;
@@ -52,7 +51,6 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidInstance;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -156,7 +154,7 @@ final class JeiSource implements Source {
         List<IFocus<?>> focuses = new ArrayList<>();
         for (RecipeIngredientRole role : roles(uses)) {
             if (!ask.stack().isEmpty()) focuses.add(jei.focuses.createFocus(role, VanillaTypes.ITEM_STACK, ask.stack()));
-            if (ask.fluid() != Fluids.EMPTY) focuses.add(jei.focuses.createFocus(role, NeoForgeTypes.FLUID_STACK, new FluidStack(ask.fluid(), FluidInstance.BUCKET_VOLUME)));
+            if (ask.fluid() != Fluids.EMPTY) focuses.add(jei.focuses.createFocus(role, Liquids.TYPE, Liquids.theirs(new FluidStack(ask.fluid(), Liquids.BUCKET))));
         }
         return focuses.isEmpty() ? List.of() : find(focuses, book);
     }
@@ -252,7 +250,7 @@ final class JeiSource implements Source {
             };
             if (s.isEmpty() || role == Slot.Role.SHOWN) continue;
             List<ItemStack> items = s.getItemStacks().filter(i -> !i.isEmpty()).toList();
-            FluidStack fluid = s.getIngredients(NeoForgeTypes.FLUID_STACK).filter(f -> !f.isEmpty()).findFirst().orElse(FluidStack.EMPTY);
+            FluidStack fluid = s.getIngredients(Liquids.TYPE).map(Liquids::ours).filter(f -> !f.isEmpty()).findFirst().orElse(FluidStack.EMPTY);
             if (items.isEmpty() && fluid.isEmpty()) {
                 if (role == Slot.Role.IN) return null;
                 continue;
@@ -520,7 +518,7 @@ final class JeiSource implements Source {
             Slot by = page.slots().stream().filter(s -> s.role() == Slot.Role.OUT && !s.isEmpty()).findFirst().or(() -> page.slots().stream().filter(s -> s.role() == Slot.Role.IN && !s.isEmpty()).findFirst()).orElse(null);
             if (by == null) return Optional.empty();
             RecipeIngredientRole role = by.role() == Slot.Role.OUT ? RecipeIngredientRole.OUTPUT : RecipeIngredientRole.INPUT;
-            IFocus<?> focus = by.fluid().isEmpty() ? jei.focuses.createFocus(role, VanillaTypes.ITEM_STACK, by.items().getFirst()) : jei.focuses.createFocus(role, NeoForgeTypes.FLUID_STACK, by.fluid());
+            IFocus<?> focus = by.fluid().isEmpty() ? jei.focuses.createFocus(role, VanillaTypes.ITEM_STACK, by.items().getFirst()) : jei.focuses.createFocus(role, Liquids.TYPE, Liquids.theirs(by.fluid()));
             return jei.recipes.createRecipeLookup(category.getRecipeType()).limitFocus(List.of(focus)).includeHidden().get().filter(r -> r instanceof RecipeHolder<?> h && h.id().equals(key)).findFirst().map(r -> (Object) r);
         }).orElse(null);
     }

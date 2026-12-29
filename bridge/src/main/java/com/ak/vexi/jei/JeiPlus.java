@@ -9,7 +9,6 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
@@ -172,7 +171,7 @@ final class JeiPlus {
 
     private static boolean same(IRecipeSlotView theirs, Slot ours) {
         if ((theirs.getRole() == RecipeIngredientRole.OUTPUT) != (ours.role() == Slot.Role.OUT)) return false;
-        if (!ours.fluid().isEmpty()) return theirs.getIngredients(NeoForgeTypes.FLUID_STACK).anyMatch(f -> f.is(ours.fluid().getFluid()));
+        if (!ours.fluid().isEmpty()) return theirs.getIngredients(Liquids.TYPE).anyMatch(f -> Liquids.ours(f).getFluid() == ours.fluid().getFluid());
         ItemStack first = theirs.getItemStacks().filter(s -> !s.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
         return !first.isEmpty() && ours.items().stream().anyMatch(s -> s.is(first.getItem()));
     }
@@ -224,7 +223,7 @@ final class JeiPlus {
         List<IRecipeSlotView> all = new ArrayList<>();
         for (Slot s : page.slots()) {
             List<ITypedIngredient<?>> things = new ArrayList<>();
-            if (!s.fluid().isEmpty()) ingredients.createTypedIngredient(NeoForgeTypes.FLUID_STACK, s.fluid(), false).ifPresent(things::add);
+            if (!s.fluid().isEmpty()) ingredients.createTypedIngredient(Liquids.TYPE, Liquids.theirs(s.fluid()), false).ifPresent(things::add);
             else for (ItemStack i : s.items()) ingredients.createTypedIngredient(VanillaTypes.ITEM_STACK, i, false).ifPresent(things::add);
             all.add(new Own(things, switch (s.role()) {
                 case IN -> RecipeIngredientRole.INPUT;

@@ -10,7 +10,6 @@ import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.gui.handlers.IGuiProperties;
 import mezz.jei.api.ingredients.ITypedIngredient;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -40,7 +39,7 @@ final class ScreenTests {
             boolean item = thing.getType() == VanillaTypes.ITEM_STACK;
             if (item && thing.getItemStack().orElseThrow().is(Items.DIRT)) return List.of();
             if (item && thing.getItemStack().orElseThrow().is(Items.LAVA_BUCKET)) return List.of();
-            if (!item && thing.getType() != NeoForgeTypes.FLUID_STACK) return List.of();
+            if (!item && thing.getType() != Liquids.TYPE) return List.of();
             return List.of(new Target<>() {
                 @Override
                 public Rect2i getArea() {
@@ -49,7 +48,7 @@ final class ScreenTests {
 
                 @Override
                 public void accept(I got) {
-                    heard.add("got " + (got instanceof ItemStack s ? s.getItem() : net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(((net.neoforged.neoforge.fluids.FluidStack) got).getFluid())));
+                    heard.add("got " + (got instanceof ItemStack s ? s.getItem() : net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(Liquids.ours(Liquids.TYPE.getCastIngredient(got)).getFluid())));
                 }
             });
         }
@@ -219,8 +218,8 @@ final class ScreenTests {
             return null;
         }), jei.source);
         check(h, told.containsAll(List.of("setRecipesGui", "setIngredientListOverlay", "setIngredientFilter", "setBookmarkOverlay")) && told.size() == 4, "all of them are VEXI's: " + told);
-        check(h, JeiGui.as(ask(Items.CLOCK), VanillaTypes.ITEM_STACK).is(Items.CLOCK) && JeiGui.as(ask(Items.CLOCK), NeoForgeTypes.FLUID_STACK) == null && JeiGui.as(null, VanillaTypes.ITEM_STACK) == null, "an item is an item");
-        check(h, JeiGui.as(ask(Items.LAVA_BUCKET), NeoForgeTypes.FLUID_STACK).getAmount() == 1000, "a bucket is a liquid too");
+        check(h, JeiGui.as(ask(Items.CLOCK), VanillaTypes.ITEM_STACK).is(Items.CLOCK) && JeiGui.as(ask(Items.CLOCK), Liquids.TYPE) == null && JeiGui.as(null, VanillaTypes.ITEM_STACK) == null, "an item is an item");
+        check(h, Liquids.ours(JeiGui.as(ask(Items.LAVA_BUCKET), Liquids.TYPE)).getAmount() == 1000, "a bucket is a liquid too");
     }
 
     static void list(GameTestHelper h) {
