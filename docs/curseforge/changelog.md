@@ -6,7 +6,7 @@
 **Changed**
 - Cleaner list of trees
 - Machines beside a recipe stand in slots
-- Trees make sticks from planks, not bamboo
+- Trees use planks for sticks first, you can still pick bamboo
 
 **Fixed**
 - The same recipe from two mods was shown twice
