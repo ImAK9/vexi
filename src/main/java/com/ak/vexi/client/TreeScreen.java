@@ -5,6 +5,7 @@ import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.tree.Chain;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
@@ -30,6 +31,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +51,8 @@ import java.util.function.Consumer;
  * dragged and zoomed as EMI's is; the materials, how many there are and are needed; the steps, what to make one after another; or the factory, which machines make so many each minute.
  */
 final class TreeScreen extends Screen {
+    /** Where the ground of the list starts. */
+    private static final int LIST = 33;
     static final int GREEN = 0xFF3E9B35, GREEN_TEXT = 0xFF2F7A28, AMBER = 0xFFD08A18, AMBER_TEXT = 0xFF9A5F00, CARD = 0xFFD9D9D9, CHOSEN = 0xFFE4E4E4, GREY_TEXT = 0xFF8B8B8B;
     private static final int TOP = 58, NAME = 58, ROW = 19, MOST = 5;
 
@@ -119,6 +124,10 @@ final class TreeScreen extends Screen {
     /** A line of steps: how many things that go in show, the gap before the machine, whether its name stands there, and whether the product's is small. */
     private int most, gap;
     private boolean named, tight;
+    /** What the button above the steps crafts now. */
+    private Chain chain = Chain.NONE;
+    /** That button shows, as something here is made in a crafting table. */
+    private boolean hasCraft;
     /** The line whose + the mouse is on. */
     private @Nullable Spot plus;
     /** What the + of a step does in the window behind, asked when it is in sight; null for no +. */
@@ -430,20 +439,21 @@ final class TreeScreen extends Screen {
     // ---- where things are ----
 
     private void list() {
-        int room = listWidth() - 12, y = 7 + 28;
+        int room = listWidth() - 12, y = LIST + 2;
         List<Row> all = new ArrayList<>();
         for (Trees.Group g : MyTrees.trees.groups) {
             if (g != MyTrees.trees.groups.getFirst()) {
                 y += 5;
-                var name = font.split(Component.literal(g.name), room - 20);
+                var name = font.split(Component.literal(g.name), room - 22);
                 all.add(new Row(g, null, name, y, name.size() * 10 + 1));
-                y += name.size() * 10 + 1;
+                y += name.size() * 10 + 2;
             }
             if (g.folded) continue;
             for (Trees.Tree t : g.trees) {
-                var name = font.split(Component.literal(t.title()), room - 28 - font.width(number(t.count)));
-                all.add(new Row(g, t, name, y, name.size() * 10 + 10));
-                y += name.size() * 10 + 11;
+                var name = font.split(Component.literal(t.count == 1 ? t.title() : number(t.count) + " " + t.title()), room - 27);   // as in the tree's boxes
+                int high = Math.max(24, name.size() * 10 + 11);
+                all.add(new Row(g, t, name, y, high));
+                y += high + 2;
             }
         }
         rows = all;
@@ -452,7 +462,7 @@ final class TreeScreen extends Screen {
     }
 
     private int listBottom() {
-        return height - 6 - 22;
+        return height - 6 - 24;
     }
 
     private void scroll(int by) {
@@ -513,6 +523,9 @@ final class TreeScreen extends Screen {
                 y += ROW;
             }
         } else if (view() == View.STEPS) {
+            chain = Crafts.isThere() ? Crafts.chain(menu(), makes, owned) : Chain.NONE;
+            hasCraft = Crafts.isThere() && makes.stream().anyMatch(m -> Crafts.fits(m, 3, 3));
+            if (hasCraft) y = 20;
             layStep(MOST, 16, true, false);
             // no name is cut: first the machines' go, as they show on hover, then it gets narrower
             if (stepWidth() > wide) layStep(MOST, 16, false, false);
@@ -732,7 +745,7 @@ final class TreeScreen extends Screen {
     }
 
     private @Nullable Row row(double mx, double my) {
-        if (mx < 10 || mx >= listWidth() + 2 || my < 31 || my >= listBottom()) return null;
+        if (mx < 10 || mx >= listWidth() + 2 || my < LIST + 1 || my >= listBottom()) return null;
         for (Row r : rows) if (my >= r.y - scrolled && my < r.y - scrolled + r.h) return r;
         return null;
     }
@@ -746,7 +759,7 @@ final class TreeScreen extends Screen {
     }
 
     private boolean onNewGroup(double mx, double my) {
-        return over(mx, my, 10, height - 24, listWidth() - 8, 15);
+        return over(mx, my, 10, height - 27, listWidth() - 8, 16);
     }
 
     /** How many of the tree's thing, or how many the factory makes each minute. */
@@ -762,6 +775,55 @@ final class TreeScreen extends Screen {
 
     private boolean onAmount(double mx, double my) {
         return MyTrees.shown != null && over(mx, my, right() - 10 - amountWidth(), 12, amountWidth(), 18);
+    }
+
+    // ---- crafting all steps ----
+
+    private @Nullable AbstractContainerMenu menu() {
+        return parent instanceof AbstractContainerScreen<?> c ? c.getMenu() : null;
+    }
+
+    private static Component craftWord() {
+        return Component.translatable(Crafts.isBusy() ? "vexi.craft.stop" : "vexi.craft.all");
+    }
+
+    private int craftWidth() {
+        return font.width(craftWord()) + 14;
+    }
+
+    private boolean onCraft(double mx, double my) {
+        return factory == null && view() == View.STEPS && !spots.isEmpty() && hasCraft && inOpen(mx, my) && over(inX(mx), inY(my), -wide / 2, -4, craftWidth(), 15);
+    }
+
+    private void drawCraft(GuiGraphicsExtractor g, boolean on) {
+        int x = -wide / 2, w = craftWidth();
+        boolean can = Crafts.isBusy() || !chain.links().isEmpty();
+        if (can) g.fill(x, -4, x + w, 11, on ? Draw.LIGHT : CHOSEN);
+        g.outline(x, -4, w, 15, can ? Draw.MID : Draw.LINE);
+        g.text(font, craftWord(), x + 7, 0, can ? Draw.TEXT : GREY_TEXT, false);
+        if (!Crafts.isBusy() && Crafts.isFull()) g.text(font, Component.translatable("vexi.craft.full"), x + w + 8, 0, AMBER_TEXT, false);
+    }
+
+    private List<Component> craftTip() {
+        if (chain.links().isEmpty()) {
+            boolean table = menu() instanceof AbstractCraftingMenu c && c.getGridWidth() >= 3 && c.getGridHeight() >= 3;
+            return List.of(Component.translatable(table ? "vexi.craft.none" : "vexi.craft.table"));
+        }
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("vexi.craft.now"));
+        List<Chain.Link> all = chain.links();
+        int show = all.size() > 9 ? 8 : all.size();
+        for (Chain.Link l : all.subList(0, show)) lines.add(count(l.make().thing, l.count(), true).copy().withStyle(ChatFormatting.GRAY));
+        if (show < all.size()) lines.add(Component.translatable("vexi.pin.more", all.size() - show).withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    /** The tree stays open, so its steps can be seen getting done. */
+    private void craft() {
+        if (!(menu() instanceof AbstractCraftingMenu grid) || !Crafts.isBusy() && chain.links().isEmpty()) return;
+        sound();
+        if (Crafts.isBusy()) Crafts.stop(grid.containerId);
+        else Crafts.start(grid, chain);
     }
 
     private int chestsWidth() {
@@ -807,7 +869,7 @@ final class TreeScreen extends Screen {
         g.pose().translate((float) offX, (float) offY);
         Spot under = free ? spot(mx, my) : null;
         plus = under != null && !far && onPlus(under, mx, my) ? under : null;
-        boolean onChests = free && !far && onChests(mx, my);
+        boolean onChests = free && !far && onChests(mx, my), onCraft = free && !far && onCraft(mx, my);
         open(g, under, now);
         if (spread == null && factory == null && view() == View.MATERIALS && !plan.costs.isEmpty() && !Chests.isEmpty()) {
             int x = -wide / 2, w = chestsWidth();
@@ -816,10 +878,11 @@ final class TreeScreen extends Screen {
             Draw.small(g, CHEST, x + 3, -1, now);
             g.text(font, CHESTS, x + 15, 0, MyTrees.trees.chests ? Draw.TEXT : GREY_TEXT, false);
         }
+        if (factory == null && view() == View.STEPS && !spots.isEmpty() && hasCraft) drawCraft(g, onCraft);
         g.pose().popMatrix();
         g.disableScissor();
         if (spots.isEmpty()) {
-            Component none = Component.translatable(MyTrees.trees.all().isEmpty() ? "vexi.tree.none" : factory != null && !counted.isEmpty() ? "vexi.factory.none" : "vexi.tree.none_active");
+            Component none = Component.translatable(MyTrees.trees.all().isEmpty() ? "vexi.tree.none" : factory != null && !counted.isEmpty() ? "vexi.factory.none" : counted.isEmpty() ? "vexi.tree.none_active" : "vexi.tree.nothing_left");
             int y = height / 2 - 10;
             for (var l : font.split(none, openWidth() - 30)) {
                 g.text(font, l, (int) originX() - font.width(l) / 2, y, Draw.SOFT, false);
@@ -843,6 +906,7 @@ final class TreeScreen extends Screen {
             popup.draw(g, mx, my, now);
             if (edit != null) edit.extractRenderState(g, mx, my, a);
         } else if (onChests) lines(g, List.of(Component.translatable(MyTrees.trees.chests ? "vexi.tree.chests_tip" : "vexi.tree.chests_off_tip"), Component.translatable("vexi.tree.chests_seen")), mx, my);
+        else if (onCraft && !Crafts.isBusy()) lines(g, craftTip(), mx, my);
         else if (under != null && !far) tip(g, under, mx, my);
     }
 
@@ -1085,16 +1149,15 @@ final class TreeScreen extends Screen {
     private void list(GuiGraphicsExtractor g, int mx, int my, long now) {
         boolean free = popup == null;
         int w = listWidth(), x = 13, end = w - 1;
-        if (MyTrees.shown == null) chosen(g, 10, w - 8);
-        else if (free && onMaterials(mx, my)) g.fill(12, 10, w, 30, 0x40FFFFFF);
+        card(g, 10, 10, w - 8, 20, MyTrees.shown == null, free && onMaterials(mx, my));
         BOOK.draw(g, x, 12, now);
         g.text(font, Component.translatable("vexi.tree.all"), x + 19, 16, Draw.TEXT, false);
-        g.fill(x, 32, end, 33, Draw.LINE);
-        g.enableScissor(8, 33, w + 4, listBottom());
+        Draw.canvas(g, 10, LIST, w - 8, listBottom() + 1 - LIST);
+        g.enableScissor(11, LIST + 1, w + 1, listBottom());
         Row over = free ? row(mx, my) : null;
         for (Row r : rows) {
             int y = r.y - scrolled;
-            if (y + r.h < 33 || y > listBottom()) continue;
+            if (y + r.h < LIST || y > listBottom()) continue;
             if (r.tree == null) {
                 int c = r.group.aside ? GREY_TEXT : Draw.SOFT;
                 for (int i = 0; i < 3; i++) {
@@ -1107,39 +1170,40 @@ final class TreeScreen extends Screen {
             }
             boolean aside = r.tree.aside || r.group.aside;
             int c = aside ? GREY_TEXT : Draw.TEXT;
-            if (r.tree == MyTrees.shown) chosen(g, y, r.h);
-            else if (over == r) g.fill(12, y, w, y + r.h, 0x40FFFFFF);
-            icon(r.tree.thing, g, x + 1, y + (r.h - 16) / 2, now);
-            for (int i = 0; i < r.name.size(); i++) g.text(font, r.name.get(i), x + 20, y + 3 + i * 10, c, false);
-            String n = number(r.tree.count);
-            g.text(font, n, end - 1 - font.width(n), y + 3, c, false);
+            card(g, 12, y, w - 12, r.h, r.tree == MyTrees.shown, over == r);
+            int at = y + (r.h - 18) / 2;
+            Draw.slot(g, x + 1, at, 18);
+            icon(r.tree.thing, g, x + 2, at + 1, now);
+            boolean naming = edit != null && edit.getX() == 33 && edit.getY() == y + 1;
+            for (int i = 0; i < r.name.size() && !naming; i++) g.text(font, r.name.get(i), x + 22, y + 4 + i * 10, c, false);
             if (aside) {
                 g.nextStratum();
-                g.fill(x + 1, y + (r.h - 16) / 2, x + 17, y + (r.h + 16) / 2, 0x90C6C6C6);
+                g.fill(x + 2, at + 1, x + 18, at + 17, 0x908B8B8B);
                 if (r.tree.aside && !r.group.aside) pause(g, end - 6, y + r.h - 9);
                 continue;
             }
             float part = ready.getOrDefault(r.tree, 0F);
-            int bar = end - x - 21;
-            g.fill(x + 20, y + r.h - 6, x + 20 + bar, y + r.h - 4, 0xFF9C9C9C);
-            if (part > 0) g.fill(x + 20, y + r.h - 6, x + 20 + Math.max(1, (int) (bar * part)), y + r.h - 4, part >= 1 ? GREEN : AMBER);
+            int bar = end - x - 24, low = y + r.h - 7;
+            g.fill(x + 22, low, x + 22 + bar, low + 3, 0xFFA8A8A8);
+            if (part > 0) g.fill(x + 22, low, x + 22 + Math.max(1, (int) (bar * part)), low + 3, part >= 1 ? GREEN : AMBER);
         }
         if (held != null && far) {
             Row at = row(mx, my);
             if (at != null) g.fill(12, at.tree == null ? at.y + at.h - scrolled : at.y - scrolled - 1, w, at.tree == null ? at.y + at.h + 1 - scrolled : at.y - scrolled, 0xFF404040);
         }
         g.disableScissor();
-        g.text(font, Component.translatable("vexi.tree.new_group_short"), x, height - 20, free && onNewGroup(mx, my) ? Draw.TEXT : Draw.SOFT, false);
+        Component group = Component.translatable("vexi.tree.new_group_short");
+        card(g, 10, height - 27, w - 8, 16, false, free && onNewGroup(mx, my));
+        g.text(font, group, 10 + (w - 8 - font.width(group)) / 2, height - 23, Draw.TEXT, false);
         if (listed > listBottom()) {   // where in it one is
-            int track = listBottom() - 35, bar = Math.max(8, track * track / Math.max(1, listed - 27)), top = 35 + (track - bar) * scrolled / Math.max(1, listed + 6 - listBottom());
-            g.fill(w + 1, top, w + 2, top + bar, Draw.MID);
+            int track = listBottom() - LIST - 2, bar = Math.max(8, track * track / Math.max(1, listed - LIST + 6)), top = LIST + 1 + (track - bar) * scrolled / Math.max(1, listed + 6 - listBottom());
+            g.fill(w, top, w + 1, top + bar, Draw.DARK);
         }
     }
 
-    private void chosen(GuiGraphicsExtractor g, int y, int h) {
-        int high = y == 10 ? 20 : h;
-        g.fill(12, y, listWidth(), y + high, CHOSEN);
-        g.outline(12, y, listWidth() - 12, high, Draw.MID);
+    /** A box of the list; the one whose tree is open is white with a dark edge, as the finished thing in a tree is. */
+    private static void card(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean open, boolean hot) {
+        Draw.box(g, x, y, w, h, open ? Draw.TEXT : Draw.MID, open ? Draw.WHITE : hot ? CHOSEN : CARD);
     }
 
     private static void pause(GuiGraphicsExtractor g, int x, int y) {
@@ -1483,7 +1547,7 @@ final class TreeScreen extends Screen {
 
     private void rename(Trees.Tree tree) {
         Row r = rowOf(tree);
-        if (r != null) edit(32, r.y - scrolled + 1, listWidth() - 34, tree.title(), name -> {
+        if (r != null) edit(33, r.y - scrolled + 1, listWidth() - 36, tree.title(), name -> {
             tree.name = name.equals(tree.thing.name().getString()) ? "" : name;
             changed(tree);
         });
@@ -1645,7 +1709,7 @@ final class TreeScreen extends Screen {
 
     /** Before the tree it is dropped on, first in a group on whose name it is, last of all below. */
     private void drop(Trees.Tree tree, double mx, double my) {
-        if (mx >= left() || my < 33 || my >= listBottom()) return;
+        if (mx >= left() || my < LIST + 1 || my >= listBottom()) return;
         Row at = row(mx, my);
         if (at == null && my < listed - scrolled) return;   // between two
         Trees.Group to = at == null ? MyTrees.trees.groups.getLast() : at.group;
@@ -1726,6 +1790,10 @@ final class TreeScreen extends Screen {
                 MyTrees.save();
                 list();
             }
+            return;
+        }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && onCraft(mx, my)) {
+            craft();
             return;
         }
         if (button == InputConstants.MOUSE_BUTTON_LEFT && onChests(mx, my)) {

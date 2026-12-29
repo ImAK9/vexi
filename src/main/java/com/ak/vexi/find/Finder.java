@@ -3,6 +3,7 @@ package com.ak.vexi.find;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.book.Fuels;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.net.CraftSteps;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -26,7 +27,10 @@ public final class Finder {
     private Finder() {}
 
     public static void register() {
-        Loader.server(Finder::start, () -> finds = null, (server, player) -> {
+        Loader.server(Finder::start, () -> {
+            finds = null;
+            CraftSteps.stop();
+        }, (server, player) -> {
             if (player == null || finds == null) start(server);
             var now = finds;
             now.thenAcceptAsync(found -> {
