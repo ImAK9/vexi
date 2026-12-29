@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s，每个约 %s 个方块",
   "vexi.size": "每个矿脉约 %s 个方块",
   "vexi.in_a_stack": "一组 %s 个，可能有多组",
+  "vexi.click_inside": "点击查看全部内容",
   "vexi.only_in": "仅在 %s",
   "vexi.only_in_biomes": "仅在 %s 种生物群系",
   "vexi.chance": "%s 几率",

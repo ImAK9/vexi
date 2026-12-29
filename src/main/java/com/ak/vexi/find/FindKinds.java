@@ -30,6 +30,9 @@ public final class FindKinds {
         }
     }
 
+    /** The likeliest first, those without a number last. */
+    private static final Comparator<Given> BEST = Comparator.comparing((Given g) -> g.loot.is(Finds.UNSURE)).thenComparing(g -> -g.chance());
+
     /** Above this height the overworld is only mountains. */
     private static final int PLAINS = 128;
 
@@ -63,7 +66,7 @@ public final class FindKinds {
         List<Given> all = new ArrayList<>();
         for (Finds.Source s : finds.sources()) if (s.where() == where) for (Finds.Loot l : s.loot()) all.add(new Given(s, l));
         if (all.isEmpty()) return;
-        all.sort(Comparator.comparing((Given g) -> g.loot.is(Finds.UNSURE)).thenComparing(g -> -g.chance()));   // the best first, those without a number last
+        all.sort(BEST);
         kinds.add(new Kind<>(Viewer.id(id), Component.translatable(title), icon, List.of(), all, where == Finds.Where.CHEST ? FindKinds::chest : FindKinds::drop, g -> null));
     }
 
@@ -215,6 +218,23 @@ public final class FindKinds {
         if (count != null) tip.add(Component.translatable("vexi.in_a_stack", count));
         return Page.listed(new Page.Row(name, Component.literal(count == null ? "1" : count), Component.literal(unsure ? "?" : percent(g.chance())), tip),
                 new Page.From(Component.translatable("vexi.in_chests"), name), List.of(Slot.item(Slot.Role.OUT, g.loot.item())));
+    }
+
+    /** One thing in a chest. count: null for one, chance: "?" if it is not known, note: a line for its tooltip. */
+    public record Thing(ItemStack item, @Nullable String count, String chance, @Nullable Component note) {}
+
+    /** All that can lie in one chest, the likeliest first. */
+    public record Inside(Identifier id, Component name, List<Thing> things) {}
+
+    /** What else lies in the chest this recipe is about, or null if it is about something else. */
+    public static @Nullable Inside inside(@Nullable Object recipe) {
+        if (!(recipe instanceof Given g) || g.source.where() != Finds.Where.CHEST) return null;
+        List<Thing> things = g.source.loot().stream().map(l -> new Given(g.source, l)).sorted(BEST).map(o -> {
+            boolean unsure = o.loot.is(Finds.UNSURE);
+            String count = count(o.loot.levels().getFirst());
+            return new Thing(o.loot.item(), count, unsure ? "?" : percent(o.chance()), unsure ? Component.translatable("vexi.sometimes") : count == null ? null : Component.translatable("vexi.in_a_stack", count));
+        }).toList();
+        return new Inside(g.source.id(), chest(g.source.id()), things);
     }
 
     /** The game has no names for its chests: ours for some, else the words of the loot table's own name. */

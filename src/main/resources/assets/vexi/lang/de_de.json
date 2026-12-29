@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s, je etwa %s Blöcke",
   "vexi.size": "Etwa %s Blöcke je Ader",
   "vexi.in_a_stack": "%s in einem Stapel, es können mehrere sein",
+  "vexi.click_inside": "Klicken für den ganzen Inhalt",
   "vexi.only_in": "Nur in: %s",
   "vexi.only_in_biomes": "Nur in %s Biomen",
   "vexi.chance": "%s Chance",
