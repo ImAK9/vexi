@@ -24,7 +24,6 @@ import mezz.jei.library.config.JeiConfigRegistration;
 import mezz.jei.library.plugins.vanilla.anvil.AnvilHelper;
 import mezz.jei.library.startup.JeiStarter;
 import mezz.jei.library.startup.StartData;
-import mezz.jei.neoforge.startup.ForgePluginFinder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
@@ -40,7 +39,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
 import sun.misc.Unsafe;
 
@@ -90,13 +88,13 @@ final class PackRun {
     }
 
     private static void start(ServerLevel level) {
-        client(level, FakePlayerFactory.getMinecraft(level));
+        client(level, Here.nobody(level));
         Internal.setKeyMappings((IInternalKeyMappings) Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{IInternalKeyMappings.class}, (self, m, args) -> !m.getReturnType().isInterface() || m.getReturnType() == List.class ? null
                 : Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{m.getReturnType()}, (key, k, a) -> k.getReturnType() == boolean.class ? (Object) false : null)));
         set(Internal.class, null, "textures", new Textures(null));
         IConnectionToServer server = (IConnectionToServer) Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{IConnectionToServer.class}, (self, m, args) -> m.getReturnType() == boolean.class ? (Object) true : null);
         Internal.setClientSyncedRecipes(level.recipeAccess().recipeMap());
-        List<IModPlugin> plugins = ForgePluginFinder.getModPlugins();
+        List<IModPlugin> plugins = Here.plugins();
         LOG.info("PACK {} plugins", plugins.size());
         IJeiRuntime[] got = {null};
         plugins.add(new IModPlugin() {

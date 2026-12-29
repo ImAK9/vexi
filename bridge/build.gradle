@@ -19,6 +19,7 @@ repositories {
 }
 
 sourceSets {
+    main.java.srcDir 'src/neoforge/java'   // what only NeoForge has; for Fabric see fabric/
     // the tests see all of JEI, the mod only its public part; not in the jar
     gametest {
         compileClasspath += sourceSets.main.output

@@ -3,6 +3,7 @@ package com.ak.vexi.jei;
 import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.client.Source;
+import com.ak.vexi.loader.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
@@ -11,7 +12,6 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.inputs.RecipeSlotUnderMouse;
 import mezz.jei.api.ingredients.ITypedIngredient;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.runtime.IJeiKeyMapping;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -87,7 +87,7 @@ final class JeiPage implements Source.Live {
     static @Nullable Ask ask(ITypedIngredient<?> thing) {
         var item = thing.getIngredient(VanillaTypes.ITEM_STACK);
         if (item.isPresent()) return Ask.of(item.get());
-        return thing.getIngredient(NeoForgeTypes.FLUID_STACK).map(Ask::of).orElse(null);
+        return thing.getIngredient(Liquids.TYPE).map(f -> Ask.of(Liquids.ours(f))).orElse(null);
     }
 
     @Override
@@ -143,7 +143,7 @@ final class JeiPage implements Source.Live {
 
         @Override
         public boolean is(KeyMapping mapping) {
-            return mapping.isActiveAndMatches(key);
+            return Keys.is(mapping, key);
         }
 
         @Override
