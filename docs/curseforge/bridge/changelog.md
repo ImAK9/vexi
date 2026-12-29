@@ -1,3 +1,11 @@
+## 0.2.0
+
+**Added**
+- Fabric version
+
+**Changed**
+- Needs VEXI 0.3.0 or newer
+
 ## 0.1.1
 
 **Fixed**
