@@ -270,7 +270,7 @@ final class TreeTests {
             for (int n = 1; n < sorted.length; n++) check(h, book.key(sorted[n]) == null || !book.key(sorted[n]).getNamespace().equals("minecraft") || book.key(sorted[n - 1]) != null, "another mod's recipe before the game's for " + i);
             if (sorted.length > 1) same(h, book.usualFirst(sorted, sorted[1])[0], book.key(sorted[1]) == null ? sorted[0] : sorted[1], "of the game's own the usual one first");
         }
-        check(h, ways.usual(t(Items.STICK)) != null, "no usual way for a stick");
+        same(h, ways.usual(t(Items.STICK)).id(), "minecraft:crafting|minecraft:stick", "the usual way for a stick");
     }
 
     /** Every thing of the game as a tree: none runs in a circle, all end, and what goes in is made before. */
