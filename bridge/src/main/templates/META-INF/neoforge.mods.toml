@@ -3,7 +3,7 @@ license="${mod_license}"
 
 [[mods]]
 modId="${bridge_id}"
-version="${mod_version}"
+version="${bridge_version}"
 displayName="${bridge_name}"
 authors="AK"
 iconFile="vexi_jei_icon.png"
@@ -14,7 +14,7 @@ Shows the recipe pages other mods made for JEI in VEXI, without JEI in the pack.
 [[dependencies.${bridge_id}]]
     modId="${mod_id}"
     type="required"
-    versionRange="[${mod_version},)"
+    versionRange="[${bridge_vexi_version},)"
     ordering="AFTER"
     side="CLIENT"
 
