@@ -68,6 +68,7 @@ public final class ClientBook {
             finds = f;
             stale = true;
         };
+        Crafts.register();
         ClientLoader.tags(() -> stale = true);
         ClientLoader.left(() -> {
             Chests.close();

@@ -4,13 +4,16 @@ import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.net.FillGrid;
+import com.ak.vexi.net.Grid;
 import com.ak.vexi.loader.ClientLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +29,10 @@ final class GridFiller implements Filler {
         StackedItemContents have = new StackedItemContents();
         mc.player.getInventory().fillStackedContents(have);
         grid.fillCraftSlotsStackedContents(have);
-        boolean can = have.canCraft(holder.value(), null);
+        int most = menu instanceof AbstractCraftingMenu open && holder.value() instanceof CraftingRecipe r && Grid.hasTool(r) ? new Grid(open, mc.player).most(r)
+                : have.canCraft(holder.value(), null) ? FillGrid.most(holder.value(), have) : 0;
+        boolean can = most > 0;
         return new Offer(can, Component.translatable(can ? "vexi.fill" : "vexi.fill.missing"), max -> ClientLoader.send(new FillGrid(menu.containerId, key, max)), null, null,
-                new Times(can ? FillGrid.most(holder.value(), have) : 0, times -> ClientLoader.send(new FillGrid(menu.containerId, key, times))));
+                new Times(most, times -> ClientLoader.send(new FillGrid(menu.containerId, key, times))));
     }
 }
