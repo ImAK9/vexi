@@ -22,6 +22,8 @@ What the player will see:
 - Shift fills in as many as possible, except for `KEPT` slots, which always get one set.
 - In a recipe tree's steps it fills in as many as that step needs.
 
+**Craft all** in the steps only does crafting table recipes, so your machine's steps are left to the player.
+
 VEXI has to be on the server too, or there's no + at all. The server checks `mayPickup`, `mayPlace`, stack limits and that the player really has the items, so it can't be used to dupe or cheat items in. It won't touch result slots, fake slots (`isFake`) or the player's own inventory slots.
 
 ## Doing something else

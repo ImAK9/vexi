@@ -9,6 +9,7 @@ For NeoForge and Fabric on Minecraft 26.3. Other versions have [their own branch
 - **Look up anything.** <kbd>R</kbd> shows how to make an item, <kbd>U</kbd> what it is for.
 - **Know where to find it.** Ores by height, and what chests, mobs and blocks give.
 - **See what goes into it.** <kbd>T</kbd> opens an item's tree, with what to gather and every step in order.
+- **Craft it all at once.** <kbd>Craft all</kbd> makes a tree's steps in a crafting table, from what you carry.
 - **Plan a factory.** How many machines you need for so many a minute.
 - **Keep it in sight.** Pin a tree and see what is still missing while you play.
 
