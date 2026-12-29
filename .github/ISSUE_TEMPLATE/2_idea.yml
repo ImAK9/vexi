@@ -1,0 +1,11 @@
+name: Idea
+description: Something you'd like to have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea?
+      description: If another mod does it already, a link or screenshot helps.
+    validations:
+      required: true

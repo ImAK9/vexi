@@ -1,0 +1,67 @@
+name: Bug
+description: Something is broken or looks wrong
+labels: [bug]
+body:
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Mod
+      options:
+        - VEXI
+        - VEXI JEI Bridge
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Screenshots help a lot, you can drag them in here.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can I make it happen?
+      placeholder: |
+        1. Press R on an iron ingot
+        2. Click the second tab
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      options:
+        - 26.4.1
+        - "26.4"
+        - "26.3"
+        - "26.2"
+        - 26.1.2
+        - 1.21.1
+    validations:
+      required: true
+  - type: dropdown
+    id: loader
+    attributes:
+      label: Mod loader
+      options:
+        - NeoForge
+        - Fabric
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: VEXI version
+      description: Same for the bridge, if you use it.
+      placeholder: 0.2.2, bridge 0.1.1
+    validations:
+      required: true
+  - type: input
+    id: others
+    attributes:
+      label: Modpack or other mods
+      description: Name the modpack, or the mod whose recipe it is about.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or crash report
+      description: If the game crashed, drag in the file from the crash-reports folder. If not, logs/latest.log.
