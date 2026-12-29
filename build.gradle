@@ -52,6 +52,7 @@ dependencies {
 
 // What only NeoForge has. All else is the same for every loader.
 sourceSets.main.java.srcDir 'src/neoforge/java'
+sourceSets.main.resources.srcDir 'src/neoforge/resources'
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
@@ -86,7 +87,7 @@ tasks.withType(Jar).configureEach {
 
 // The game test floor is for gradlew runGameTestServer only, not for players.
 tasks.named('jar') {
-    exclude 'data/*/structure/test/**', 'com/ak/vexi/test/**'
+    exclude 'data/*/structure/test/**', 'data/example/**', 'com/ak/vexi/test/**'
 }
 
 // What other mods compile against: only the api packages, and their source for the texts in an editor.

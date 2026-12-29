@@ -1,6 +1,8 @@
 package com.ak.vexi;
 
 import com.ak.vexi.find.Finder;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.net.CraftSteps;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -19,6 +21,7 @@ public final class Viewer {
     /** Called by the loader's own class. */
     public static void start() {
         Finder.register();
+        Loader.ticks(CraftSteps::tick);
     }
 
     public static ResourceLocation id(String path) {

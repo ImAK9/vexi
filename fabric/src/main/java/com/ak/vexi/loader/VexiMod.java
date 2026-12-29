@@ -2,6 +2,7 @@ package com.ak.vexi.loader;
 
 import com.ak.vexi.Viewer;
 import com.ak.vexi.find.Finds;
+import com.ak.vexi.net.CraftSteps;
 import com.ak.vexi.net.FillGrid;
 import com.ak.vexi.net.FillSlots;
 import com.ak.vexi.net.TakeItem;
@@ -22,6 +23,8 @@ public final class VexiMod implements ModInitializer {
         toServer(FillGrid.TYPE, FillGrid.STREAM_CODEC, FillGrid::receive);
         toServer(FillSlots.TYPE, FillSlots.STREAM_CODEC, FillSlots::receive);
         toServer(TakeItem.TYPE, TakeItem.STREAM_CODEC, TakeItem::receive);
+        toServer(CraftSteps.TYPE, CraftSteps.STREAM_CODEC, CraftSteps::receive);
+        PayloadTypeRegistry.playS2C().register(CraftSteps.Crafted.TYPE, CraftSteps.Crafted.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(Finds.TYPE, Finds.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(Parts.TYPE, Parts.STREAM_CODEC);
         Viewer.start();

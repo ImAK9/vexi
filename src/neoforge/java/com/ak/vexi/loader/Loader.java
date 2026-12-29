@@ -17,6 +17,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.fluids.FluidUtil;
@@ -67,6 +68,11 @@ public final class Loader {
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> started.accept(e.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> stopped.run());
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> synced.accept(e.getPlayerList().getServer(), e.getPlayer()));
+    }
+
+    /** After each of the server's ticks. */
+    public static void ticks(Runnable what) {
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> what.run());
     }
 
     /** A player nobody plays, for the tests. */

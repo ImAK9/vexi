@@ -45,7 +45,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
     }
 
     /** Stacks that are the same, counted together. */
-    private static final class Pile {
+    static final class Pile {
         final ItemStack stack;
         int count;
 
@@ -66,7 +66,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
     }
 
     /** What there is to lay out: what the player carries, and what lies in these slots. */
-    private static List<Pile> piles(AbstractContainerMenu menu, Player player, Iterable<Integer> slots) {
+    static List<Pile> piles(AbstractContainerMenu menu, Player player, Iterable<Integer> slots) {
         List<Pile> piles = new ArrayList<>();
         for (ItemStack s : player.getInventory().items) add(piles, s);
         for (int i : slots) add(piles, menu.getSlot(i).getItem());
