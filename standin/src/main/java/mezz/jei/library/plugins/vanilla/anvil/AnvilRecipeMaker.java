@@ -9,12 +9,10 @@ import mezz.jei.api.recipe.vanilla.IJeiAnvilRecipe;
 import mezz.jei.api.recipe.vanilla.IVanillaRecipeFactory;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.platform.IPlatformItemStackHelper;
+import mezz.jei.common.platform.IPlatformRegistry;
 import mezz.jei.common.platform.Services;
 import mezz.jei.common.util.ErrorUtil;
-import mezz.jei.common.util.RegistryUtil;
 import mezz.jei.library.util.ResourceLocationUtil;
-import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
@@ -28,7 +26,6 @@ import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Nullable;
@@ -192,8 +189,8 @@ public final class AnvilRecipeMaker {
 			List<EnchantmentData> enchantments = known.enchantments;
 			if (stack.is(Items.ENCHANTED_BOOK)) {
 				// a pack can let books be joined, hundreds of them, each with all others: only those that hold nothing else can become this one
-				Set<Holder<Enchantment>> in = EnchantmentHelper.getEnchantmentsForCrafting(stack).keySet();
-				items = items.stream().filter(i -> in.containsAll(EnchantmentHelper.getEnchantmentsForCrafting(i).keySet())).toList();
+				Set<Enchantment> in = EnchantmentHelper.getEnchantments(stack).keySet();
+				items = items.stream().filter(i -> in.containsAll(EnchantmentHelper.getEnchantments(i).keySet())).toList();
 				enchantments = enchantments.stream().filter(e -> in.contains(e.enchantment)).toList();
 			}
 			List<EnchantmentData> with = enchantments;
@@ -238,16 +235,15 @@ public final class AnvilRecipeMaker {
 	}
 
 	private static final class EnchantmentData {
-		private final Holder<Enchantment> enchantment;
+		private final Enchantment enchantment;
 		private final List<ItemStack> enchantedBooks;
 
-		private EnchantmentData(Holder<Enchantment> enchantment) {
+		private EnchantmentData(Enchantment enchantment) {
 			this.enchantment = enchantment;
 			this.enchantedBooks = getEnchantedBooks(enchantment);
 		}
 
-		public List<ItemStack> getEnchantedBooks(ItemStack ingredient) {
-			IPlatformItemStackHelper itemStackHelper = Services.PLATFORM.getItemStackHelper();
+		public List<ItemStack> getEnchantedBooks(IPlatformItemStackHelper itemStackHelper, ItemStack ingredient) {
 			var list = enchantedBooks.stream()
 				.filter(enchantedBook -> itemStackHelper.isBookEnchantable(ingredient, enchantedBook))
 				.toList();
@@ -258,9 +254,9 @@ public final class AnvilRecipeMaker {
 			return list;
 		}
 
-		private boolean canEnchant(IPlatformItemStackHelper itemStackHelper, ItemStack ingredient) {
+		private boolean canEnchant(ItemStack ingredient) {
 			try {
-				return itemStackHelper.canEnchant(enchantment, ingredient);
+				return enchantment.canEnchant(ingredient);
 			} catch (RuntimeException e) {
 				String stackInfo = ErrorUtil.getItemStackInfo(ingredient);
 				LOGGER.error("Failed to check if ingredient can be enchanted: {}", stackInfo, e);
@@ -268,13 +264,11 @@ public final class AnvilRecipeMaker {
 			}
 		}
 
-		private static List<ItemStack> getEnchantedBooks(Holder<Enchantment> enchantment) {
-			return IntStream.rangeClosed(1, enchantment.value().getMaxLevel())
+		private static List<ItemStack> getEnchantedBooks(Enchantment enchantment) {
+			return IntStream.rangeClosed(1, enchantment.getMaxLevel())
 				.mapToObj(level -> {
 					ItemStack bookEnchant = ENCHANTED_BOOK.copy();
-					ItemEnchantments.Mutable itemEnchantments = new ItemEnchantments.Mutable(EnchantmentHelper.getEnchantmentsForCrafting(bookEnchant));
-					itemEnchantments.set(enchantment, level);
-					EnchantmentHelper.setEnchantments(bookEnchant, itemEnchantments.toImmutable());
+					EnchantmentHelper.setEnchantments(Map.of(enchantment, level), bookEnchant);
 					return bookEnchant;
 				})
 				.toList();
@@ -282,8 +276,8 @@ public final class AnvilRecipeMaker {
 	}
 
 	private static List<EnchantmentData> enchantments() {
-		Registry<Enchantment> registry = RegistryUtil.getRegistry(Registries.ENCHANTMENT);
-		return registry.holders()
+		IPlatformRegistry<Enchantment> registry = Services.PLATFORM.getRegistry(Registries.ENCHANTMENT);
+		return registry.getValues()
 			.map(EnchantmentData::new)
 			.toList();
 	}
@@ -303,8 +297,8 @@ public final class AnvilRecipeMaker {
 	) {
 		var ingredientSingletonList = List.of(ingredient);
 		return enchantmentDatas.stream()
-			.filter(data -> data.canEnchant(itemStackHelper, ingredient))
-			.map(data -> data.getEnchantedBooks(ingredient))
+			.filter(data -> data.canEnchant(ingredient))
+			.map(data -> data.getEnchantedBooks(itemStackHelper, ingredient))
 			.filter(enchantedBooks -> !enchantedBooks.isEmpty())
 			.map(enchantedBooks -> {
 				List<ItemStack> outputs = getEnchantedIngredients(ingredient, enchantedBooks);
@@ -358,7 +352,7 @@ public final class AnvilRecipeMaker {
 				new ItemStack(Items.STONE_SHOVEL),
 				new ItemStack(Items.STONE_HOE)
 			),
-			new RepairData(ArmorMaterials.LEATHER.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.LEATHER.getRepairIngredient(),
 				new ItemStack(Items.LEATHER_HELMET),
 				new ItemStack(Items.LEATHER_CHESTPLATE),
 				new ItemStack(Items.LEATHER_LEGGINGS),
@@ -371,13 +365,13 @@ public final class AnvilRecipeMaker {
 				new ItemStack(Items.IRON_SHOVEL),
 				new ItemStack(Items.IRON_HOE)
 			),
-			new RepairData(ArmorMaterials.IRON.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.IRON.getRepairIngredient(),
 				new ItemStack(Items.IRON_HELMET),
 				new ItemStack(Items.IRON_CHESTPLATE),
 				new ItemStack(Items.IRON_LEGGINGS),
 				new ItemStack(Items.IRON_BOOTS)
 			),
-			new RepairData(ArmorMaterials.CHAIN.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.CHAIN.getRepairIngredient(),
 				new ItemStack(Items.CHAINMAIL_HELMET),
 				new ItemStack(Items.CHAINMAIL_CHESTPLATE),
 				new ItemStack(Items.CHAINMAIL_LEGGINGS),
@@ -390,7 +384,7 @@ public final class AnvilRecipeMaker {
 				new ItemStack(Items.GOLDEN_SHOVEL),
 				new ItemStack(Items.GOLDEN_HOE)
 			),
-			new RepairData(ArmorMaterials.GOLD.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.GOLD.getRepairIngredient(),
 				new ItemStack(Items.GOLDEN_HELMET),
 				new ItemStack(Items.GOLDEN_CHESTPLATE),
 				new ItemStack(Items.GOLDEN_LEGGINGS),
@@ -403,7 +397,7 @@ public final class AnvilRecipeMaker {
 				new ItemStack(Items.DIAMOND_SHOVEL),
 				new ItemStack(Items.DIAMOND_HOE)
 			),
-			new RepairData(ArmorMaterials.DIAMOND.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.DIAMOND.getRepairIngredient(),
 				new ItemStack(Items.DIAMOND_HELMET),
 				new ItemStack(Items.DIAMOND_CHESTPLATE),
 				new ItemStack(Items.DIAMOND_LEGGINGS),
@@ -416,7 +410,7 @@ public final class AnvilRecipeMaker {
 				new ItemStack(Items.NETHERITE_SHOVEL),
 				new ItemStack(Items.NETHERITE_PICKAXE)
 			),
-			new RepairData(ArmorMaterials.NETHERITE.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.NETHERITE.getRepairIngredient(),
 				new ItemStack(Items.NETHERITE_BOOTS),
 				new ItemStack(Items.NETHERITE_HELMET),
 				new ItemStack(Items.NETHERITE_LEGGINGS),
@@ -425,7 +419,7 @@ public final class AnvilRecipeMaker {
 			new RepairData(Ingredient.of(Items.PHANTOM_MEMBRANE),
 				new ItemStack(Items.ELYTRA)
 			),
-			new RepairData(ArmorMaterials.TURTLE.value().repairIngredient().get(),
+			new RepairData(ArmorMaterials.TURTLE.getRepairIngredient(),
 				new ItemStack(Items.TURTLE_HELMET)
 			)
 		);
@@ -459,7 +453,7 @@ public final class AnvilRecipeMaker {
 						damagedThreeQuartersSingletonList,
 						damagedThreeQuartersSingletonList,
 						List.of(sameItemOutput),
-						ResourceLocation.fromNamespaceAndPath(itemModId, "/anvil.self_repair." + ingredientIdPath)
+						new ResourceLocation(itemModId, "/anvil.self_repair." + ingredientIdPath)
 					);
 					consumer.accept(repairWithSame);
 				}
@@ -467,13 +461,13 @@ public final class AnvilRecipeMaker {
 				if (!repairMaterials.isEmpty()) {
 					ItemStack damagedFully = itemStack.copy();
 					damagedFully.setDamageValue(damagedFully.getMaxDamage());
-					ItemStack materialOutput = getAnvilOutput(damagedFully, repairMaterials.getFirst());
+					ItemStack materialOutput = getAnvilOutput(damagedFully, repairMaterials.get(0));
 					if (!materialOutput.isEmpty()) {
 						IJeiAnvilRecipe repairWithMaterial = vanillaRecipeFactory.createAnvilRecipe(
 							List.of(damagedFully),
 							repairMaterials,
 							List.of(materialOutput),
-							ResourceLocation.fromNamespaceAndPath(itemModId, "/anvil.materials_repair." + ingredientIdPath)
+							new ResourceLocation(itemModId, "/anvil.materials_repair." + ingredientIdPath)
 						);
 						consumer.accept(repairWithMaterial);
 					}

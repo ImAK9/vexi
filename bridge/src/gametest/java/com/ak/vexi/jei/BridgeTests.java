@@ -1,21 +1,21 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.client.Lookups;
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddRecipes;
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
-import com.ak.vexi.api.client.Source;
+import com.ak.vexi.client.Lookups;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
+import com.ak.vexi.Viewer;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.UidContext;
@@ -25,26 +25,26 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.function.Consumer;
 
 /** What VEXI gets from JEI, asked of JEI's own core. Run by gradlew.bat runGameTestServer; not in the jar. */
 public final class BridgeTests {
@@ -109,22 +109,27 @@ public final class BridgeTests {
     static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
-        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.getRecipeManager()), level.potionBrewing(), GameKinds.fuels(), items), id -> id);
+        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.getRecipeManager()), GameKinds.fuels(), items), id -> id);
     }
 
-    @SuppressWarnings("unchecked")
-    static List<RecipeHolder<CraftingRecipe>> crafting(GameTestHelper h) {
-        List<RecipeHolder<CraftingRecipe>> all = new ArrayList<>();
-        for (RecipeHolder<?> r : h.getLevel().getRecipeManager().getRecipes()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
+    static List<CraftingRecipe> crafting(GameTestHelper h) {
+        List<CraftingRecipe> all = new ArrayList<>();
+        for (Recipe<?> r : h.getLevel().getRecipeManager().getRecipes()) if (r instanceof CraftingRecipe c && !c.isSpecial()) all.add(c);
         return all;
     }
 
     static ResourceLocation key(String id) {
-        return ResourceLocation.parse(id);
+        return new ResourceLocation(id);
     }
 
-    static RecipeHolder<CraftingRecipe> recipe(GameTestHelper h, String id) {
-        return crafting(h).stream().filter(r -> r.id().equals(key(id))).findFirst().orElseThrow();
+    /** The same recipe under another name. */
+    static CraftingRecipe named(ResourceLocation id, CraftingRecipe of) {
+        ItemStack out = of.getResultItem(net.minecraft.core.RegistryAccess.EMPTY);
+        return of instanceof ShapedRecipe s ? new ShapedRecipe(id, s.getGroup(), s.category(), s.getWidth(), s.getHeight(), s.getIngredients(), out) : new ShapelessRecipe(id, of.getGroup(), of.category(), out, of.getIngredients());
+    }
+
+    static CraftingRecipe recipe(GameTestHelper h, String id) {
+        return crafting(h).stream().filter(r -> r.getId().equals(key(id))).findFirst().orElseThrow();
     }
 
     static Ask ask(net.minecraft.world.level.ItemLike item) {
@@ -165,29 +170,29 @@ public final class BridgeTests {
     private static void pages(GameTestHelper h) {
         Core jei = new Core(h, all(h));
         Book book = book(h);
-        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE)),
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEART_OF_THE_SEA)),
                 new Core.Press(new ItemStack(Items.GOLD_INGOT), new FluidStack(Fluids.WATER, 250), new ItemStack(Items.CLOCK))));
-        var made = tab(h, jei.source.find(ask(Items.HEAVY_CORE), false, book), "testmod:press");
-        check(h, made.count() == 1 && made.stations().size() == 1 && made.stations().getFirst().is(Items.PISTON), "one way to make it, in the piston");
+        var made = tab(h, jei.source.find(ask(Items.HEART_OF_THE_SEA), false, book), "testmod:press");
+        check(h, made.count() == 1 && made.stations().size() == 1 && made.stations().get(0).is(Items.PISTON), "one way to make it, in the piston");
         var page = made.recipe().apply(0);
         check(h, page.live() != null && page.page().width() == 150 && page.page().height() == 40 && page.page().slots().isEmpty(), "it draws itself, 150 by 40");
         page.live().place(100, 50);
-        check(h, page.live().under(100 + 21 + 4, 50 + 5).fluid().isSame(Fluids.LAVA) && page.live().under(100 + 105, 50 + 5).stack().is(Items.HEAVY_CORE) && page.live().under(100 + 60, 50 + 5) == null, "what the mouse is on can be looked up");
+        check(h, page.live().under(100 + 21 + 4, 50 + 5).fluid().isSame(Fluids.LAVA) && page.live().under(100 + 105, 50 + 5).stack().is(Items.HEART_OF_THE_SEA) && page.live().under(100 + 60, 50 + 5) == null, "what the mouse is on can be looked up");
         page.live().tick();
         check(h, tab(h, jei.source.find(ask(Items.GOLD_INGOT), true, book), "testmod:press").count() == 1, "gold goes into one");
         check(h, tab(h, jei.source.find(Ask.of(new FluidStack(Fluids.LAVA, 1)), true, book), "testmod:press").count() == 1, "lava goes into one");
         check(h, tab(h, jei.source.find(ask(Items.LAVA_BUCKET), true, book), "testmod:press").count() == 1, "a bucket stands for what is in it");
         check(h, tab(h, jei.source.find(ask(Items.PISTON), true, book), "testmod:press").count() == 2, "the machine shows both");
-        check(h, tabs(jei.source.find(ask(Items.HEAVY_CORE), true, book)).isEmpty(), "nothing takes it");
+        check(h, tabs(jei.source.find(ask(Items.HEART_OF_THE_SEA), true, book)).isEmpty(), "nothing takes it");
     }
 
     /** A tree goes through a page that draws itself; what the machine takes besides items counts too. */
     private static void trees(GameTestHelper h) {
         Core jei = new Core(h, all(h));
         Book book = book(h);
-        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.CRAFTING_TABLE, 2), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.CRAFTING_TABLE, 2), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEART_OF_THE_SEA))));
         Ways ways = new Ways(book, (thing, to) -> Lookups.give(jei.source.find(thing.ask(), false, book), thing, book, to));
-        Thing core = Thing.of(new ItemStack(Items.HEAVY_CORE));
+        Thing core = Thing.of(new ItemStack(Items.HEART_OF_THE_SEA));
         Way way = ways.usual(core);
         check(h, way != null && way.kind().toString().equals("testmod:press") && way.station().is(Items.PISTON) && way.in().size() == 2 && way.makes(core) == 1, "the press is the way to make it: " + way);
         check(h, ways.byId(core, way.id()) == way && way.id().startsWith("testmod:press|minecraft:crafting_table*2"), "it is found again by " + way.id());
@@ -195,7 +200,7 @@ public final class BridgeTests {
         Trees trees = new Trees();
         Trees.Tree tree = new Trees.Tree(core);
         tree.count = 4;
-        trees.groups.getFirst().trees.add(tree);
+        trees.groups.get(0).trees.add(tree);
         Plan plan = new Plan(List.of(tree.goal()), trees.choices(List.of(tree), ways), new Pool());
         String costs = plan.costs.stream().map(c -> c.thing.id().getPath() + " " + c.need).sorted().toList().toString();
         check(h, costs.equals("[lava 1000, oak_log 8]"), "four cost " + costs);
@@ -215,19 +220,19 @@ public final class BridgeTests {
     private static void joined(GameTestHelper h) {
         Core jei = new Core(h, all(h));
         Book book = book(h);
-        List<RecipeHolder<CraftingRecipe>> game = crafting(h);
+        List<CraftingRecipe> game = crafting(h);
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, game);
         check(h, book.has(key("minecraft:piston")) && !book.has(key("testmod:piston")), "the book knows its recipes");
         var f = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
         check(h, f.count() == 0 && f.hidden().isEmpty(), "nothing new about pistons");
 
-        jei.recipes.addRecipes(RecipeTypes.CRAFTING, List.of(new RecipeHolder<>(key("testmod:piston"), recipe(h, "minecraft:piston").value())));
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, List.of(named(key("testmod:piston"), recipe(h, "minecraft:piston"))));
         f = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");
         check(h, f.count() == 1, "one more way to make a piston");
         var made = f.recipe().apply(0);
         Page p = made.page();
-        check(h, made.live() == null && p.slots().size() == 10 && p.slots().get(4).items().getFirst().is(Items.IRON_INGOT) && p.slots().get(9).role() == Slot.Role.OUT && p.slots().get(9).items().getFirst().is(Items.PISTON), "drawn like VEXI's own");
-        jei.recipes.addRecipes(RecipeTypes.CRAFTING, List.of(new RecipeHolder<>(key("testmod:eye"), recipe(h, "minecraft:ender_eye").value())));
+        check(h, made.live() == null && p.slots().size() == 10 && p.slots().get(4).items().get(0).is(Items.IRON_INGOT) && p.slots().get(9).role() == Slot.Role.OUT && p.slots().get(9).items().get(0).is(Items.PISTON), "drawn like VEXI's own");
+        jei.recipes.addRecipes(RecipeTypes.CRAFTING, List.of(named(key("testmod:eye"), recipe(h, "minecraft:ender_eye"))));
         made = tab(h, jei.source.find(ask(Items.ENDER_EYE), false, book), "minecraft:crafting").recipe().apply(0);
         check(h, made.live() == null && made.page().slots().stream().filter(s -> !s.isEmpty()).count() == 3, "one without a shape too");
 
@@ -250,7 +255,7 @@ public final class BridgeTests {
             for (ItemStack s : items) for (Source.Found f : jei.source.find(Ask.of(s), uses, book)) if (f.count() > 0) more.merge(f.id().getPath() + " " + s.getItem(), f.count(), Math::max);
             Viewer.LOG.info("JEI adds, {}: {}", uses ? "uses" : "recipes", more);
             check(h, more.keySet().stream().noneMatch(k -> k.startsWith("brewing")), "all brewing is VEXI's");
-            if (!uses) check(h, more.keySet().equals(java.util.Set.of("crafting minecraft:firework_rocket", "crafting minecraft:firework_star", "crafting minecraft:shield")), "only what the game itself does not say how to make: " + more.keySet());
+            if (!uses) check(h, more.keySet().equals(java.util.Set.of("crafting firework_rocket", "crafting firework_star", "crafting shield")), "only what the game itself does not say how to make: " + more.keySet());
         }
     }
 
@@ -258,24 +263,24 @@ public final class BridgeTests {
     private static void anvilAndComposter(GameTestHelper h) {
         List<ItemStack> items = List.of(new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BREAD));
         Core jei = new Core(h, items);
-        jei.anvilAndCompost(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL));
+        jei.anvilAndCompost(h.makeMockSurvivalPlayer());
         Book book = book(h);
         Source.Found anvil = jei.source.find(Ask.of(items.get(0)), false, book).stream().filter(f -> f.id().getPath().equals("anvil")).findFirst().orElse(null);
-        check(h, anvil != null && anvil.count() > 0 && anvil.stations().getFirst().is(Items.ANVIL), "an iron pickaxe is mended in an anvil: " + anvil);
+        check(h, anvil != null && anvil.count() > 0 && anvil.stations().get(0).is(Items.ANVIL), "an iron pickaxe is mended in an anvil: " + anvil);
         Source.Found compost = jei.source.find(Ask.of(items.get(2)), true, book).stream().filter(f -> f.id().getPath().equals("compostable") || f.id().getPath().equals("composting")).findFirst().orElse(null);
-        check(h, compost != null && compost.count() == 1 && compost.stations().getFirst().is(Items.COMPOSTER), "bread goes into a composter: " + compost);
+        check(h, compost != null && compost.count() == 1 && compost.stations().get(0).is(Items.COMPOSTER), "bread goes into a composter: " + compost);
         check(h, compost.recipe().apply(0) != null, "its page can be laid out");
     }
 
     /** The stand-in does not work out the anvil's recipes before someone looks one up; every item of the game must still give what it gave. */
     private static void anvilWhenAsked(GameTestHelper h) {
-        String wrong = new Core(h, all(h)).anvilWhenAsked(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL));
+        String wrong = new Core(h, all(h)).anvilWhenAsked(h.makeMockSurvivalPlayer());
         check(h, wrong.isEmpty(), wrong);
     }
 
     /** A mod's machine whose recipes come from files: only JEI has a page of it, and none when the pack hides it. */
     private static void machines(GameTestHelper h) {
-        var recipe = new RecipeHolder<>(key("testmod:squash"), new Core.Squash(new ItemStack(Items.COAL), new ItemStack(Items.DIAMOND)));
+        var recipe = new Core.Squash(new ItemStack(Items.COAL), new ItemStack(Items.DIAMOND));
         var level = h.getLevel();
         List<ItemStack> items = all(h);
         for (int round = 0; round < 3; round++) {
@@ -283,7 +288,7 @@ public final class BridgeTests {
             jei.recipes.addRecipes(Core.SQUASH, List.of(recipe));
             if (round == 1) jei.recipes.hideRecipeCategory(Core.SQUASH);
             if (round == 2) jei.recipes.hideRecipes(Core.SQUASH, List.of(recipe));
-            RecipeManager one = new RecipeManager(level.registryAccess());
+            RecipeManager one = new RecipeManager();
             one.replaceRecipes(List.of(recipe));
             AddRecipes event = new AddRecipes(level.registryAccess(), one);
             jei.source.claim(event);
@@ -294,13 +299,13 @@ public final class BridgeTests {
 
     private static List<String> kinds(GameTestHelper h, AddRecipes event, List<ItemStack> items) {
         var level = h.getLevel();
-        return GameKinds.addTo(event, level.potionBrewing(), GameKinds.fuels(), items).stream().map(k -> k.id().toString()).toList();
+        return GameKinds.addTo(event, GameKinds.fuels(), items).stream().map(k -> k.id().toString()).toList();
     }
 
     private static void brewing(GameTestHelper h) {
         Core jei = new Core(h, all(h));
         Book book = book(h);
-        ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER), awkward = PotionContents.createItemStack(Items.POTION, Potions.AWKWARD);
+        ItemStack water = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER), awkward = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.AWKWARD);
         jei.recipes.addRecipes(RecipeTypes.BREWING, List.of(Core.brew(water, new ItemStack(Items.NETHER_WART), awkward), Core.brew(water, new ItemStack(Items.DIRT), awkward)));
         var f = tab(h, jei.source.find(Ask.of(awkward), false, book), "minecraft:brewing");
         check(h, f.count() == 1, "only the one with dirt is new, not " + f.count());
@@ -309,7 +314,7 @@ public final class BridgeTests {
     private static void texts(GameTestHelper h) {
         Core jei = new Core(h, all(h));
         jei.recipes.addRecipes(Core.TEXT, List.of("Iron is found below the ground."));
-        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEART_OF_THE_SEA))));
         check(h, tabs(jei.source.find(ask(Items.IRON_INGOT), true, book(h))).equals(List.of("testmod:press", "jei:information")), "the text is behind the recipes");
         check(h, tabs(jei.source.find(ask(Items.IRON_INGOT), false, book(h))).equals(List.of("jei:information")), "and with the recipes too");
     }
@@ -326,7 +331,7 @@ public final class BridgeTests {
         List<ItemStack> list = jei.source.items(all.stream().filter(s -> !s.is(Items.BEDROCK)).toList());
         check(h, list.stream().noneMatch(s -> s.is(Items.DIRT)), "dirt was taken out");
         check(h, list.stream().noneMatch(s -> s.is(Items.STONE)), "stone was hidden");
-        check(h, list.getLast().is(Items.BEDROCK), "bedrock was added at the end");
+        check(h, list.get(list.size() - 1).is(Items.BEDROCK), "bedrock was added at the end");
         check(h, list.size() == all.size() - 2, "nothing else changed");
         long potions = all.stream().filter(s -> s.is(Items.POTION)).count();
         check(h, list.stream().filter(s -> s.is(Items.POTION)).count() == potions, "every potion is there");
@@ -340,7 +345,7 @@ public final class BridgeTests {
         jei.source.claim(event);
         check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
         List<ItemStack> items = all(h);
-        Kind<?> crafting = GameKinds.addTo(event, level.potionBrewing(), GameKinds.fuels(), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
+        Kind<?> crafting = GameKinds.addTo(event, GameKinds.fuels(), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
         check(h, crafting.stations().stream().filter(s -> s.is(Items.CRAFTING_TABLE)).count() == 1 && crafting.stations().stream().anyMatch(s -> s.is(Items.CARTOGRAPHY_TABLE)), "a mod's table is a station too, and none is there twice");
     }
 
@@ -366,8 +371,8 @@ public final class BridgeTests {
     private static void quick(GameTestHelper h) {
         Core jei = new Core(h, all(h));
         Book book = book(h);
-        List<RecipeHolder<CraftingRecipe>> game = crafting(h).stream().filter(r -> r.value() instanceof ShapedRecipe).toList(), many = new ArrayList<>(game);
-        for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
+        List<CraftingRecipe> game = crafting(h).stream().filter(r -> r instanceof ShapedRecipe).toList(), many = new ArrayList<>(game);
+        for (int i = 0; many.size() < 20_000; i++) many.add(named(key("testmod:r" + i), game.get(i % game.size())));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
         for (int round = 0; round < 3; round++) {
             long a = System.nanoTime();

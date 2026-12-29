@@ -10,19 +10,19 @@ import mezz.jei.api.recipe.vanilla.IVanillaRecipeFactory;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.library.plugins.vanilla.anvil.AnvilRecipeMaker;
 import net.minecraft.world.inventory.AnvilMenu;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.function.Supplier;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /** The stand-in works out an anvil's recipes when they are asked for: the same must come out as when JEI works out all of them. */
 final class AnvilCheck {
@@ -105,7 +105,7 @@ final class AnvilCheck {
     /** With the damage only for repairs: JEI lends every stack out for a second, and some mod in the pack damages one of them. Not all components, as some mods' are never equal to themselves worked out again. */
     private static Object name(IIngredientHelper<ItemStack> helper, IJeiAnvilRecipe r) {
         List<Object> name = new ArrayList<>();
-        for (List<ItemStack> list : List.of(r.getLeftInputs(), r.getRightInputs(), r.getOutputs())) name.add(list.stream().map(s -> List.of(helper.getUid(s, UidContext.Recipe), s.getCount(), r.getUid() == null ? 0 : s.getDamageValue(), EnchantmentHelper.getEnchantmentsForCrafting(s))).toList());
+        for (List<ItemStack> list : List.of(r.getLeftInputs(), r.getRightInputs(), r.getOutputs())) name.add(list.stream().map(s -> List.of(helper.getUid(s, UidContext.Recipe), s.getCount(), r.getUid() == null ? 0 : s.getDamageValue(), EnchantmentHelper.getEnchantments(s))).toList());
         return name;
     }
 }

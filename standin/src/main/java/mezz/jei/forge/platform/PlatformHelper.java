@@ -1,29 +1,34 @@
-package mezz.jei.fabric.platform;
+package mezz.jei.forge.platform;
 
 import mezz.jei.common.platform.IPlatformFluidHelperInternal;
 import mezz.jei.common.platform.IPlatformHelper;
+import mezz.jei.common.platform.IPlatformRegistry;
 import mezz.jei.common.util.function.LazySupplier;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.crafting.FireworkStarFadeRecipe;
 import net.minecraft.world.item.crafting.FireworkStarRecipe;
-import org.jspecify.annotations.Nullable;
 
-import java.util.Optional;
 import java.util.function.Supplier;
 
-/** JEI's own, changed for VEXI: only the helpers for recipes and for settings are others. */
+/** JEI's own, changed for VEXI: only the helper for recipes is another one. */
 public class PlatformHelper implements IPlatformHelper {
 	private final Supplier<ItemStackHelper> itemStackHelper = new LazySupplier<>(ItemStackHelper::new);
 	private final Supplier<FluidHelper> fluidHelper = new LazySupplier<>(FluidHelper::new);
 	private final Supplier<RenderHelper> renderHelper = new LazySupplier<>(RenderHelper::new);
 	private final Supplier<RecipeHelper> recipeHelper = new LazySupplier<>(KnownDyes::new);
 	private final Supplier<BrewingHelper> brewingHelper = new LazySupplier<>(BrewingHelper::new);
-	private final Supplier<ConfigHelper> configHelper = new LazySupplier<>(NoSettings::new);
+	private final Supplier<ConfigHelper> configHelper = new LazySupplier<>(ConfigHelper::new);
 	private final Supplier<InputHelper> inputHelper = new LazySupplier<>(InputHelper::new);
 	private final Supplier<ScreenHelper> screenHelper = new LazySupplier<>(ScreenHelper::new);
 	private final Supplier<IngredientHelper> ingredientHelper = new LazySupplier<>(IngredientHelper::new);
 	private final Supplier<ModHelper> modHelper = new LazySupplier<>(ModHelper::new);
-	private final Supplier<WorldHelper> worldHelper = new LazySupplier<>(WorldHelper::new);
+	private final Supplier<ServerHelper> serverHelper = new LazySupplier<>(ServerHelper::new);
+
+	@Override
+	public <T> IPlatformRegistry<T> getRegistry(ResourceKey<? extends Registry<T>> key) {
+		return RegistryWrapper.getRegistry(key);
+	}
 
 	@Override
 	public ItemStackHelper getItemStackHelper() {
@@ -76,8 +81,8 @@ public class PlatformHelper implements IPlatformHelper {
 	}
 
 	@Override
-	public WorldHelper getWorldHelper() {
-		return worldHelper.get();
+	public ServerHelper getServerHelper() {
+		return serverHelper.get();
 	}
 
 	/** JEI searches all items of the game for dyes each time it looks at a firework star. They never change, so once is enough. */
@@ -95,14 +100,6 @@ public class PlatformHelper implements IPlatformHelper {
 		public FireworkStarFadeRecipeData getFireworkStarFadeRecipeData(FireworkStarFadeRecipe recipe) {
 			if (fade == null) fade = super.getFireworkStarFadeRecipeData(recipe);
 			return fade;
-		}
-	}
-
-	/** JEI's settings screen is not there. */
-	private static final class NoSettings extends ConfigHelper {
-		@Override
-		public Optional<Screen> getConfigScreen(String mod, @Nullable Screen parent) {
-			return mod.equals("jei") ? Optional.empty() : super.getConfigScreen(mod, parent);
 		}
 	}
 }

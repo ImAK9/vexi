@@ -2,7 +2,7 @@
 // JEI's own classes as they come, without its screens and its search library (MIT, by mezz; the licence is in the jar), and a few of ours in their place.
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev'
+    id 'net.neoforged.moddev.legacyforge'
 }
 
 version = jei_version
@@ -12,31 +12,35 @@ base {
     archivesName = 'vexi_jei_standin'
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 repositories {
     maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' } }
 }
 
 configurations {
-    core { transitive = false }
-    compileOnly.extendsFrom core
+    core { transitive = false }          // JEI as players have it
+    coreInCode { transitive = false }    // the same with the game's names of the code
+    compileOnly.extendsFrom coreInCode
+    dev { canBeConsumed = true; canBeResolved = false }
 }
+obfuscation.createRemappingConfiguration(configurations.coreInCode)
 
-neoForge {
-    version = project.bridge_neo_version
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
 }
 
 dependencies {
-    core "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}@jar"
+    core "mezz.jei:jei-${minecraft_version}-forge:${jei_version}@jar"
+    modCoreInCode "mezz.jei:jei-${minecraft_version}-forge:${jei_version}@jar"
     compileOnly 'org.jspecify:jspecify:1.0.0'
-    compileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:${config_version}"
+    modCompileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-forge:${config_version}"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version_range: minecraft_version_range,
-            neo_version            : bridge_neo_version,
+            forge_version          : forge_version,
             jei_version            : jei_version,
             config_version         : config_version,
     ]
@@ -46,22 +50,31 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
     into "build/generated/sources/modMetadata"
 }
 sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
+legacyForge.ideSyncTask generateModMetadata
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-tasks.named('jar') {
-    // ours come first, and what has the same name in JEI is left out
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from({ configurations.core.collect { zipTree(it) } }) {
-        exclude 'mezz/jei/gui/**', 'mezz/jei/modshade/org/**', 'META-INF/services/mezz.jei.modshade.*'
+// ours come first, and what has the same name in JEI is left out
+var whole = { Jar jar, core ->
+    jar.duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    jar.from({ core.collect { zipTree(it) } }) {
+        exclude 'mezz/jei/gui/**', 'mezz/jei/modshade/org/**', 'META-INF/services/mezz.jei.modshade.*', 'META-INF/versions/**'
         exclude 'mezz/jei/common/search/LuceneSearchStorage*.class'
-        exclude 'mezz/jei/neoforge/JustEnoughItemsClient.class', 'mezz/jei/neoforge/JustEnoughItemsClient$*.class'
-        exclude 'mezz/jei/neoforge/chat/JeiChatTooltipEventHandler*.class', 'mezz/jei/neoforge/plugins/neoforge/NeoForgeGuiPlugin*.class', 'mezz/jei/neoforge/startup/EventRegistration*.class'
+        exclude 'mezz/jei/forge/JustEnoughItemsClient.class', 'mezz/jei/forge/JustEnoughItemsClient$*.class'
+        exclude 'mezz/jei/forge/chat/JeiChatTooltipEventHandler*.class', 'mezz/jei/forge/plugins/forge/ForgeGuiPlugin*.class', 'mezz/jei/forge/startup/EventRegistration*.class'
         // of the search library, not of JEI
         exclude 'module-info.class', 'META-INF/LICENSE.txt', 'META-INF/NOTICE.txt'
-        exclude 'META-INF/MANIFEST.MF', 'META-INF/neoforge.mods.toml', 'jei-icon.png'
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/mods.toml', 'jei-icon.png'
     }
 }
+tasks.named('jar') { whole(it, configurations.core) }
+
+// for the tests, which run with the names of the code
+var devJar = tasks.register('devJar', Jar) {
+    archiveClassifier = 'names'
+    from sourceSets.main.output
+    whole(it, configurations.coreInCode)
+}
+artifacts.add('dev', devJar)

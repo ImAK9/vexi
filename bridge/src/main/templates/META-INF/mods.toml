@@ -1,11 +1,12 @@
 modLoader="javafml"
-loaderVersion="[4,)"
+loaderVersion="[47,)"
 license="${mod_license}"
 
 [[mods]]
 modId="${bridge_id}"
 version="${bridge_version}"
 displayName="${bridge_name}"
+displayTest="IGNORE_ALL_VERSION"
 authors="AK"
 logoFile="vexi_jei_icon.png"
 description='''
@@ -14,7 +15,7 @@ Shows the recipe pages other mods made for JEI in VEXI, without JEI in the pack.
 
 [[dependencies.${bridge_id}]]
     modId="${mod_id}"
-    type="required"
+    mandatory=true
     versionRange="[${bridge_vexi_version},)"
     ordering="AFTER"
     side="CLIENT"
@@ -22,21 +23,21 @@ Shows the recipe pages other mods made for JEI in VEXI, without JEI in the pack.
 [[dependencies.${bridge_id}]]
     # its stand-in in this jar, or the real one if it is there
     modId="jei"
-    type="required"
+    mandatory=true
     versionRange="[${jei_version},)"
     ordering="AFTER"
     side="BOTH"
 
 [[dependencies.${bridge_id}]]
-    modId="neoforge"
-    type="required"
-    versionRange="[${neo_version},)"
+    modId="forge"
+    mandatory=true
+    versionRange="[${forge_version},)"
     ordering="NONE"
     side="BOTH"
 
 [[dependencies.${bridge_id}]]
     modId="minecraft"
-    type="required"
+    mandatory=true
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"

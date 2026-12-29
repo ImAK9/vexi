@@ -1,7 +1,7 @@
 // VEXI JEI Bridge: other mods' JEI pages in VEXI. Its own mod; VEXI itself knows nothing of JEI.
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev'
+    id 'net.neoforged.moddev.legacyforge'
     id 'me.modmuss50.mod-publish-plugin'
 }
 
@@ -12,14 +12,14 @@ base {
     archivesName = "${bridge_id}-${minecraft_version}"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 repositories {
     maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' } }
 }
 
 sourceSets {
-    main.java.srcDir 'src/neoforge/java'   // what only NeoForge has; for Fabric see fabric/
+    main.java.srcDir 'src/forge/java'   // what only Forge has
     // the tests see all of JEI, the mod only its public part; not in the jar
     gametest {
         compileClasspath += sourceSets.main.output
@@ -31,22 +31,24 @@ configurations {
     localRuntime
     runtimeClasspath.extendsFrom localRuntime
 }
+obfuscation.createRemappingConfiguration(configurations.localRuntime)
+obfuscation.createRemappingConfiguration(configurations.gametestCompileOnly)
 
-neoForge {
-    version = project.bridge_neo_version
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
     addModdingDependenciesTo sourceSets.gametest
 
     runs {
         // gradlew.bat runGameTestServer runs these beside VEXI's own
         gameTestServer {
             type = "gameTestServer"
-            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id   // where the tests' floor is
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id   // where the tests' floor is
         }
         // gradlew.bat :bridge:runPack starts the plugins of the mods in bridge/run/pack/mods and times them, see PackRun
         pack {
             type = "gameTestServer"
             gameDirectory = project.file('run/pack')
-            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
             systemProperty 'vexi.pack', 'true'
             if (providers.gradleProperty('where').present) systemProperty 'vexi.pack.where', 'true'
             jvmArgument '-Xmx6G'
@@ -68,31 +70,29 @@ dependencies {
     compileOnly 'org.jspecify:jspecify:1.0.0'
     compileOnly project(':')
     localRuntime project(':')
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    modCompileOnly "mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}"
+    modCompileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
     // the tests run with the stand-in, or with the real JEI: gradlew :bridge:runGameTestServer -PrealJei
-    if (providers.gradleProperty('realJei').present) localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    else {
-        localRuntime project(':standin')
-        localRuntime "net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:${config_version}"
-    }
+    if (providers.gradleProperty('realJei').present) modLocalRuntime "mezz.jei:jei-${minecraft_version}-forge:${jei_version}"
+    else localRuntime project(path: ':standin', configuration: 'dev')
+    modLocalRuntime "net.mezzdev.config:mezz_config-${minecraft_version}-forge:${config_version}"
     // the tests look at classes of the client, which a server has not all libraries for
     for (var run : ['gameTestServer', 'pack']) {
-        for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) "${run}AdditionalRuntimeClasspath" "org.lwjgl:$part:3.3.3$os"
-        "${run}AdditionalRuntimeClasspath" 'com.ibm.icu:icu4j:73.2'
+        for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) "${run}AdditionalRuntimeClasspath" "org.lwjgl:$part:3.3.1$os"
     }
     // in the jar: the stand-in, and the library JEI keeps its settings with
     jarJar project(':standin')
-    jarJar("net.mezzdev.config:mezz_config-${minecraft_version}-neoforge:${config_version}") { transitive = false }
+    jarJar("net.mezzdev.config:mezz_config-${minecraft_version}-forge:${config_version}") { transitive = false }
     gametestCompileOnly 'org.jspecify:jspecify:1.0.0'
     gametestCompileOnly project(':')
-    gametestCompileOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    gametestCompileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-config-api:${config_version}"
+    modGametestCompileOnly "mezz.jei:jei-${minecraft_version}-forge:${jei_version}"
+    modGametestCompileOnly "net.mezzdev.config:mezz_config-${minecraft_version}-config-api:${config_version}"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version_range: minecraft_version_range,
-            neo_version : bridge_neo_version,
+            forge_version          : forge_version,
             mod_id                 : mod_id,
             bridge_id              : bridge_id,
             bridge_name            : bridge_name,
@@ -107,7 +107,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
     into "build/generated/sources/modMetadata"
 }
 sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
+legacyForge.ideSyncTask generateModMetadata
 tasks.named('processResources') {
     from(rootProject.file('docs/curseforge/bridge/images')) { include 'logo.png'; rename { 'vexi_jei_icon.png' } }
 }
@@ -126,17 +126,17 @@ tasks.withType(JavaCompile).configureEach {
 var send = providers.gradleProperty('send').present
 var curseforgeId = curseforge_bridge
 publishMods {
-    file = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    file = tasks.named('reobfJar', AbstractArchiveTask).flatMap { it.archiveFile }
     type = STABLE
-    displayName = "${bridge_name} ${bridge_version} (NeoForge ${minecraft_version})"
+    displayName = "${bridge_name} ${bridge_version} (Forge ${minecraft_version})"
     changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/bridge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
-    modLoaders.add('neoforge')
+    modLoaders.addAll('forge', 'neoforge')
     dryRun = !send
     curseforge {
         projectId = curseforgeId
         accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
         minecraftVersions.add(minecraft_version)
-        javaVersions.add(JavaVersion.VERSION_21)
+        javaVersions.add(JavaVersion.VERSION_17)
         client = true
         server = true
         requires(curseforge_vexi_slug)

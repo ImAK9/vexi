@@ -6,21 +6,21 @@ import com.ak.vexi.api.client.Source;
 import com.ak.vexi.loader.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.api.constants.VanillaTypes;
-import mezz.jei.api.gui.IRecipeLayoutDrawable;
-import mezz.jei.api.gui.inputs.IJeiUserInput;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
+import mezz.jei.api.gui.inputs.IJeiUserInput;
 import mezz.jei.api.gui.inputs.RecipeSlotUnderMouse;
+import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IJeiKeyMapping;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.KeyMapping;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 
 /** One recipe that is drawn by the mod it is from, with JEI's help. Their code runs here: what fails is said once and then left alone. */
 final class JeiPage implements Source.Live {
@@ -110,7 +110,7 @@ final class JeiPage implements Source.Live {
 
     @Override
     public boolean scroll(double mx, double my, double dx, double dy) {
-        return guard(() -> layout.getInputHandler().handleMouseScrolled(mx, my, dx, dy));
+        return guard(() -> layout.getInputHandler().handleMouseScrolled(mx, my, dy));
     }
 
     private boolean guard(BooleanSupplier does) {

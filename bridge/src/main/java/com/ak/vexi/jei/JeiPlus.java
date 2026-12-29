@@ -1,17 +1,17 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.client.Filler;
 import com.mojang.datafixers.util.Either;
-import mezz.jei.api.gui.builder.ITooltipBuilder;
-import mezz.jei.api.gui.ingredient.IRecipeSlotView;
-import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
-import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
@@ -37,8 +37,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.stream.Stream;
+import java.util.WeakHashMap;
 
 /** The + other mods gave JEI for their machines and storage, as VEXI's. Their code does the work, asked the way JEI asks it. */
 final class JeiPlus {
@@ -62,7 +62,7 @@ final class JeiPlus {
             if (error != null && error.getType() == IRecipeTransferError.Type.INTERNAL) return null;
             boolean can = error == null || error.getType().allowsTransfer;
             List<Component> says = error == null ? List.of() : lines(error);
-            Component first = says.isEmpty() ? Component.translatable("vexi.put_in") : says.getFirst();
+            Component first = says.isEmpty() ? Component.translatable("vexi.put_in") : says.get(0);
             Filler.Own own = error == null ? null : new Filler.Own(says.stream().skip(1).toList(), can ? tint(error.getButtonHighlightColor()) : 0, (g, mx, my, x, y) -> error.showError(g, mx, my, slots, x, y));
             return new Filler.Offer(can, first, all -> {
                 var transfer = new Transfer<>(next(), what, type, screen, slots, player, all, listeners);
@@ -127,6 +127,11 @@ final class JeiPlus {
 
         @Override
         public void setIngredient(ITypedIngredient<?> thing) {}
+
+        @Override
+        public void clear() {
+            lines.clear();
+        }
 
         @Override
         public void clearIngredient() {}

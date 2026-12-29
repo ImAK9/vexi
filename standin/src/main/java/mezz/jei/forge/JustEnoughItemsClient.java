@@ -1,14 +1,15 @@
-package mezz.jei.neoforge;
+package mezz.jei.forge;
 
 import com.ak.vexi.standin.Keys;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.constants.ModIds;
 import mezz.jei.common.Internal;
+import mezz.jei.common.config.IServerConfig;
 import mezz.jei.common.gui.IngredientTooltipComponent;
 import mezz.jei.common.gui.IngredientsTooltipComponent;
 import mezz.jei.common.gui.JeiGuiColors;
 import mezz.jei.common.gui.RecipeSlotOptionsTooltipComponent;
-import mezz.jei.common.network.IConnectionToServer;
+import mezz.jei.common.network.ClientPacketRouter;
 import mezz.jei.library.config.JeiConfigData;
 import mezz.jei.library.config.JeiConfigRegistration;
 import mezz.jei.library.gui.ingredients.TagContentTooltipComponent;
@@ -17,20 +18,21 @@ import mezz.jei.library.plugins.vanilla.crafting.JeiShapedRecipe;
 import mezz.jei.library.recipes.RecipeSerializers;
 import mezz.jei.library.startup.JeiStarter;
 import mezz.jei.library.startup.StartData;
-import mezz.jei.neoforge.chat.JeiChatEventHandler;
-import mezz.jei.neoforge.chat.JeiInternalShowCommand;
-import mezz.jei.neoforge.events.PermanentEventSubscriptions;
-import mezz.jei.neoforge.network.NetworkHandler;
-import mezz.jei.neoforge.startup.ForgePluginFinder;
-import mezz.jei.neoforge.startup.StartEventObserver;
-import net.minecraft.core.registries.BuiltInRegistries;
+import mezz.jei.forge.chat.JeiChatEventHandler;
+import mezz.jei.forge.chat.JeiInternalShowCommand;
+import mezz.jei.forge.events.PermanentEventSubscriptions;
+import mezz.jei.forge.network.ConnectionToServer;
+import mezz.jei.forge.network.NetworkHandler;
+import mezz.jei.forge.startup.ForgePluginFinder;
+import mezz.jei.forge.startup.StartEventObserver;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
-import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
-import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
-import net.neoforged.neoforge.event.GameShuttingDownEvent;
-import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.minecraftforge.client.event.RecipesUpdatedEvent;
+import net.minecraftforge.event.GameShuttingDownEvent;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.List;
 import java.util.function.Function;
@@ -41,20 +43,25 @@ public class JustEnoughItemsClient {
     private final PermanentEventSubscriptions events;
     private final JeiStarter starter;
 
-    public JustEnoughItemsClient(NetworkHandler network, PermanentEventSubscriptions events) {
+    public JustEnoughItemsClient(NetworkHandler network, PermanentEventSubscriptions events, IServerConfig rights) {
         this.events = events;
         JeiConfigData settings = JeiConfigRegistration.register();
-        IConnectionToServer server = network.getConnectionToServer();
+        ConnectionToServer server = new ConnectionToServer(network);
+        Internal.setServerConnection(server);
+        network.registerClientPacketHandler(new ClientPacketRouter(server, rights));
         List<IModPlugin> plugins = ForgePluginFinder.getModPlugins();
         starter = new JeiStarter(new StartData(plugins, server, settings));
-        StartEventObserver observer = new StartEventObserver(starter::start, starter::stop);
+        StartEventObserver observer = new StartEventObserver(server, starter::start, starter::stop);
         Internal.setRestartJeiRunnable(observer::restart);
         observer.register(events);
     }
 
     public void register() {
         Internal.setKeyMappings(Keys.make());
-        events.register(RegisterClientReloadListenersEvent.class, e -> e.registerReloadListener((ResourceManagerReloadListener) JeiGuiColors::onResourceManagerReload));
+        events.register(RegisterClientReloadListenersEvent.class, e -> {
+            e.registerReloadListener(Internal.getTextures().getSpriteUploader());
+            e.registerReloadListener((ResourceManagerReloadListener) JeiGuiColors::onResourceManagerReload);
+        });
         events.register(RegisterClientTooltipComponentFactoriesEvent.class, e -> {
             e.register(IngredientTooltipComponent.class, Function.identity());
             e.register(IngredientsTooltipComponent.class, Function.identity());
@@ -69,7 +76,7 @@ public class JustEnoughItemsClient {
         JeiChatEventHandler.register(events);
         JeiInternalShowCommand.register(events);
 
-        DeferredRegister<RecipeSerializer<?>> serializers = DeferredRegister.create(BuiltInRegistries.RECIPE_SERIALIZER, ModIds.JEI_ID);
+        DeferredRegister<RecipeSerializer<?>> serializers = DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS, ModIds.JEI_ID);
         serializers.register(events.getModEventBus());
         Supplier<RecipeSerializer<?>> shaped = serializers.register("jei_shaped", JeiShapedRecipe.Serializer::new);
         Supplier<RecipeSerializer<?>> smelting = serializers.register("jei_smelting", () -> JeiSmeltingRecipe.SERIALIZER);

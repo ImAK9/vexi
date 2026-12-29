@@ -1,14 +1,14 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Book;
-import com.ak.vexi.api.client.Filler;
+import com.ak.vexi.Viewer;
 import mezz.jei.api.constants.RecipeTypes;
-import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
@@ -25,13 +25,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.level.GameType;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -44,6 +43,7 @@ import static com.ak.vexi.jei.BridgeTests.book;
 import static com.ak.vexi.jei.BridgeTests.check;
 import static com.ak.vexi.jei.BridgeTests.crafting;
 import static com.ak.vexi.jei.BridgeTests.key;
+import static com.ak.vexi.jei.BridgeTests.named;
 import static com.ak.vexi.jei.BridgeTests.recipe;
 import static com.ak.vexi.jei.BridgeTests.tab;
 
@@ -69,7 +69,7 @@ final class PlusTests {
 
     /** VEXI's own crafting page in a mod's menu: JEI's basic way, which reads the chest beside the grid too and sends the recipe through JEI. */
     static void grid(GameTestHelper h) {
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockSurvivalPlayer();
         Core jei = new Core(h, all(h), player);
         Book book = book(h);
         Kind<?> crafting = kind(book, "minecraft:crafting");
@@ -107,10 +107,10 @@ final class PlusTests {
         check(h, offer != null && offer.can() && jei.sent.isEmpty(), "with the wood from the chest it works, and only asking sends nothing");
         offer.run().accept(true);
         check(h, jei.sent.size() == 1 && heard.equals(List.of("before true truetrue")), "sent through JEI, as many as fit: " + jei.sent + heard);
-        int id = transferId(jei.sent.getFirst());
+        int id = transferId(jei.sent.get(0));
         check(h, id < 0, "a number JEI does not use itself: " + id);
         new PacketRecipeTransferResult(id, true).completePendingRecipeTransfer();
-        check(h, heard.getLast().equals("after SUCCESS"), "the server's answer reaches who listens");
+        check(h, heard.get(heard.size() - 1).equals("after SUCCESS"), "the server's answer reaches who listens");
 
         // one without a shape, one narrower than the grid, which JEI has in the middle and VEXI on the left
         for (String r : List.of("minecraft:ender_eye", "minecraft:stick")) {
@@ -169,19 +169,19 @@ final class PlusTests {
 
     /** A mod's machine: each thing its handler may say. */
     static void live(GameTestHelper h) {
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockSurvivalPlayer();
         Core jei = new Core(h, all(h), player);
         Book book = book(h);
-        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEART_OF_THE_SEA))));
         Machine machine = new Machine();
         jei.transfers.addRecipeTransferHandler(machine, Core.PRESS);
         jei.ready();
         var screen = Fakes.bench(new Fakes.Bench(player.getInventory()));
-        var made = tab(h, jei.source.find(ask(Items.HEAVY_CORE), false, book), "testmod:press").recipe().apply(0);
+        var made = tab(h, jei.source.find(ask(Items.HEART_OF_THE_SEA), false, book), "testmod:press").recipe().apply(0);
         Filler.Offer offer = made.plus().offer(screen);
         check(h, offer != null && offer.can() && offer.own() == null, "it works");
         offer.run().accept(false);
-        check(h, machine.done.equals(List.of("minecraft:heavy_core false 2")), "and did it once: " + machine.done);
+        check(h, machine.done.equals(List.of("heart_of_the_sea false 2")), "and did it once: " + machine.done);
 
         machine.says = jei.transfers.getTransferHelper().createInternalError();
         check(h, made.plus().offer(screen) == null, "not for this menu: no +");
@@ -210,7 +210,7 @@ final class PlusTests {
         offer = made.plus().offer(screen);
         check(h, offer.can() && offer.own().tint() == 0x80112233 && offer.tip().getString().equals("one") && offer.own().more().stream().map(Component::getString).toList().equals(List.of("two", "three")), "it works, with the mod's colour and words");
         check(h, marks(offer, 100, 50).equals(List.of("100 50 103 51")), "the mod draws where its recipe is: " + marks(offer, 100, 50));
-        check(h, new Core(h, all(h)).source.find(ask(Items.HEAVY_CORE), false, book).isEmpty(), "nothing is left over in the next world");
+        check(h, new Core(h, all(h)).source.find(ask(Items.HEART_OF_THE_SEA), false, book).isEmpty(), "nothing is left over in the next world");
     }
 
     private record Terminal<C extends Fakes.Bench>(Class<C> getContainerClass, List<Object> got) implements IUniversalRecipeTransferHandler<C> {
@@ -232,7 +232,7 @@ final class PlusTests {
 
     /** A terminal that writes patterns: VEXI's own page is what goes into it, without what is not used up; the game's crafting by its name. */
     static void any(GameTestHelper h) {
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockSurvivalPlayer();
         Core jei = new Core(h, all(h), player);
         Book book = book(h);
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
@@ -241,23 +241,23 @@ final class PlusTests {
         jei.ready();
         var screen = Fakes.bench(new Fakes.Bench(player.getInventory()));
         Page page = Page.flow(List.of(Slot.item(Slot.Role.IN, new ItemStack(Items.IRON_INGOT, 3)), Slot.item(Slot.Role.KEPT, new ItemStack(Items.BOWL)), Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 250))), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.CLOCK))), 20, List.of());
-        Kind<Page> press = new Kind<>(ResourceLocation.parse("testmod:press"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
+        Kind<Page> press = new Kind<>(new ResourceLocation("testmod:press"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
         Filler.Offer offer = jei.source.offer(screen, press, null, page);
         check(h, offer != null && offer.can(), "it takes a page JEI does not have");
         offer.run().accept(false);
-        check(h, terminal.got.get(0) == page && terminal.got.subList(1, terminal.got.size()).equals(List.of("3 minecraft:iron_ingot", "250 minecraft:water", "1 minecraft:clock")), "all that goes in and comes out: " + terminal.got);
+        check(h, terminal.got.get(0) == page && terminal.got.subList(1, terminal.got.size()).equals(List.of("3 iron_ingot", "250 minecraft:water", "1 clock")), "all that goes in and comes out: " + terminal.got);
         terminal.got.clear();
         jei.source.offer(screen, kind(book, "minecraft:crafting"), key("minecraft:piston"), page(h, book, "minecraft:piston")).run().accept(false);
-        check(h, terminal.got.getFirst().equals(recipe(h, "minecraft:piston")), "the game's recipe itself");
-        Kind<Page> unknown = new Kind<>(ResourceLocation.parse("testmod:unknown"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
+        check(h, terminal.got.get(0).equals(recipe(h, "minecraft:piston")), "the game's recipe itself");
+        Kind<Page> unknown = new Kind<>(new ResourceLocation("testmod:unknown"), Component.empty(), new ItemStack(Items.PISTON), List.of(), List.of(page), p -> p, p -> null);
         check(h, jei.source.offer(screen, unknown, null, page) == null, "what JEI has no tab for, as what a chest holds, has no +");
     }
 
     /** A mod's handler that breaks takes nothing down with it. */
     static void broken(GameTestHelper h) {
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockSurvivalPlayer();
         Core jei = new Core(h, all(h), player);
-        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE))));
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new FluidStack(Fluids.LAVA, 250), new ItemStack(Items.HEART_OF_THE_SEA))));
         int[] asked = {0};
         jei.transfers.addUniversalRecipeTransferHandler(new IUniversalRecipeTransferHandler<Fakes.Bench>() {
             @Override
@@ -277,7 +277,7 @@ final class PlusTests {
             }
         });
         jei.ready();
-        var made = tab(h, jei.source.find(ask(Items.HEAVY_CORE), false, book(h)), "testmod:press").recipe().apply(0);
+        var made = tab(h, jei.source.find(ask(Items.HEART_OF_THE_SEA), false, book(h)), "testmod:press").recipe().apply(0);
         var screen = Fakes.bench(new Fakes.Bench(player.getInventory()));
         check(h, made.plus().offer(screen) == null && made.plus().offer(screen) == null, "no +");
         check(h, asked[0] == 1, "asked once, not every second");
@@ -289,11 +289,11 @@ final class PlusTests {
 
     /** A full page of recipes, asked every second while the window is open, in a pack with 20,000. */
     static void quick(GameTestHelper h) {
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockSurvivalPlayer();
         Core jei = new Core(h, all(h), player);
         Book book = book(h);
-        List<RecipeHolder<CraftingRecipe>> game = crafting(h), many = new ArrayList<>(game);
-        for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
+        List<CraftingRecipe> game = crafting(h), many = new ArrayList<>(game);
+        for (int i = 0; many.size() < 20_000; i++) many.add(named(key("testmod:r" + i), game.get(i % game.size())));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
         jei.transfers.addRecipeTransferHandler(Fakes.Bench.class, null, RecipeTypes.CRAFTING, 0, 9, 9, 45);
         jei.ready();

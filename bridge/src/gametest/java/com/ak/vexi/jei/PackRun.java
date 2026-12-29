@@ -1,10 +1,10 @@
 package com.ak.vexi.jei;
 
-import com.ak.vexi.client.Lookups;
 import com.ak.vexi.api.AddRecipes;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.GameKinds;
-import com.ak.vexi.api.client.Source;
+import com.ak.vexi.client.Lookups;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
@@ -13,27 +13,28 @@ import com.ak.vexi.tree.Ways;
 import com.mojang.logging.LogUtils;
 import io.netty.channel.embedded.EmbeddedChannel;
 import mezz.jei.api.IModPlugin;
-import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.runtime.IJeiRuntime;
-import mezz.jei.common.Internal;
 import mezz.jei.common.gui.textures.Textures;
 import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.Internal;
 import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.library.config.JeiConfigRegistration;
 import mezz.jei.library.plugins.vanilla.anvil.AnvilHelper;
 import mezz.jei.library.startup.JeiStarter;
 import mezz.jei.library.startup.StartData;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.OptionInstance;
-import net.minecraft.client.Options;
-import net.minecraft.client.StringSplitter;
-import net.minecraft.client.User;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ClientRegistryLayer;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.StringSplitter;
+import net.minecraft.client.User;
+import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -99,7 +100,7 @@ final class PackRun {
         plugins.add(new IModPlugin() {
             @Override
             public net.minecraft.resources.ResourceLocation getPluginUid() {
-                return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("vexi_jei", "pack");
+                return new net.minecraft.resources.ResourceLocation("vexi_jei", "pack");
             }
 
             @Override
@@ -137,7 +138,7 @@ final class PackRun {
         java.util.Set<String> direct = new java.util.HashSet<>();   // as in ClientBook
         kinds.finish().forEach(k -> direct.add(k.id().getNamespace()));
         direct.remove("minecraft");
-        Book book = Book.make(items, GameKinds.addTo(kinds, level.potionBrewing(), GameKinds.fuels(), items), id -> id);
+        Book book = Book.make(items, GameKinds.addTo(kinds, GameKinds.fuels(), items), id -> id);
         Ways.More more = (t, to) -> Lookups.give(source.find(t.ask(), false, book).stream().filter(f -> !direct.contains(f.id().getNamespace())).toList(), t, book, to);
         List<String> slow = new ArrayList<>();
         List<Long> times = new ArrayList<>();
@@ -150,16 +151,16 @@ final class PackRun {
             Ways ways = new Ways(book, more);
             Trees trees = new Trees();
             Trees.Tree tree = new Trees.Tree(thing);
-            trees.groups.getFirst().trees.add(tree);
+            trees.groups.get(0).trees.add(tree);
             Plan plan = new Plan(List.of(tree.goal()), trees.choices(List.of(tree), ways), new Pool());
             long ms = (System.nanoTime() - from) / 1_000_000;
             times.add(ms);
-            if (plan.roots.getFirst().way != null) broken++;
+            if (plan.roots.get(0).way != null) broken++;
             for (Plan.Make m : plan.makes) by.merge(m.way.kind().toString(), 1, Integer::sum);
             if (ms > 250) slow.add(ms + " ms " + thing + " " + plan.makes.size() + " steps");
         }
         times.sort(null);
-        LOG.info("PACK {} trees, {} broken down; half in {} ms, nine of ten in {} ms, the slowest {} ms", times.size(), broken, times.get(times.size() / 2), times.get(times.size() * 9 / 10), times.getLast());
+        LOG.info("PACK {} trees, {} broken down; half in {} ms, nine of ten in {} ms, the slowest {} ms", times.size(), broken, times.get(times.size() / 2), times.get(times.size() * 9 / 10), times.get(times.size() - 1));
         LOG.info("PACK trees slow: {}", slow);
         LOG.info("PACK trees made in: {}", by);
     }
@@ -178,7 +179,7 @@ final class PackRun {
         all[1] += recipes.size();
         String problem = "";
         if (!recipes.isEmpty()) try {
-            Optional<?> page = runtime.getRecipeManager().createRecipeLayoutDrawable(category, recipes.getFirst(), runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup());
+            Optional<?> page = runtime.getRecipeManager().createRecipeLayoutDrawable(category, recipes.get(0), runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup());
             if (page.isEmpty()) problem = " NO PAGE";
         } catch (RuntimeException | LinkageError e) {
             problem = " " + e;
@@ -229,13 +230,12 @@ final class PackRun {
 
     static void client(ServerLevel level, Player who) {
         ClientPacketListener net = make(ClientPacketListener.class);
-        set(ClientPacketListener.class, net, "registryAccess", level.registryAccess());
+        set(ClientPacketListener.class, net, "registryAccess", new LayeredRegistryAccess<>(List.of(ClientRegistryLayer.REMOTE)).replaceFrom(ClientRegistryLayer.REMOTE, level.registryAccess().freeze()));
         set(ClientPacketListener.class, net, "enabledFeatures", level.enabledFeatures());
-        set(ClientPacketListener.class, net, "potionBrewing", level.potionBrewing());
         set(ClientPacketListener.class, net, "recipeManager", level.getRecipeManager());
         Connection wire = make(Connection.class);
         set(Connection.class, wire, "channel", new EmbeddedChannel());
-        set(ClientCommonPacketListenerImpl.class, net, "connection", wire);
+        set(ClientPacketListener.class, net, "connection", wire);
         ClientLevel world = make(ClientLevel.class);
         copy(level, world);
         set(net.minecraft.world.level.Level.class, world, "isClientSide", true);
@@ -253,7 +253,7 @@ final class PackRun {
         mc.player = player;
         set(Minecraft.class, mc, "options", options);
         set(Minecraft.class, mc, "font", font);
-        set(Minecraft.class, mc, "user", new User("Tester", new UUID(0, 1), "", Optional.empty(), Optional.empty(), User.Type.LEGACY));
+        set(Minecraft.class, mc, "user", new User("Tester", new UUID(0, 1).toString(), "", Optional.empty(), Optional.empty(), User.Type.LEGACY));
         set(Minecraft.class, mc, "gameThread", Thread.currentThread());
         set(Minecraft.class, null, "instance", mc);
     }

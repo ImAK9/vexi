@@ -7,9 +7,9 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 
 import java.lang.reflect.Proxy;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /** JEI's keys: none of them does anything, as VEXI has its own, but for the few that never could be changed and that pages of other mods ask for. */
 public final class Keys {

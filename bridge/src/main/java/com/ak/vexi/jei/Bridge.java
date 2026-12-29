@@ -6,18 +6,18 @@ import com.ak.vexi.api.client.Vexi;
 import com.ak.vexi.api.client.VexiPlugin;
 import com.mojang.logging.LogUtils;
 import mezz.jei.api.IModPlugin;
+import mezz.jei.api.ingredients.IIngredientHelper;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRuntimeRegistration;
-import mezz.jei.api.runtime.IJeiFeatures;
-import mezz.jei.api.ingredients.IIngredientHelper;
-import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.runtime.config.IJeiConfigManager;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
+import mezz.jei.api.runtime.IJeiFeatures;
 import mezz.jei.api.runtime.IJeiRuntime;
-import mezz.jei.api.runtime.config.IJeiConfigManager;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
@@ -53,7 +53,7 @@ public final class Bridge {
     public static final class Plugin implements IModPlugin {
         @Override
         public ResourceLocation getPluginUid() {
-            return ResourceLocation.fromNamespaceAndPath(ID, "bridge");
+            return new ResourceLocation(ID, "bridge");
         }
 
         /** JEI's own screens stay off, with all their work at the start: VEXI has better ones. */

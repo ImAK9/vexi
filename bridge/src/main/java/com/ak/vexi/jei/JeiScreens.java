@@ -2,8 +2,8 @@ package com.ak.vexi.jei;
 
 import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
-import com.ak.vexi.book.Places;
 import com.ak.vexi.api.client.Source;
+import com.ak.vexi.book.Places;
 import com.mojang.datafixers.util.Either;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
@@ -16,23 +16,23 @@ import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IJeiKeyMapping;
 import mezz.jei.api.runtime.IRecipesGui;
 import mezz.jei.api.runtime.IScreenHelper;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.function.Supplier;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /** What other mods told JEI about their screens: what stands beside them, and which of their slots take a thing from the item list. */
@@ -55,7 +55,7 @@ final class JeiScreens {
     /** The window of a screen without slots that has JEI's list beside it; not JEI's own. */
     @Nullable Area window(Screen screen) {
         if (screen.getClass().getName().startsWith("mezz.jei.")) return null;
-        return guard("where the window is of", screen, null, () -> screens.getGuiProperties(screen).map(p -> new Area(p.guiLeft(), p.guiTop(), p.guiXSize(), p.guiYSize())).orElse(null));
+        return guard("where the window is of", screen, null, () -> screens.getGuiProperties(screen).map(p -> new Area(p.getGuiLeft(), p.getGuiTop(), p.getGuiXSize(), p.getGuiYSize())).orElse(null));
     }
 
     Source.@Nullable Drops drops(Screen screen, Ask thing) {
@@ -66,7 +66,7 @@ final class JeiScreens {
 
     /** The place under the mouse, as a machine's arrow. JEI tells them from the window's corner. */
     private Optional<IGuiClickableArea> area(AbstractContainerScreen<?> screen, double mx, double my) {
-        return screens.getGuiProperties(screen).flatMap(p -> screens.getGuiClickableArea(screen, mx - p.guiLeft(), my - p.guiTop()).findFirst());
+        return screens.getGuiProperties(screen).flatMap(p -> screens.getGuiClickableArea(screen, mx - p.getGuiLeft(), my - p.getGuiTop()).findFirst());
     }
 
     boolean click(AbstractContainerScreen<?> screen, double mx, double my, IFocusFactory focuses, IRecipesGui gui) {
@@ -116,6 +116,11 @@ final class JeiScreens {
 
         @Override
         public void setIngredient(ITypedIngredient<?> thing) {}
+
+        @Override
+        public void clear() {
+            lines.clear();
+        }
 
         @Override
         public void clearIngredient() {}

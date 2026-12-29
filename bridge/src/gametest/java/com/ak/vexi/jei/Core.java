@@ -1,30 +1,29 @@
 package com.ak.vexi.jei;
 
 import com.google.common.collect.ImmutableListMultimap;
-import mezz.jei.api.IModPlugin;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.helpers.IJeiHelpers;
+import mezz.jei.api.IModPlugin;
 import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
-import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
 import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
-import mezz.jei.common.Internal;
 import mezz.jei.common.config.IClientConfigs;
 import mezz.jei.common.config.IClientToggleState;
 import mezz.jei.common.gui.textures.Textures;
 import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.Internal;
 import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.common.platform.Services;
 import mezz.jei.common.recipes.BrewingExtensionHelper;
-import mezz.jei.common.util.RegistryUtil;
 import mezz.jei.common.util.StackHelper;
 import mezz.jei.library.config.EditModeConfig;
 import mezz.jei.library.config.RecipeCategorySortingConfig;
@@ -35,7 +34,6 @@ import mezz.jei.library.ingredients.IngredientManager;
 import mezz.jei.library.ingredients.IngredientVisibility;
 import mezz.jei.library.ingredients.subtypes.SubtypeInterpreters;
 import mezz.jei.library.ingredients.subtypes.SubtypeManager;
-import mezz.jei.library.plugins.vanilla.ingredients.subtypes.PotionSubtypeInterpreter;
 import mezz.jei.library.load.registration.GuiHandlerRegistration;
 import mezz.jei.library.load.registration.IngredientManagerBuilder;
 import mezz.jei.library.load.registration.RecipeManagerPluginHelper;
@@ -47,55 +45,53 @@ import mezz.jei.library.plugins.vanilla.compostable.CompostableRecipeCategory;
 import mezz.jei.library.plugins.vanilla.compostable.CompostingRecipeMaker;
 import mezz.jei.library.plugins.vanilla.crafting.CraftingCategoryExtension;
 import mezz.jei.library.plugins.vanilla.crafting.CraftingRecipeCategory;
-import mezz.jei.library.plugins.vanilla.ingredients.ItemStackHelper;
-import mezz.jei.library.plugins.vanilla.ingredients.fluid.FluidIngredientHelper;
-import mezz.jei.library.plugins.vanilla.VanillaRecipeFactory;
 import mezz.jei.library.plugins.vanilla.crafting.FireworkRocketRecipeCategoryExtension;
 import mezz.jei.library.plugins.vanilla.crafting.FireworkRocketRecipeManagerPlugin;
 import mezz.jei.library.plugins.vanilla.crafting.FireworkStarRecipeCategoryExtension;
 import mezz.jei.library.plugins.vanilla.crafting.FireworkStarRecipeManagerPlugin;
-import mezz.jei.library.plugins.vanilla.crafting.VanillaRecipes;
 import mezz.jei.library.plugins.vanilla.crafting.replacers.ShieldDecorationRecipeMaker;
 import mezz.jei.library.plugins.vanilla.crafting.replacers.ShulkerBoxColoringRecipeMaker;
 import mezz.jei.library.plugins.vanilla.crafting.replacers.SuspiciousStewRecipeMaker;
 import mezz.jei.library.plugins.vanilla.crafting.replacers.TippedArrowRecipeMaker;
+import mezz.jei.library.plugins.vanilla.crafting.VanillaRecipes;
+import mezz.jei.library.plugins.vanilla.ingredients.fluid.FluidIngredientHelper;
+import mezz.jei.library.plugins.vanilla.ingredients.ItemStackHelper;
+import mezz.jei.library.plugins.vanilla.ingredients.subtypes.PotionSubtypeInterpreter;
+import mezz.jei.library.plugins.vanilla.VanillaRecipeFactory;
 import mezz.jei.library.recipes.RecipeManager;
 import mezz.jei.library.recipes.RecipeManagerInternal;
 import mezz.jei.library.transfer.RecipeTransferHandlerHelper;
 import net.mezzdev.config.api.sorting.ISortingConfig;
 import net.mezzdev.config.api.sorting.ISortingSnapshot;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AnvilMenu;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.FireworkRocketRecipe;
 import net.minecraft.world.item.crafting.FireworkStarFadeRecipe;
 import net.minecraft.world.item.crafting.FireworkStarRecipe;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * JEI's own core with a small mod's pages in it, put together the way JEI does when a world is joined, only without a client: so the
@@ -107,25 +103,30 @@ final class Core {
 
     static final RecipeType<Press> PRESS = RecipeType.create("testmod", "press", Press.class);
     /** A mod's recipe that comes with the game's others, from a file. */
-    record Squash(ItemStack in, ItemStack out) implements Recipe<SingleRecipeInput> {
+    record Squash(ItemStack in, ItemStack out) implements Recipe<Container> {
         @Override
-        public boolean matches(SingleRecipeInput input, Level level) {
+        public boolean matches(Container input, Level level) {
             return false;
         }
 
         @Override
-        public ItemStack assemble(SingleRecipeInput input, HolderLookup.Provider registries) {
+        public ItemStack assemble(Container input, RegistryAccess registries) {
             return out.copy();
         }
 
         @Override
-        public ItemStack getResultItem(HolderLookup.Provider registries) {
+        public ItemStack getResultItem(RegistryAccess registries) {
             return out;
         }
 
         @Override
         public boolean canCraftInDimensions(int width, int height) {
             return true;
+        }
+
+        @Override
+        public ResourceLocation getId() {
+            return new ResourceLocation("testmod", "squash_" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(in.getItem()).getPath());
         }
 
         @Override
@@ -139,8 +140,7 @@ final class Core {
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    static final RecipeType<RecipeHolder<Squash>> SQUASH = (RecipeType) RecipeType.create("testmod", "squash", RecipeHolder.class);
+    static final RecipeType<Squash> SQUASH = RecipeType.create("testmod", "squash", Squash.class);
     static final RecipeType<String> TEXT = RecipeType.create("jei", "information", String.class);
 
     final IngredientManager ingredients;
@@ -148,7 +148,6 @@ final class Core {
     final RecipeManager recipes;
     final FocusFactory focuses;
     final CraftingRecipeCategory crafting;
-    private final FireworkStarRecipeCategoryExtension stars;
     private final RecipeManagerInternal inside;
     final JeiSource source;
     /** What a mod's plugin fills in while JEI starts; {@link #ready} ends that. */
@@ -220,7 +219,6 @@ final class Core {
         source = new JeiSource(() -> player);
         var level = h.getLevel();
         PackRun.client(level, Here.nobody(level));   // JEI looks at the client's world and its thread
-        RegistryUtil.setRegistryAccess(level.registryAccess());
         Internal.setClientConfigs(settings(IClientConfigs.class));
         Internal.setKeyMappings((IInternalKeyMappings) Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{IInternalKeyMappings.class}, (self, m, args) -> m.getReturnType().isInterface() ? none(m.getReturnType()) : null));   // no key is down
         try {
@@ -237,14 +235,14 @@ final class Core {
         builder.registerIngredients(new IModPlugin() {
             @Override
             public ResourceLocation getPluginUid() {
-                return ResourceLocation.fromNamespaceAndPath("testmod", "plugin");
+                return new ResourceLocation("testmod", "plugin");
             }
 
             @Override
             @SuppressWarnings("removal")
             public void registerIngredients(IModIngredientRegistration to) {
-                to.register(VanillaTypes.ITEM_STACK, items, new ItemStackHelper(new StackHelper(subtypes), to.getColorHelper()), new NoPicture<>(), ItemStack.CODEC);
-                to.register(Liquids.TYPE, List.of(Liquids.theirs(new FluidStack(Fluids.WATER, 1000)), Liquids.theirs(new FluidStack(Fluids.LAVA, 1000))), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), Here.LIQUIDS), new NoPicture<>(), Here.LIQUIDS.getCodec());
+                to.register(VanillaTypes.ITEM_STACK, items, new ItemStackHelper(subtypes, new StackHelper(subtypes), to.getColorHelper()), new NoPicture<>());
+                to.register(Liquids.TYPE, List.of(Liquids.theirs(new FluidStack(Fluids.WATER, 1000)), Liquids.theirs(new FluidStack(Fluids.LAVA, 1000))), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), Here.LIQUIDS), new NoPicture<>());
             }
         });
         ingredients = builder.build();
@@ -267,11 +265,10 @@ final class Core {
 
         crafting = new CraftingRecipeCategory(gui);
         var platform = Services.PLATFORM.getRecipeHelper();
-        crafting.addExtension(FireworkRocketRecipe.class, new FireworkRocketRecipeCategoryExtension(platform));
-        stars = new FireworkStarRecipeCategoryExtension(platform);
-        crafting.addExtension(FireworkStarRecipe.class, stars);
-        crafting.addExtension(FireworkStarFadeRecipe.class, stars);
-        crafting.addExtension(CraftingRecipe.class, new CraftingCategoryExtension());
+        crafting.addCategoryExtension(FireworkRocketRecipe.class, r -> new FireworkRocketRecipeCategoryExtension(r, platform));
+        crafting.addCategoryExtension(FireworkStarRecipe.class, r -> new FireworkStarRecipeCategoryExtension(r, platform));
+        crafting.addCategoryExtension(FireworkStarFadeRecipe.class, r -> new FireworkStarRecipeCategoryExtension(r, platform));
+        crafting.addCategoryExtension(CraftingRecipe.class, r -> !r.isSpecial(), CraftingCategoryExtension::new);
         List<IRecipeCategory<?>> categories = List.of(crafting, new AnvilRecipeCategory(gui), new CompostableRecipeCategory(gui), new mezz.jei.library.plugins.vanilla.cooking.FurnaceSmeltingCategory(gui),
                 new Plain<>(RecipeTypes.BREWING, 100, 60, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 0, 0).addItemStacks(r.getPotionInputs());
@@ -284,8 +281,8 @@ final class Core {
                     b.addSlot(RecipeIngredientRole.OUTPUT, 101, 1).addItemStack(r.out);
                 }),
                 new Plain<>(SQUASH, 80, 20, (b, r) -> {
-                    b.addSlot(RecipeIngredientRole.INPUT, 1, 1).addItemStack(r.value().in);
-                    b.addSlot(RecipeIngredientRole.OUTPUT, 41, 1).addItemStack(r.value().out);
+                    b.addSlot(RecipeIngredientRole.INPUT, 1, 1).addItemStack(r.in);
+                    b.addSlot(RecipeIngredientRole.OUTPUT, 41, 1).addItemStack(r.out);
                 }),
                 new Plain<>(TEXT, 170, 125, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 77, 1).addItemStack(new ItemStack(Items.IRON_INGOT));
@@ -298,7 +295,7 @@ final class Core {
         stations.put(RecipeTypes.CRAFTING, a -> a.addItemStack(new ItemStack(Items.CRAFTING_TABLE)));
         stations.put(RecipeTypes.CRAFTING, a -> a.addItemStack(new ItemStack(Items.CARTOGRAPHY_TABLE)));
         inside = new RecipeManagerInternal(categories, stations.build(), ingredients, new RecipeCategorySortingConfig(new Unsorted()), visible);
-        recipes = new RecipeManager(inside, ingredients, ImmutableListMultimap.of(), List.of());
+        recipes = new RecipeManager(inside, ingredients, List.of());
         IConnectionToServer server = (IConnectionToServer) Proxy.newProxyInstance(Core.class.getClassLoader(), new Class<?>[]{IConnectionToServer.class}, (self, m, args) -> {
             if (m.getName().equals("sendPacketToServer")) sent.add(args[0]);
             return m.getReturnType() == boolean.class ? (Object) onServer : null;
@@ -324,10 +321,10 @@ final class Core {
         var platform = Services.PLATFORM.getRecipeHelper();
         var asks = new RecipeManagerPluginHelper(inside);
         inside.addPlugins(List.of(new TypedRecipeManagerPluginAdapter<>(asks, RecipeTypes.CRAFTING, new FireworkRocketRecipeManagerPlugin(level.getRecipeManager(), platform)),
-                new TypedRecipeManagerPluginAdapter<>(asks, RecipeTypes.CRAFTING, new FireworkStarRecipeManagerPlugin(level.getRecipeManager(), stars))));
+                new TypedRecipeManagerPluginAdapter<>(asks, RecipeTypes.CRAFTING, new FireworkStarRecipeManagerPlugin(level.getRecipeManager(), platform))));
         BrewingExtensionHelper brewing = new BrewingExtensionHelper();
         recipes.addRecipes(RecipeTypes.SMELTING, mezz.jei.library.plugins.vanilla.cooking.FurnaceRecipeMaker.getRecipes(factory, level.getRecipeManager(), level.registryAccess()));
-        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.potionBrewing(), brewing));
+        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, brewing));
     }
 
     String anvilWhenAsked(Player player) {
@@ -364,7 +361,7 @@ final class Core {
 
             @Override
             public ResourceLocation getUid() {
-                return ResourceLocation.fromNamespaceAndPath("testmod", "brew");
+                return new ResourceLocation("testmod", "brew");
             }
         };
     }

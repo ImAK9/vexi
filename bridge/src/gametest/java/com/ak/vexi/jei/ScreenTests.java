@@ -2,9 +2,9 @@ package com.ak.vexi.jei;
 
 import com.ak.vexi.api.Area;
 import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.client.Drag;
-import com.ak.vexi.api.client.Source;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
@@ -13,13 +13,13 @@ import mezz.jei.api.ingredients.ITypedIngredient;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Supplier;
+import java.util.List;
 
 import static com.ak.vexi.jei.BridgeTests.all;
 import static com.ak.vexi.jei.BridgeTests.ask;
@@ -73,17 +73,17 @@ final class ScreenTests {
         jei.ready();
         var screen = Fakes.bench(null);
         Source.Drops d = jei.source.drops(screen, ask(Items.CLOCK));
-        check(h, d != null && d.places().size() == 1 && d.places().getFirst().area().equals(new Area(10, 10, 16, 16)) && d.places().getFirst().marked(), "one place, not twice");
-        d.places().getFirst().take();
+        check(h, d != null && d.places().size() == 1 && d.places().get(0).area().equals(new Area(10, 10, 16, 16)) && d.places().get(0).marked(), "one place, not twice");
+        d.places().get(0).take();
         d.done().run();
-        check(h, filter.heard.equals(List.of("asked true", "got minecraft:clock", "done")), "taken, then done: " + filter.heard);
+        check(h, filter.heard.equals(List.of("asked true", "got clock", "done")), "taken, then done: " + filter.heard);
         check(h, jei.source.drops(screen, ask(Items.DIRT)) == null, "nowhere for dirt");
         filter.heard.clear();
         d = jei.source.drops(screen, ask(Items.LAVA_BUCKET));
-        check(h, d != null && d.places().getFirst().area().x() == 40, "what is in a bucket goes into a liquid's slot");
-        d.places().getFirst().take();
-        check(h, filter.heard.getLast().equals("got minecraft:lava"), "lava, not the bucket: " + filter.heard);
-        check(h, jei.source.send(screen, ask(Items.STONE)) && filter.heard.getLast().equals("sent") && !jei.source.send(screen, ask(Items.CLOCK)), "a click with shift, if the mod takes it");
+        check(h, d != null && d.places().get(0).area().x() == 40, "what is in a bucket goes into a liquid's slot");
+        d.places().get(0).take();
+        check(h, filter.heard.get(filter.heard.size() - 1).equals("got minecraft:lava"), "lava, not the bucket: " + filter.heard);
+        check(h, jei.source.send(screen, ask(Items.STONE)) && filter.heard.get(filter.heard.size() - 1).equals("sent") && !jei.source.send(screen, ask(Items.CLOCK)), "a click with shift, if the mod takes it");
         check(h, jei.source.drops(Fakes.make(Fakes.FilterScreen.class), ask(Items.CLOCK)) == null, "another screen has none");
     }
 
@@ -108,7 +108,7 @@ final class ScreenTests {
         check(h, d.isMoving() && d.lit(1001), "on its way");
         d.release(12, 12);
         d.end();
-        check(h, clicks[0] == 1 && heard.equals(List.of("asked true", "got minecraft:clock", "done")), "dropped, and done only once: " + heard);
+        check(h, clicks[0] == 1 && heard.equals(List.of("asked true", "got clock", "done")), "dropped, and done only once: " + heard);
 
         heard.clear();
         d = new Drag(300, 100, 1000, pick.get(), () -> clicks[0]++);
@@ -133,10 +133,10 @@ final class ScreenTests {
             }
         });
         jei.screens.addGuiScreenHandler(Fakes.FilterScreen.class, s -> (IGuiProperties) Proxy.newProxyInstance(ScreenTests.class.getClassLoader(), new Class<?>[]{IGuiProperties.class}, (self, m, args) -> switch (m.getName()) {
-            case "guiLeft" -> 100;
-            case "guiTop" -> 50;
-            case "guiXSize" -> 180;
-            case "guiYSize" -> 120;
+            case "getGuiLeft" -> 100;
+            case "getGuiTop" -> 50;
+            case "getGuiXSize" -> 180;
+            case "getGuiYSize" -> 120;
             default -> 0;
         }));
         jei.ready();
@@ -185,13 +185,13 @@ final class ScreenTests {
         Core jei = new Core(h, all(h));
         jei.ready();
         var book = com.ak.vexi.client.ViewerClient.book();
-        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA, 250), new ItemStack(Items.HEAVY_CORE)),
-                new Core.Press(new ItemStack(Items.COPPER_INGOT), new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 250), new ItemStack(Items.CLOCK))));
+        jei.recipes.addRecipes(Core.PRESS, List.of(new Core.Press(new ItemStack(Items.IRON_INGOT), new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA, 250), new ItemStack(Items.HEART_OF_THE_SEA)),
+                new Core.Press(new ItemStack(Items.COPPER_INGOT), new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 250), new ItemStack(Items.CLOCK))));
         var press = jei.source.topic(List.of(Core.PRESS), book);
         check(h, press != null && !press.both(), "a mod's tab, which is only a list");
         var found = press.find().find(true);
         int all = (int) jei.recipes.createRecipeLookup(Core.PRESS).get().count();
-        check(h, found.size() == 1 && found.getFirst().count() == all && all > 0, "with all its recipes: " + all);
+        check(h, found.size() == 1 && found.get(0).count() == all && all > 0, "with all its recipes: " + all);
         check(h, jei.source.topic(List.of(), book) == null && jei.source.topic(List.of(mezz.jei.api.recipe.RecipeType.create("testmod", "nothing", String.class)), book) == null, "none for a tab that is not there");
         check(h, press.equals(press) && press.key().equals(jei.source.topic(List.of(Core.PRESS), book).key()), "asked twice it is the same one");
 
