@@ -100,13 +100,13 @@ public final class BridgeTests {
     static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
-        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap()), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
+        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), RecipeMap.create(level.recipeAccess().getRecipes())), SlotDisplayContext.fromLevel(level), level.potionBrewing(), level.fuelValues(), items), id -> id);
     }
 
     @SuppressWarnings("unchecked")
     static List<RecipeHolder<CraftingRecipe>> crafting(GameTestHelper h) {
         List<RecipeHolder<CraftingRecipe>> all = new ArrayList<>();
-        for (RecipeHolder<?> r : h.getLevel().recipeAccess().recipeMap().values()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
+        for (RecipeHolder<?> r : h.getLevel().recipeAccess().getRecipes()) if (r.value() instanceof CraftingRecipe c && !c.isSpecial()) all.add((RecipeHolder<CraftingRecipe>) r);
         return all;
     }
 
@@ -326,7 +326,7 @@ public final class BridgeTests {
         Core jei = new Core(h, all(h));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, crafting(h));
         var level = h.getLevel();
-        AddRecipes event = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes event = new AddRecipes(level.registryAccess(), RecipeMap.create(level.recipeAccess().getRecipes()));
         jei.source.claim(event);
         check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
         List<ItemStack> items = all(h);

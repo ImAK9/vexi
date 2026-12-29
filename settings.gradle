@@ -21,3 +21,6 @@ include 'bridge'
 include 'standin'
 // VEXI for Fabric: the same code, with a class or two for what only the loader knows
 include 'fabric'
+// and the bridge with its stand-in
+include 'bridge:fabric'
+include 'standin:fabric'
