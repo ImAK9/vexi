@@ -94,14 +94,14 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
 
         /** left: where the window starts. high: how high it is. */
         public static Side of(int things, int left, int high) {
-            int rows = Math.min(things, (high - 16) / CELL), columns = Math.min(MOST, (left - 7) / CELL);
+            int rows = Math.min(things, (high - 16) / CELL), columns = Math.min(MOST, (left - 10) / CELL);
             if (rows < 1 || columns < 1) return NONE;
             return new Side(Math.min(columns, (things + rows - 1) / rows), rows, things <= rows * columns ? things : rows * columns - 1);
         }
 
         /** How far it stands out of the window. */
         public int width() {
-            return columns == 0 ? 0 : columns * CELL + 5;
+            return columns == 0 ? 0 : columns * CELL + 8;
         }
 
         public int height() {

@@ -862,8 +862,9 @@ final class RecipeScreen extends Screen {
         int on = side.at(mx - px, my - py);
         for (int i = 0; i < side.shown(); i++) {
             int x = px + 5 + i / side.rows() * Places.CELL, y = py + 5 + i % side.rows() * Places.CELL;
+            Draw.slot(g, x - 1, y - 1, Places.CELL);
             if (i == on) {
-                g.fill(x, y, x + 16, y + 16, 0xFFE3E3E3);
+                g.fill(x, y, x + 16, y + 16, Draw.HOVER);
                 ItemStack stack = stations[i].stack;
                 Draw.show(g, font, stack, speed(stack).map(s -> Draw.tooltip(stack, s)).orElseGet(() -> Draw.tooltip(stack)), mx, my);
             }
