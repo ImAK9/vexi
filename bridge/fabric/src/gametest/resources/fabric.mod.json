@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "vexi_jei_test",
+  "version": "1",
+  "name": "VEXI JEI Bridge tests",
+  "entrypoints": {
+    "main": ["com.ak.vexi.jei.Here"],
+    "fabric-gametest": ["com.ak.vexi.jei.Here"]
+  },
+  "depends": {
+    "vexi_jei": "*"
+  }
+}

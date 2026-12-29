@@ -1,0 +1,133 @@
+// VEXI JEI Bridge for Fabric: the same code as for NeoForge, but for liquids, with a stand-in made from JEI's Fabric jar. See bridge/build.gradle.
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+    id 'me.modmuss50.mod-publish-plugin'
+}
+
+version = bridge_version
+group = "${mod_group_id}.jei"   // three projects are called fabric, Gradle tells them apart by this
+
+base {
+    archivesName = "${bridge_id}-fabric-${minecraft_version}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' } }
+}
+
+// NeoForge's names for what Fabric has others for
+var names = { String line ->
+    line.replace('net.neoforged.neoforge.fluids.FluidStack', 'com.ak.vexi.api.FluidStack').replace('getGuiLeft()', 'leftPos').replace('getGuiTop()', 'topPos').replace('getXSize()', 'imageWidth').replace('getYSize()', 'imageHeight')
+}
+var shared = tasks.register('shared', Sync) {
+    from(rootProject.file('bridge/src/main/java')) { filter(names) }
+    filteringCharset = 'UTF-8'
+    into layout.buildDirectory.dir('generated/shared')
+}
+sourceSets.main.java.srcDir shared
+
+// The same game tests too: gradlew :bridge:fabric:runGameTest, with the real JEI in place of the stand-in with -PrealJei
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'vexi_jei_test'
+        enableClientGameTests = false
+        eula = true
+    }
+}
+var sharedTests = tasks.register('sharedTests', Sync) {
+    from(rootProject.file('bridge/src/gametest/java')) {
+        exclude '**/Here.java'
+        filter(names)
+    }
+    filteringCharset = 'UTF-8'
+    into layout.buildDirectory.dir('generated/sharedTests')
+}
+sourceSets.gametest.java.srcDir sharedTests
+tasks.named('processGametestResources') {
+    from(rootProject.file('src/main/resources')) { include 'data/*/structure/test/**' }
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/vexi_jei.accesswidener')
+    mods {
+        "${bridge_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+configurations {
+    libraries   // JEI's core looks at classes of the client, which a server has not all libraries for
+    standin { transitive = false }
+}
+tasks.named('runGameTest') { classpath configurations.libraries }
+
+var config = "net.mezzdev.config:mezz_config-${minecraft_version}-fabric:${config_version}"
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${bridge_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${bridge_fabric_api_version}"
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+    implementation project(path: ':fabric', configuration: 'namedElements')
+    modCompileOnly "mezz.jei:jei-${minecraft_version}-fabric-api:${jei_version}"
+    // in the jar: the stand-in, and the library JEI keeps its settings with
+    standin project(path: ':standin:fabric', configuration: 'wholeJar')
+    include(config) { transitive = false }
+    modRuntimeOnly(config) { transitive = false }
+    if (providers.gradleProperty('realJei').present) modRuntimeOnly("mezz.jei:jei-${minecraft_version}-fabric:${jei_version}") { transitive = false }
+    else runtimeOnly project(path: ':standin:fabric', configuration: 'namedJar')
+    // the tests see all of JEI, the mod only its public part
+    modGametestCompileOnly("mezz.jei:jei-${minecraft_version}-fabric:${jei_version}") { transitive = false }
+    modGametestCompileOnly(config) { transitive = false }
+    gametestCompileOnly 'org.jspecify:jspecify:1.0.0'
+    for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) libraries "org.lwjgl:$part:3.3.3$os"
+    libraries 'com.ibm.icu:icu4j:73.2'
+}
+
+tasks.named('remapJar') { nestedJars.from(configurations.standin) }
+
+tasks.named('processResources') {
+    var values = [bridge_id: bridge_id, bridge_name: bridge_name, bridge_version: bridge_version, mod_license: mod_license, mod_version: mod_version, jei_version: jei_version, minecraft_version: minecraft_version, loader_version: bridge_loader_version, fabric_api_version: bridge_fabric_api_version]
+    inputs.properties values
+    from(rootProject.file('docs/curseforge/bridge/images')) { include 'logo.png'; rename { 'vexi_jei_icon.png' } }
+    filesMatching('fabric.mod.json') { expand values }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar') {
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}
+
+// gradlew :bridge:fabric:publishMods: the tests, then a rehearsal that lays into build/publishMods what CurseForge would get.
+// With -Psend it is uploaded, as a release. Needs CURSEFORGE_TOKEN and curseforge_bridge in gradle.properties.
+var send = providers.gradleProperty('send').present
+var curseforgeId = curseforge_bridge
+publishMods {
+    file = tasks.named('remapJar').flatMap { it.archiveFile }
+    type = STABLE
+    displayName = "${bridge_name} ${bridge_version} (Fabric ${minecraft_version})"
+    changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/bridge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
+    modLoaders.add('fabric')
+    dryRun = !send
+    curseforge {
+        projectId = curseforgeId
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_21)
+        client = true
+        server = true
+        requires('fabric-api')
+        requires(curseforge_vexi_slug)
+    }
+}
+tasks.named('publishCurseforge') {
+    dependsOn 'check', 'runGameTest'
+    doFirst { if (send && curseforgeId.isBlank()) throw new GradleException('curseforge_bridge in gradle.properties is still empty') }
+}
