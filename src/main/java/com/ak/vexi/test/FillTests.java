@@ -36,7 +36,7 @@ final class FillTests {
 
     private FillTests() {}
 
-    private static ResourceKey<Recipe<?>> recipe(String id) {
+    static ResourceKey<Recipe<?>> recipe(String id) {
         return ResourceKey.create(Registries.RECIPE, Identifier.parse(id));
     }
 
@@ -48,7 +48,7 @@ final class FillTests {
         return p;
     }
 
-    private static CraftingMenu table(GameTestHelper h, ServerPlayer p) {
+    static CraftingMenu table(GameTestHelper h, ServerPlayer p) {
         h.setBlock(TABLE, Blocks.CRAFTING_TABLE);
         CraftingMenu menu = new CraftingMenu(7, p.getInventory(), ContainerLevelAccess.create(h.getLevel(), h.absolutePos(TABLE)));
         p.containerMenu = menu;
