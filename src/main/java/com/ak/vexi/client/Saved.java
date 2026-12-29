@@ -46,7 +46,7 @@ final class Saved {
     /** The list: things that are alike share a cell; a click in creative mode takes a stack; tooltips say the mod, and what a click does. */
     boolean alike = true, cheat, modNames = true, hints = true, showFavourites = true, keepSearch = true, showRecent = true;
     /** The recipe window: as high as it can be; the tabs on where to find things, those of tags; the machines' power; moving arrows; the button for a tree; a recipe's id. */
-    boolean large, places = true, tags = true, power = true, arrows = true, treeButton = true, ids;
+    boolean large = true, places = true, tags = true, power = true, arrows = true, treeButton = true, ids;
     /** Trees: a large one opens as a whole; on the pinned one, what to make next, so many lines, and how dark it is behind it, from 0 to 2. */
     boolean wholeTrees, pinNext = true;
     int pinLines = 8, pinBack = 2;
@@ -88,7 +88,7 @@ final class Saved {
 
     private static final List<Flag> FLAGS = List.of(new Flag("shown", s -> s.shown, (s, v) -> s.shown = v), new Flag("alike", s -> s.alike, (s, v) -> s.alike = v), new Flag("cheat_mode", s -> s.cheat, (s, v) -> s.cheat = v),
             new Flag("mod_names", s -> s.modNames, (s, v) -> s.modNames = v), new Flag("hints", s -> s.hints, (s, v) -> s.hints = v), new Flag("show_favourites", s -> s.showFavourites, (s, v) -> s.showFavourites = v),
-            new Flag("keep_search", s -> s.keepSearch, (s, v) -> s.keepSearch = v), new Flag("large_window", s -> s.large, (s, v) -> s.large = v), new Flag("where_to_find", s -> s.places, (s, v) -> s.places = v),
+            new Flag("keep_search", s -> s.keepSearch, (s, v) -> s.keepSearch = v), new Flag("one_height", s -> s.large, (s, v) -> s.large = v), new Flag("where_to_find", s -> s.places, (s, v) -> s.places = v),
             new Flag("tags", s -> s.tags, (s, v) -> s.tags = v), new Flag("power", s -> s.power, (s, v) -> s.power = v), new Flag("moving_arrows", s -> s.arrows, (s, v) -> s.arrows = v),
             new Flag("tree_button", s -> s.treeButton, (s, v) -> s.treeButton = v), new Flag("recipe_ids", s -> s.ids, (s, v) -> s.ids = v), new Flag("whole_trees", s -> s.wholeTrees, (s, v) -> s.wholeTrees = v),
             new Flag("list_left", s -> s.listLeft, (s, v) -> s.listLeft = v), new Flag("search_buttons", s -> s.buttons, (s, v) -> s.buttons = v), new Flag("show_recent", s -> s.showRecent, (s, v) -> s.showRecent = v), new Flag("pin_next", s -> s.pinNext, (s, v) -> s.pinNext = v));
