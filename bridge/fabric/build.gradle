@@ -102,7 +102,7 @@ dependencies {
 loom.nestJars(tasks.named('jar'), configurations.standin)
 
 tasks.named('processResources') {
-    var values = [bridge_id: bridge_id, bridge_name: bridge_name, bridge_version: bridge_version, mod_license: mod_license, mod_version: mod_version, jei_version: jei_version, minecraft_version: minecraft_version, loader_version: bridge_loader_version, fabric_api_version: bridge_fabric_api_version]
+    var values = [bridge_id: bridge_id, bridge_name: bridge_name, bridge_version: bridge_version, mod_license: mod_license, bridge_vexi_version: bridge_vexi_version, jei_version: jei_version, minecraft_version: minecraft_version, loader_version: bridge_loader_version, fabric_api_version: bridge_fabric_api_version]
     inputs.properties values
     from(rootProject.file('docs/curseforge/bridge/images')) { include 'logo.png'; rename { 'vexi_jei_icon.png' } }
     filesMatching('fabric.mod.json') { expand values }
