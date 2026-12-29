@@ -52,7 +52,7 @@ body:
     attributes:
       label: VEXI version
       description: Same for the bridge, if you use it.
-      placeholder: 0.3.0, bridge 0.1.1
+      placeholder: 0.3.0, bridge 0.2.0
     validations:
       required: true
   - type: input
