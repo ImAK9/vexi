@@ -62,24 +62,22 @@ final class Fakes {
             return menu;
         }
 
-        @Override
-        public int getLeftPos() {
-            return 100;
+        private void place() {
+            leftPos = 100;
+            topPos = 50;
+            size("imageWidth", 176);
+            size("imageHeight", 166);
         }
 
-        @Override
-        public int getTopPos() {
-            return 50;
-        }
-
-        @Override
-        public int getImageWidth() {
-            return 176;
-        }
-
-        @Override
-        public int getImageHeight() {
-            return 166;
+        /** Only the constructor may set these, and it is not called. */
+        private void size(String name, int to) {
+            try {
+                var field = AbstractContainerScreen.class.getDeclaredField(name);
+                field.setAccessible(true);
+                field.setInt(this, to);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
@@ -123,6 +121,7 @@ final class Fakes {
         s.menu = menu;
         s.width = 427;
         s.height = 240;
+        s.place();
         return s;
     }
 

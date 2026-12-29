@@ -9,7 +9,6 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.ingredients.IIngredientRenderer;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.IRecipeCategory;
@@ -57,7 +56,6 @@ import mezz.jei.library.plugins.vanilla.crafting.replacers.TippedArrowRecipeMake
 import mezz.jei.library.recipes.RecipeManager;
 import mezz.jei.library.recipes.RecipeManagerInternal;
 import mezz.jei.library.transfer.RecipeTransferHandlerHelper;
-import mezz.jei.neoforge.platform.FluidHelper;
 import net.mezzdev.config.api.sorting.ISortingConfig;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
@@ -138,7 +136,7 @@ final class Core {
 
         @Override
         public RecipeType<Squash> getType() {
-            return BridgeTests.SQUASHING.get();
+            return Here.SQUASHING.get();
         }
 
         @Override
@@ -261,7 +259,7 @@ final class Core {
             @SuppressWarnings("removal")
             public void registerIngredients(IModIngredientRegistration to) {
                 to.register(VanillaTypes.ITEM_STACK, items, new ItemStackHelper(new StackHelper(subtypes), to.getColorHelper()), new NoPicture<>(), ItemStack.CODEC);
-                to.register(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(Fluids.WATER, 1000), new FluidStack(Fluids.LAVA, 1000)), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), new FluidHelper()), new NoPicture<>(), FluidStack.CODEC);
+                to.register(Liquids.TYPE, List.of(Liquids.theirs(new FluidStack(Fluids.WATER, 1000)), Liquids.theirs(new FluidStack(Fluids.LAVA, 1000))), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), Here.LIQUIDS), new NoPicture<>(), Here.LIQUIDS.getCodec());
             }
         });
         ingredients = builder.build();
@@ -297,7 +295,7 @@ final class Core {
                 }),
                 new Plain<>(PRESS, 150, 40, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 1, 1).add(r.in);
-                    b.addSlot(RecipeIngredientRole.INPUT, 21, 1).add(NeoForgeTypes.FLUID_STACK, r.with);
+                    b.addSlot(RecipeIngredientRole.INPUT, 21, 1).add(Liquids.TYPE, Liquids.theirs(r.with));
                     b.addSlot(RecipeIngredientRole.OUTPUT, 101, 1).add(r.out);
                 }),
                 new Plain<>(SQUASH, 80, 20, (b, r) -> {
