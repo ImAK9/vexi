@@ -1,3 +1,8 @@
+## 0.2.1
+
+**Fixed**
+- Clicking an ingredient on other mods' pages opens it
+
 ## 0.2.0
 
 **Added**
