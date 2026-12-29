@@ -130,9 +130,11 @@ final class Core {
             return "";
         }
 
+        /** Any will do: Fabric sorts recipes by it, but none is read or sent here. */
         @Override
+        @SuppressWarnings("unchecked")
         public RecipeSerializer<Squash> getSerializer() {
-            throw new UnsupportedOperationException();
+            return (RecipeSerializer<Squash>) (RecipeSerializer<?>) net.minecraft.world.item.crafting.StonecutterRecipe.SERIALIZER;
         }
 
         @Override
@@ -332,7 +334,7 @@ final class Core {
     void fill(GameTestHelper h) {
         var level = h.getLevel();
         var factory = new VanillaRecipeFactory(ingredients.getIngredientHelper(VanillaTypes.ITEM_STACK), context);
-        var found = new VanillaRecipes(level.recipeAccess().recipeMap()).getCraftingRecipes(crafting);
+        var found = new VanillaRecipes(com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes())).getCraftingRecipes(crafting);
         recipes.addRecipes(RecipeTypes.CRAFTING, found.getHandled());
         List<RecipeHolder<CraftingRecipe>> parts = new ArrayList<>();
         for (IRecipeReplacer r : List.of(new TippedArrowRecipeMaker(factory), new ShieldDecorationRecipeMaker(Services.PLATFORM.getRecipeHelper())))
@@ -341,8 +343,8 @@ final class Core {
                 parts.add(part);
             });
         recipes.addRecipes(RecipeTypes.CRAFTING, parts);
-        recipes.addRecipes(RecipeTypes.SMELTING, mezz.jei.library.plugins.vanilla.cooking.FurnaceRecipeMaker.getRecipes(factory, level.recipeAccess().recipeMap()));
-        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, level.recipeAccess().recipeMap().byType(net.minecraft.world.item.crafting.RecipeType.BREWING), context, new BrewingExtensionHelper()));
+        recipes.addRecipes(RecipeTypes.SMELTING, mezz.jei.library.plugins.vanilla.cooking.FurnaceRecipeMaker.getRecipes(factory, com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes())));
+        recipes.addRecipes(RecipeTypes.BREWING, Services.PLATFORM.getBrewingHelper().getBrewingRecipes(ingredients, factory, com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes()).byType(net.minecraft.world.item.crafting.RecipeType.BREWING), context, new BrewingExtensionHelper()));
     }
 
     String anvilWhenAsked(Player player) {

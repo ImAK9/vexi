@@ -94,7 +94,7 @@ final class PackRun {
                 : Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{m.getReturnType()}, (key, k, a) -> k.getReturnType() == boolean.class ? (Object) false : null)));
         set(Internal.class, null, "textures", new Textures(null));
         IConnectionToServer server = (IConnectionToServer) Proxy.newProxyInstance(PackRun.class.getClassLoader(), new Class<?>[]{IConnectionToServer.class}, (self, m, args) -> m.getReturnType() == boolean.class ? (Object) true : null);
-        Internal.setClientSyncedRecipes(level.recipeAccess().recipeMap());
+        Internal.setClientSyncedRecipes(com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes()));
         List<IModPlugin> plugins = Here.plugins();
         LOG.info("PACK {} plugins", plugins.size());
         IJeiRuntime[] got = {null};
@@ -132,7 +132,7 @@ final class PackRun {
         JeiSource source = new JeiSource(() -> Minecraft.getInstance().player);
         source.ready(new JeiSource.Jei(runtime.getRecipeManager(), runtime.getIngredientManager(), runtime.getJeiHelpers().getIngredientVisibility(), runtime.getJeiHelpers().getFocusFactory(), runtime.getRecipeTransferManager(), runtime.getScreenHelper()));
         List<ItemStack> items = List.copyOf(runtime.getIngredientManager().getAllItemStacks());
-        AddRecipes kinds = new AddRecipes(level.registryAccess(), level.recipeAccess().recipeMap());
+        AddRecipes kinds = new AddRecipes(level.registryAccess(), com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes()));
         source.claim(kinds);
         com.ak.vexi.client.Plugins.load();   // Industry's among them, if it is there
         com.ak.vexi.client.Plugins.each("recipes", p -> p.recipes(kinds));
