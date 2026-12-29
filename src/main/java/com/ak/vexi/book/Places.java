@@ -14,7 +14,7 @@ import java.util.List;
  * worked out when the window or what is in the way changes, not every frame, and tested without a screen.
  */
 public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
-    public static final int CELL = 18, TOP = 24, BOTTOM = 30, MOST_COLUMNS = 11, FEWEST = 3;
+    public static final int CELL = 18, TOP = 24, BESIDE = 34, BOTTOM = 30, MOST_COLUMNS = 11, FEWEST = 3;
     public static final Places NONE = new Places(0, 0, 0, 0, new int[0], new int[0]);
 
     /** The item list as it is until the player moves it: against the right edge, right of from. */
@@ -42,8 +42,8 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
 
     /** The favourites, against the right edge or the left. */
     public static Places favourites(boolean right, int edge, int width, int height, int most, List<Area> taken) {
-        int columns = Math.min(most, ((right ? width - edge : edge) - 12) / CELL), rows = (height - TOP - BOTTOM) / CELL;
-        return columns < 1 || rows < 1 ? NONE : of(right ? width - 8 - columns * CELL : 8, TOP, columns, rows, taken);
+        int columns = Math.min(most, ((right ? width - edge : edge) - 12) / CELL), rows = (height - BESIDE - BOTTOM) / CELL;   // below the row of small buttons some mods have in that corner
+        return columns < 1 || rows < 1 ? NONE : of(right ? width - 8 - columns * CELL : 8, BESIDE, columns, rows, taken);
     }
 
     /** As many rows as these things need, one empty, then so many rows for something of their own; without those if there is no room. */
