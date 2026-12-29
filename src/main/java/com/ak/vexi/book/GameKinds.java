@@ -1,5 +1,6 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
@@ -9,6 +10,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +29,7 @@ import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.display.SmithingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.StonecutterRecipeDisplay;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.FuelValues;
 
 import java.util.ArrayList;
@@ -75,6 +78,7 @@ public final class GameKinds {
         for (RecipeType<?> t : STATIONS.keySet()) mine.add(kind(t, byType.remove(t), context, STATIONS.get(t)));
         mine.add(brewing(event, brewing, items));
         mine.add(fuel(fuel));
+        mine.add(stripping(items));
         List<Kind<?>> all = new ArrayList<>();
         List<Kind<?>> theirs = event.finish();
         Set<Identifier> taken = new HashSet<>();
@@ -152,6 +156,29 @@ public final class GameKinds {
         brews.sort(java.util.Comparator.comparingInt(b -> b.from.getOrDefault(net.minecraft.core.component.DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER) ? 0 : 1));
         return new Kind<>(Identifier.withDefaultNamespace("brewing"), new ItemStack(Items.BREWING_STAND).getHoverName(), List.of(new ItemStack(Items.BREWING_STAND)), brews,
                 b -> Page.row(List.of(Slot.item(Slot.Role.IN, b.from), Slot.item(Slot.Role.IN, b.ingredient)), Slot.item(Slot.Role.OUT, b.to)).taking(PotionBrewing.BREWING_TIME_SECONDS * 20), b -> null);
+    }
+
+    private record Strip(Item from, Item to) {}
+
+    /** What an axe does to logs, by hand. */
+    private static Kind<Strip> stripping(List<ItemStack> items) {
+        List<ItemStack> axes = new ArrayList<>();
+        Set<Item> seen = new HashSet<>();
+        for (ItemStack s : items) if (s.is(ItemTags.AXES) && seen.add(s.getItem())) axes.add(new ItemStack(s.getItem()));
+        if (axes.isEmpty()) axes.add(new ItemStack(Items.IRON_AXE));
+        List<Strip> all = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block.asItem() == Items.AIR) continue;
+            try {
+                Block to = Loader.stripped(block.defaultBlockState());
+                if (to != null && to.asItem() != Items.AIR && to.asItem() != block.asItem()) all.add(new Strip(block.asItem(), to.asItem()));
+            } catch (RuntimeException | LinkageError e) {
+                Viewer.LOG.warn("What an axe makes of {} is not known", BuiltInRegistries.BLOCK.getKey(block), e);
+            }
+        }
+        Slot axe = Slot.items(Slot.Role.KEPT, List.copyOf(axes)).noted(Component.translatable("vexi.any_axe"));
+        return new Kind<>(Viewer.id("stripping"), Component.translatable("vexi.stripping"), new ItemStack(Items.IRON_AXE), List.of(), all,
+                s -> Page.row(List.of(Slot.item(Slot.Role.IN, new ItemStack(s.from)), axe), Slot.item(Slot.Role.OUT, new ItemStack(s.to))), s -> null);
     }
 
     private static Kind<Item> fuel(FuelValues fuel) {

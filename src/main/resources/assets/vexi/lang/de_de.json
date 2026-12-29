@@ -230,6 +230,8 @@
   "vexi.count_one": "1 Rezept",
   "vexi.page": "Seite %s von %s",
   "vexi.fuel": "Brennstoff",
+  "vexi.stripping": "Entrinden",
+  "vexi.any_axe": "Jede Axt",
   "vexi.burns": "Brennt %s s, schmilzt %s Dinge",
   "vexi.experience": "%s Erfahrung",
   "vexi.sponge_bucket": "Ein Eimer im Brennstoff-Slot füllt sich mit Wasser",

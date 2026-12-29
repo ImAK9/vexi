@@ -89,7 +89,7 @@ final class BookTests {
     static void everyPage(GameTestHelper h) {
         Book book = game(h);
         same(h, kinds(IntStream.of(0).boxed().flatMap(i -> book.kinds().stream().map(k -> new Book.Tab(k, new int[0]))).toList()),
-                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel"), "the game's kinds");
+                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel", "stripping"), "the game's kinds");
         check(h, book.size() > 1500, "only " + book.size() + " recipes");
         for (int i = 0; i < book.size(); i++) {
             Page p = book.page(i);
@@ -143,6 +143,16 @@ final class BookTests {
         check(h, !kinds(book.recipes(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a trim makes a chestplate");
         check(h, kinds(book.uses(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a chestplate takes no trim");
         same(h, kinds(book.recipes(ask(Items.NETHERITE_CHESTPLATE))), List.of("smithing"), "ways to make a netherite chestplate");
+    }
+
+    static void stripping(GameTestHelper h) {
+        Book book = game(h);
+        Book.Tab made = book.recipes(ask(Items.STRIPPED_OAK_LOG)).stream().filter(t -> t.kind().id().getPath().equals("stripping")).findFirst().orElseThrow();
+        same(h, made.recipes().length, 1, "ways to strip an oak log");
+        Page p = book.page(made.recipes()[0]);
+        check(h, p.slots().get(0).items().getFirst().is(Items.OAK_LOG) && p.slots().get(1).role() == Slot.Role.KEPT && p.slots().get(1).items().stream().anyMatch(i -> i.is(Items.DIAMOND_AXE)), "an oak log and any axe");
+        for (var item : List.of(Items.OAK_LOG, Items.CRIMSON_HYPHAE, Items.BAMBOO_BLOCK, Items.IRON_AXE)) check(h, kinds(book.uses(ask(item))).contains("stripping"), item + " strips or is stripped");
+        check(h, !kinds(book.recipes(ask(Items.OAK_LOG))).contains("stripping") && !kinds(book.uses(ask(Items.STRIPPED_OAK_LOG))).contains("stripping"), "not the other way round");
     }
 
     static void potions(GameTestHelper h) {
