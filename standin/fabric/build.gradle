@@ -1,0 +1,66 @@
+// The stand-in for JEI on Fabric: made from JEI's own Fabric jar, as the one beside it is from its NeoForge jar. See standin/build.gradle.
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = jei_version
+group = "${mod_group_id}.standin"
+
+base {
+    archivesName = 'vexi_jei_standin-fabric'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' } }
+}
+
+// Ours for both loaders. What only one has lies beside it.
+var shared = tasks.register('shared', Sync) {
+    from(rootProject.file('standin/src/main/java')) { exclude 'mezz/jei/neoforge/**', 'com/ak/vexi/standin/Plugin.java' }
+    into layout.buildDirectory.dir('generated/shared')
+}
+sourceSets.main.java.srcDir shared
+
+configurations {
+    core { transitive = false }
+}
+
+var jei = "mezz.jei:jei-${minecraft_version}-fabric:${jei_version}"
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${bridge_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${bridge_fabric_api_version}"
+    core "$jei@jar"
+    compileOnly(jei) { transitive = false }
+    compileOnly("net.mezzdev.config:mezz_config-${minecraft_version}-fabric:${config_version}") { transitive = false }
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+}
+
+tasks.named('processResources') {
+    var values = [minecraft_version: minecraft_version, jei_version: jei_version, config_version: config_version, loader_version: bridge_loader_version, fabric_api_version: bridge_fabric_api_version]
+    inputs.properties values
+    from(rootProject.file('standin/src/main/resources'))   // JEI's licence
+    filesMatching('fabric.mod.json') { expand values }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar') {
+    // JEI without its screens, keys and search library. Ours come first, and what has the same name in JEI is left out.
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from({ configurations.core.collect { zipTree(it) } }) {
+        exclude 'mezz/jei/gui/**', 'mezz/jei/modshade/**', 'META-INF/services/mezz.jei.modshade.*'
+        exclude 'mezz/jei/common/search/LuceneSearchStorage*.class'
+        exclude 'mezz/jei/fabric/JustEnoughItemsClient.class', 'mezz/jei/fabric/plugins/**', 'mezz/jei/fabric/startup/EventRegistration*.class', 'mezz/jei/fabric/startup/ClientLifecycleHandler*.class'
+        exclude 'mezz/jei/fabric/input/Amecs*.class', 'mezz/jei/fabric/input/Context*.class', 'mezz/jei/fabric/input/Fabric*.class', 'mezz/jei/fabric/events/JeiScreenEvents*.class'
+        // only what says when recipes came and when the game starts
+        exclude { it.path.startsWith('mezz/jei/fabric/mixin/') && it.name.endsWith('Mixin.class') && !(it.name in ['ClientPacketListenerRecipeUpdateMixin.class', 'MinecraftMixin.class']) }
+        // of the search library, not of JEI
+        exclude 'module-info.class', 'META-INF/LICENSE.txt', 'META-INF/NOTICE.txt'
+        exclude 'META-INF/MANIFEST.MF', 'fabric.mod.json', 'jei.mixins.json', 'jei-icon.png'
+    }
+}
