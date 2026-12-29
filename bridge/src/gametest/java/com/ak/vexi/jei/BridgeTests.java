@@ -20,12 +20,8 @@ import com.ak.vexi.tree.Ways;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.FunctionGameTestInstance;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.TestData;
-import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -41,28 +37,19 @@ import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
-import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /** What VEXI gets from JEI, asked of JEI's own core. Run by gradlew.bat runGameTestServer; not in the jar. */
-@Mod(Bridge.ID)
 public final class BridgeTests {
-    private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(Registries.TEST_FUNCTION, Bridge.ID);
-
-    private static final DeferredRegister<RecipeType<?>> TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, "testmod");
-    static final Supplier<RecipeType<Core.Squash>> SQUASHING = TYPES.register("squash", RecipeType::simple);
+    static final Map<String, Consumer<GameTestHelper>> ALL = new LinkedHashMap<>();
 
     static {
         add("other_mods_pages", BridgeTests::pages);
@@ -91,23 +78,14 @@ public final class BridgeTests {
         add("a_drag_or_a_click", ScreenTests::drag);
         add("beside_a_mods_screen", ScreenTests::beside);
         add("vexi_finds_the_bridge", BridgeTests::found);
+        add("jei_finds_the_bridge", BridgeTests::known);
+        add("liquids_there_and_back", BridgeTests::liquids);
     }
 
     private static void add(String name, Consumer<GameTestHelper> test) {
-        FUNCTIONS.register(name, () -> h -> {
+        ALL.put(name, h -> {
             test.accept(h);
             h.succeed();
-        });
-    }
-
-    public BridgeTests(IEventBus bus) {
-        FUNCTIONS.register(bus);
-        TYPES.register(bus);
-        if (PackRun.isAsked()) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) -> PackRun.run(e.getServer().overworld()));
-        bus.addListener((RegisterGameTestsEvent event) -> {
-            Holder<TestEnvironmentDefinition<?>> plain = event.registerEnvironment(Identifier.fromNamespaceAndPath(Bridge.ID, "plain"), new TestEnvironmentDefinition.AllOf(List.of()));
-            for (var f : FUNCTIONS.getEntries()) event.registerTest(f.getId(), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, f.getId()),
-                    new TestData<>(plain, net.minecraft.world.level.Level.OVERWORLD, Viewer.id("test/floor"), 400, 0, true, Rotation.NONE, false, 1, 1, false, 0)));
         });
     }
 
@@ -154,6 +132,21 @@ public final class BridgeTests {
     }
 
     /** VEXI finds a plugin by its mark alone, and leaves those that need a mod that is not there. */
+    /** JEI's way of finding plugins finds ours. */
+    private static void known(GameTestHelper h) {
+        List<String> all = Here.plugins().stream().map(p -> p.getPluginUid().toString()).sorted().toList();
+        check(h, all.contains("vexi_jei:bridge") && all.contains("jei:minecraft"), "the plugins found are " + all);
+    }
+
+    /** Fabric's JEI counts otherwise than VEXI. */
+    private static void liquids(GameTestHelper h) {
+        for (int amount : new int[]{1, 250, 1000, 144000}) {
+            FluidStack back = Liquids.ours(Liquids.theirs(new FluidStack(Fluids.LAVA, amount)));
+            check(h, back.getFluid() == Fluids.LAVA && back.getAmount() == amount, amount + " came back as " + back.getAmount());
+        }
+        check(h, Liquids.ours(Liquids.theirs(FluidStack.EMPTY)).isEmpty(), "nothing became something");
+    }
+
     private static void found(GameTestHelper h) {
         com.ak.vexi.client.Plugins.load();
         List<String> all = com.ak.vexi.client.Plugins.all().stream().map(p -> p.getClass().getSimpleName()).toList();
@@ -285,7 +278,7 @@ public final class BridgeTests {
             AddRecipes event = new AddRecipes(level.registryAccess(), com.ak.vexi.loader.Loader.map(List.of(recipe)));
             check(h, kinds(h, event, items).contains("testmod:squash"), "without JEI there is a plain page");
             jei.source.claim(event);
-            check(h, event.isClaimed(SQUASHING.get()) && !kinds(h, event, items).contains("testmod:squash"), "with it there is none, round " + round);
+            check(h, event.isClaimed(Here.SQUASHING.get()) && !kinds(h, event, items).contains("testmod:squash"), "with it there is none, round " + round);
             check(h, tabs(jei.source.find(ask(Items.DIAMOND), false, Book.EMPTY)).contains("testmod:squash") == (round == 0), "JEI's is there unless it is hidden, round " + round);
         }
     }
