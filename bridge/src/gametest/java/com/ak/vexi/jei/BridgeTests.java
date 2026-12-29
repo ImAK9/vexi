@@ -359,6 +359,7 @@ public final class BridgeTests {
         List<RecipeHolder<CraftingRecipe>> game = crafting(h).stream().filter(r -> r.value() instanceof ShapedRecipe).toList(), many = new ArrayList<>(game);
         for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
+        jei.sorted();
         for (int round = 0; round < 3; round++) {
             long a = System.nanoTime();
             var one = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");

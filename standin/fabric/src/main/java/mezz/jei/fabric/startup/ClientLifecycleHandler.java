@@ -1,6 +1,7 @@
 package mezz.jei.fabric.startup;
 
 import com.ak.vexi.standin.Keys;
+import com.ak.vexi.standin.Tabs;
 import mezz.jei.common.Internal;
 import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.fabric.events.JeiLifecycleEvents;
@@ -13,9 +14,13 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+
+import java.util.List;
 
 /** In the place of JEI's class of this name, after which it is made (MIT, mezz): it starts and stops JEI's core the same way, but has no keys and no screens of its own. */
 public class ClientLifecycleHandler {
@@ -27,6 +32,11 @@ public class ClientLifecycleHandler {
         IConnectionToServer server = new ConnectionToServer();
         Internal.setServerConnection(server);
         Internal.setKeyMappings(Keys.make());
+        Tabs.search = (trees, registries) -> {
+            List<ItemStack> in = List.copyOf(CreativeModeTabs.searchTab().getDisplayItems());
+            trees.updateCreativeTooltips(registries, in);
+            trees.updateCreativeTags(in);
+        };
         ClientNetworkHandler.registerClientPacketHandler(server);
         starter = new JeiStarter(new StartData(FabricPluginFinder.getModPlugins(), server, settings));
     }

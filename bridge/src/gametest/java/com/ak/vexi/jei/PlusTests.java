@@ -294,6 +294,7 @@ final class PlusTests {
         List<RecipeHolder<CraftingRecipe>> game = crafting(h), many = new ArrayList<>(game);
         for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
+        jei.sorted();
         jei.transfers.addRecipeTransferHandler(Fakes.Bench.class, null, RecipeTypes.CRAFTING, 0, 9, 9, 45);
         jei.ready();
         for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.OAK_PLANKS, 64));
