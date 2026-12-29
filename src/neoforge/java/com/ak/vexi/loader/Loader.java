@@ -1,16 +1,27 @@
 package com.ak.vexi.loader;
 
 import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -98,5 +109,17 @@ public final class Loader {
     /** Whether this goes into a brewing stand's lower slots. */
     public static boolean bottle(PotionBrewing brewing, ItemStack stack) {
         return brewing.isInput(stack);
+    }
+
+    /** What an axe makes of this block, or null. */
+    public static @Nullable Block stripped(BlockState block) {
+        BlockState to = null;
+        try {   // a block may answer by itself; there is no world to ask about here
+            to = block.getToolModifiedState(new UseOnContext(null, null, InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE), new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false)), ItemAbilities.AXE_STRIP, true);
+        } catch (RuntimeException | LinkageError e) {
+            // then what the game's own list says
+        }
+        if (to == null) to = AxeItem.getAxeStrippingState(block);
+        return to == null ? null : to.getBlock();
     }
 }

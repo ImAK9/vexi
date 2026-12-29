@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.registry.StrippableBlockRegistry;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
@@ -21,6 +22,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import org.jspecify.annotations.Nullable;
 
@@ -112,5 +115,11 @@ public final class Loader {
     /** Whether this goes into a brewing stand's lower slots. */
     public static boolean bottle(PotionBrewing brewing, ItemStack stack) {
         return brewing.isContainer(stack);
+    }
+
+    /** What an axe makes of this block, or null. */
+    public static @Nullable Block stripped(BlockState block) {
+        BlockState to = StrippableBlockRegistry.getStrippedBlockState(block);
+        return to == null ? null : to.getBlock();
     }
 }

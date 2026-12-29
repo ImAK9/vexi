@@ -25,6 +25,7 @@ final class Tests {
         add("every_recipe_has_a_page", BookTests::everyPage);
         add("recipes_of_an_item", BookTests::recipes);
         add("uses_of_an_item", BookTests::uses);
+        add("stripping_logs", BookTests::stripping);
         add("potions_are_told_apart", BookTests::potions);
         add("buckets_stand_for_their_liquid", BookTests::buckets);
         add("a_station_shows_what_it_makes", BookTests::stations);

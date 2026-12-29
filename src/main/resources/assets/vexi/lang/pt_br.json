@@ -230,6 +230,8 @@
   "vexi.count_one": "1 receita",
   "vexi.page": "Página %s de %s",
   "vexi.fuel": "Combustível",
+  "vexi.stripping": "Descascamento",
+  "vexi.any_axe": "Qualquer machado",
   "vexi.burns": "Queima %s s, funde %s itens",
   "vexi.experience": "%s de experiência",
   "vexi.sponge_bucket": "Um balde no espaço do combustível se enche de água",

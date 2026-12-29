@@ -230,6 +230,8 @@
   "vexi.count_one": "Рецептов: 1",
   "vexi.page": "Страница %s из %s",
   "vexi.fuel": "Топливо",
+  "vexi.stripping": "Снятие коры",
+  "vexi.any_axe": "Любой топор",
   "vexi.burns": "Горит %s с, плавит предметов: %s",
   "vexi.experience": "Опыт: %s",
   "vexi.sponge_bucket": "Ведро в слоте топлива наполняется водой",

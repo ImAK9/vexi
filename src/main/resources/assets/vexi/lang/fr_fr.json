@@ -230,6 +230,8 @@
   "vexi.count_one": "1 recette",
   "vexi.page": "Page %s sur %s",
   "vexi.fuel": "Combustible",
+  "vexi.stripping": "Écorçage",
+  "vexi.any_axe": "N’importe quelle hache",
   "vexi.burns": "Brûle %s s, cuit %s objets",
   "vexi.experience": "%s d'expérience",
   "vexi.sponge_bucket": "Un seau dans l'emplacement de combustible se remplit d'eau",
