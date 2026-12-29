@@ -1,16 +1,16 @@
 package com.ak.vexi.book;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.Viewer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import java.util.ArrayList;
 import java.util.List;

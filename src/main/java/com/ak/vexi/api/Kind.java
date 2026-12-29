@@ -3,19 +3,18 @@ package com.ak.vexi.api;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 import java.util.function.Function;
+import java.util.List;
 
 /**
  * One tab in the recipe window: crafting, smelting, or your machine. Create one with {@link #of(RecipeManager, RecipeType, Function)} for recipe files or
@@ -37,17 +36,17 @@ public record Kind<R>(ResourceLocation id, Component title, ItemStack icon, List
 
     /** Uses the first station as the icon. */
     public Kind(ResourceLocation id, Component title, List<ItemStack> stations, List<R> recipes, Function<R, @Nullable Page> page, Function<R, @Nullable ResourceLocation> key) {
-        this(id, title, stations.isEmpty() ? ItemStack.EMPTY : stations.getFirst(), stations, recipes, page, key);
+        this(id, title, stations.isEmpty() ? ItemStack.EMPTY : stations.get(0), stations, recipes, page, key);
     }
 
     /**
      * Every recipe of this type that the server sent. The tab uses the type's id and every recipe keeps its own id, so the + button and choices in trees
      * just work.
      */
-    public static <I extends RecipeInput, T extends Recipe<I>> Builder<RecipeHolder<T>> of(RecipeManager recipes, RecipeType<T> type, Function<T, @Nullable Page> page) {
+    public static <C extends Container, T extends Recipe<C>> Builder<T> of(RecipeManager recipes, RecipeType<T> type, Function<T, @Nullable Page> page) {
         ResourceLocation id = BuiltInRegistries.RECIPE_TYPE.getKey(type);
         if (id == null) throw new IllegalArgumentException("A recipe type that is not registered: " + type);
-        return new Builder<RecipeHolder<T>>(id, recipes.getAllRecipesFor(type), h -> page.apply(h.value())).key(RecipeHolder::id);
+        return new Builder<T>(id, recipes.getAllRecipesFor(type), page).key(Recipe::getId);
     }
 
     /** Anything else you can list: any objects, and a function that creates a page for one. */
@@ -95,7 +94,7 @@ public record Kind<R>(ResourceLocation id, Component title, ItemStack icon, List
         }
 
         public Kind<R> build() {
-            ItemStack first = stations.isEmpty() ? ItemStack.EMPTY : stations.getFirst();
+            ItemStack first = stations.isEmpty() ? ItemStack.EMPTY : stations.get(0);
             return new Kind<>(id, title != null ? title : first.isEmpty() ? Component.literal(id.getPath().replace('_', ' ').replace('/', ' ')) : first.getHoverName(), icon != null ? icon : first, stations, recipes, page, key);
         }
     }

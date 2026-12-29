@@ -1,9 +1,13 @@
 package com.ak.vexi.find;
 
+import com.ak.vexi.api.Same;
+import com.ak.vexi.Nums;
 import com.ak.vexi.Viewer;
+import com.google.common.collect.Lists;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.advancements.critereon.ItemPredicate;
@@ -12,20 +16,24 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.enchantment.LevelBasedValue;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.level.storage.loot.LootDataManager;
+import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import org.jspecify.annotations.Nullable;
@@ -50,34 +58,44 @@ public final class LootReader {
     private static final int[] PLAIN = {0}, LEVELS = {0, 1, 2, 3};
     private static final int MOST_CASES = 2048;
     /** Functions that change neither what it is nor how many. */
-    private static final Set<String> HARMLESS = Set.of("set_custom_data", "set_components", "furnace_smelt", "set_damage", "set_attributes", "set_name", "set_stew_effect", "copy_name", "set_contents",
-            "modify_contents", "set_loot_table", "explosion_decay", "set_lore", "fill_player_head", "copy_custom_data", "copy_state", "set_banner_pattern", "set_random_dyes", "set_random_potion", "set_instrument",
-            "copy_components", "set_fireworks", "set_firework_explosion", "set_book_cover", "set_written_book_pages", "set_writable_book_pages", "toggle_tooltips", "set_ominous_bottle_amplifier", "set_custom_model_data");
+    private static final Set<String> HARMLESS = Set.of("set_nbt", "furnace_smelt", "set_damage", "set_attributes", "set_name", "set_stew_effect", "copy_name", "set_contents",
+            "modify_contents", "set_loot_table", "explosion_decay", "set_lore", "fill_player_head", "copy_nbt", "copy_state", "set_banner_pattern", "set_instrument");
 
-    private final HolderLookup.Provider registries;
-    private final DynamicOps<JsonElement> ops;
     private final Map<ResourceLocation, JsonObject> tables = new HashMap<>();
     /** Tables that are only a part of another one of the same mod. */
     private final Set<ResourceLocation> parts = new HashSet<>();
     private final List<ResourceLocation> chests = new ArrayList<>();
     private int unread;
 
-    /** registries: with the loot tables among them. */
-    public LootReader(HolderLookup.Provider registries) {
-        this.registries = registries;
-        ops = registries.createSerializationContext(JsonOps.INSTANCE);
-        registries.lookupOrThrow(Registries.LOOT_TABLE).listElements().forEach(h -> {
-            ResourceLocation id = h.key().location();
+    public LootReader(LootDataManager all) {
+        for (ResourceLocation id : all.getKeys(LootDataType.TABLE)) {
             try {
-                JsonObject json = LootTable.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow().getAsJsonObject();
+                LootTable table = all.getLootTable(id);
+                JsonObject json = LootDataType.TABLE.parser().toJsonTree(table).getAsJsonObject();
+                even(json);
                 tables.put(id, json);
-                if (h.value().getParamSet() == LootContextParamSets.CHEST) chests.add(id);
+                if (table.getParamSet() == LootContextParamSets.CHEST) chests.add(id);
                 inside(json, id);
             } catch (RuntimeException | LinkageError e) {
                 unread++;   // a mod's own piece in it that can not be written down
             }
-        });
+        }
         chests.sort(null);
+    }
+
+    /** What is said in two ways gets one: another table's name is its value, and what Looting does says so. */
+    private static void even(JsonElement e) {
+        if (e.isJsonArray()) for (JsonElement x : e.getAsJsonArray()) even(x);
+        if (!e.isJsonObject()) return;
+        JsonObject o = e.getAsJsonObject();
+        for (String empty : o.entrySet().stream().filter(x -> x.getValue().isJsonNull()).map(Map.Entry::getKey).toList()) o.remove(empty);
+        if (Dist.type(o, "").equals("loot_table") && o.has("name") && !o.has("value")) o.add("value", o.remove("name"));
+        if (word(o, "function").equals("looting_enchant") || word(o, "condition").equals("random_chance_with_looting")) o.addProperty("enchantment", "minecraft:looting");
+        for (var x : o.entrySet()) even(x.getValue());
+    }
+
+    private static String word(JsonObject o, String name) {
+        return o.get(name) instanceof JsonPrimitive p ? Dist.bare(p.getAsString()) : "";
     }
 
     /** How many tables could not be read. */
@@ -106,7 +124,7 @@ public final class LootReader {
             add(all, Finds.Where.BLOCK, BuiltInRegistries.BLOCK.getKey(b), block(b));
         }
         for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) {
-            ResourceLocation table = t.getDefaultLootTable().location();
+            ResourceLocation table = t.getDefaultLootTable();
             if (tables.containsKey(table)) add(all, Finds.Where.MOB, BuiltInRegistries.ENTITY_TYPE.getKey(t), mob(t));
         }
         for (ResourceLocation table : chests) if (!parts.contains(table)) add(all, Finds.Where.CHEST, table, loot(table, null, ""));
@@ -115,7 +133,7 @@ public final class LootReader {
 
     /** The table of what it drops, or null if it never drops anything. */
     private static @Nullable ResourceLocation table(Block block) {
-        return block.getLootTable() == BuiltInLootTables.EMPTY ? null : block.getLootTable().location();
+        return block.getLootTable().equals(BuiltInLootTables.EMPTY) ? null : block.getLootTable();
     }
 
     private static void add(List<Finds.Source> all, Finds.Where where, ResourceLocation id, List<Finds.Loot> loot) {
@@ -126,7 +144,7 @@ public final class LootReader {
     public List<Finds.Loot> block(Block block) {
         ResourceLocation table = table(block);
         if (table == null) return List.of();
-        return loot(table, block, "fortune").stream().filter(l -> !l.item().is(block.asItem()) || (l.only() & ~Finds.STATE) != 0 || l.is(Finds.STATE) && !BuiltInRegistries.ITEM.getKey(l.item().getItem()).equals(BuiltInRegistries.BLOCK.getKey(block)) || l.levels().getLast().high() > l.levels().getFirst().high()).toList();
+        return loot(table, block, "fortune").stream().filter(l -> !l.item().is(block.asItem()) || (l.only() & ~Finds.STATE) != 0 || l.is(Finds.STATE) && !BuiltInRegistries.ITEM.getKey(l.item().getItem()).equals(BuiltInRegistries.BLOCK.getKey(block)) || l.levels().get(l.levels().size() - 1).high() > l.levels().get(0).high()).toList();
     }
 
     /** Whether it drops itself without a special tool. */
@@ -141,12 +159,12 @@ public final class LootReader {
     }
 
     public List<Finds.Loot> mob(EntityType<?> type) {
-        ResourceLocation table = type.getDefaultLootTable().location();
+        ResourceLocation table = type.getDefaultLootTable();
         List<Finds.Loot> all = new ArrayList<>(loot(table, null, "looting"));
         // a sheep has a table for each colour beside its own: which one counts is only known of the living one
         for (ResourceLocation other : tables.keySet().stream().filter(t -> t.getNamespace().equals(table.getNamespace()) && t.getPath().startsWith(table.getPath() + "/")).sorted().toList())
             for (Finds.Loot l : loot(other, null, "looting"))
-                if (all.stream().noneMatch(a -> ItemStack.isSameItemSameComponents(a.item(), l.item()))) all.add(new Finds.Loot(l.item(), l.levels(), l.any(), l.only() | Finds.UNSURE));
+                if (all.stream().noneMatch(a -> Same.thing(a.item(), l.item()))) all.add(new Finds.Loot(l.item(), l.levels(), l.any(), l.only() | Finds.UNSURE));
         return all;
     }
 
@@ -179,7 +197,7 @@ public final class LootReader {
     /** The same over all levels, for one tool, state and killer. */
     private record Answer(List<Finds.Level> levels, double any, boolean unsure) {
         double chance() {
-            return levels.getFirst().chance();
+            return levels.get(0).chance();
         }
     }
 
@@ -247,7 +265,7 @@ public final class LootReader {
             if (a == null) none++;
             else {
                 unsure |= a.unsure;
-                if (best == null || a.chance() > best.chance() || a.chance() == best.chance() && a.levels.getFirst().high() > best.levels.getFirst().high()) best = a;
+                if (best == null || a.chance() > best.chance() || a.chance() == best.chance() && a.levels.get(0).high() > best.levels.get(0).high()) best = a;
             }
         }
         List<Finds.Level> levels = new ArrayList<>();
@@ -260,15 +278,15 @@ public final class LootReader {
             levels.add(new Finds.Level(best.levels.get(l).chance(), low, high));
         }
         // half a door or half a tall flower is no state anybody chooses
-        if (none > 0 && !usually && !Set.of("half", "part").containsAll(asked)) only |= asked.equals(Set.of("age")) && !byState.getFirst().containsKey(k) ? Finds.GROWN : Finds.STATE;
-        if (levels.stream().distinct().count() == 1) levels = List.of(levels.getFirst());
+        if (none > 0 && !usually && !Set.of("half", "part").containsAll(asked)) only |= asked.equals(Set.of("age")) && !byState.get(0).containsKey(k) ? Finds.GROWN : Finds.STATE;
+        if (levels.stream().distinct().count() == 1) levels = List.of(levels.get(0));
         return new Finds.Loot(stack(k), List.copyOf(levels), (float) best.any, only | (unsure ? Finds.UNSURE : 0));
     }
 
     private ItemStack stack(Key k) {
         if (k.potion != null) {
-            var potion = registries.lookupOrThrow(Registries.POTION).get(ResourceKey.create(Registries.POTION, ResourceLocation.parse(k.potion)));
-            if (potion.isPresent()) return PotionContents.createItemStack(k.item, potion.get());
+            Potion potion = BuiltInRegistries.POTION.get(new ResourceLocation(k.potion));
+            if (potion != Potions.EMPTY) return PotionUtils.setPotion(new ItemStack(k.item), potion);
         }
         return new ItemStack(k.item);
     }
@@ -309,7 +327,7 @@ public final class LootReader {
             byKey.forEach((k, list) -> {
                 while (list.size() < levels.length) list.add(new Found(Dist.ZERO, 1, 0, 0, false));
                 Found some = list.stream().filter(f -> f.high > 0).findFirst().orElseThrow();   // a level that gives none says no numbers of its own
-                Answer mine = new Answer(list.stream().map(f -> level(f.high > 0 ? f : some, f, !enchantment.isEmpty())).toList(), 1 - list.getFirst().count.at(0), list.stream().anyMatch(Found::unsure));
+                Answer mine = new Answer(list.stream().map(f -> level(f.high > 0 ? f : some, f, !enchantment.isEmpty())).toList(), 1 - list.get(0).count.at(0), list.stream().anyMatch(Found::unsure));
                 times.merge(k, 1, Integer::sum);
                 merged.merge(k, mine, (a, b) -> a.equals(b) ? a : mixed(a, b));
             });
@@ -362,11 +380,11 @@ public final class LootReader {
 
     private static Kind kind(JsonObject o, @Nullable Block block) {
         return switch (Dist.bare(o.get("condition").getAsString())) {
-            case "survives_explosion", "inverted", "any_of", "all_of", "random_chance_with_enchanted_bonus", "table_bonus" -> Kind.KNOWN;
+            case "survives_explosion", "inverted", "any_of", "all_of", "random_chance_with_looting", "table_bonus" -> Kind.KNOWN;
             case "random_chance" -> Dist.constant(o.get("chance")) != null ? Kind.KNOWN : Kind.UNKNOWN;
-            case "entity_properties" -> !o.has("predicate") || o.get("predicate").isJsonObject() && o.getAsJsonObject("predicate").isEmpty() ? Kind.KNOWN : Kind.UNKNOWN;
+            case "entity_properties" -> !o.has("predicate") || o.get("predicate").isJsonObject() && o.getAsJsonObject("predicate").size() == 0 ? Kind.KNOWN : Kind.UNKNOWN;
             case "block_state_property" -> block != null && o.has("properties") ? Kind.STATE : Kind.UNKNOWN;
-            case "match_tool", "neoforge:can_item_perform_ability" -> block != null ? Kind.TOOL : Kind.UNKNOWN;
+            case "match_tool", "forge:can_tool_perform_action" -> block != null ? Kind.TOOL : Kind.UNKNOWN;
             case "killed_by_player" -> Kind.PLAYER;
             case "location_check" -> block != null && otherHalf(o, block) ? Kind.KNOWN : Kind.UNKNOWN;
             default -> Kind.UNKNOWN;
@@ -376,7 +394,7 @@ public final class LootReader {
     /** Whether it asks if the other half of a tall plant is there, which it is. */
     private static boolean otherHalf(JsonObject o, Block block) {
         return o.has("predicate") && o.getAsJsonObject("predicate").get("block") instanceof JsonObject b && b.has("blocks")
-                && b.get("blocks").toString().equals("\"" + BuiltInRegistries.BLOCK.getKey(block) + "\"");
+                && b.get("blocks").toString().equals("[\"" + BuiltInRegistries.BLOCK.getKey(block) + "\"]");
     }
 
     /** The tool anybody would take to this block. */
@@ -387,10 +405,10 @@ public final class LootReader {
 
     /** Which tool a condition asks for: plain if the usual one will do, silk, shears, or its own words. */
     private String tool(JsonObject o, Block block) {
-        if (o.get("predicate") instanceof JsonObject p && ItemPredicate.CODEC.parse(ops, p).result().filter(x -> x.test(plainTool(block))).isPresent()) return "plain";
-        if (o.has("ability")) return o.get("ability").getAsString().contains("shears") ? "shears" : o.toString();
-        if (!(o.get("predicate") instanceof JsonObject p) || p.isEmpty()) return "plain";
-        if (p.has("items")) return p.get("items").toString().contains("shears") ? "shears" : o.toString();
+        if (o.get("predicate") instanceof JsonObject p && ItemPredicate.fromJson(p).matches(plainTool(block))) return "plain";
+        if (o.has("action")) return o.get("action").getAsString().contains("shears") ? "shears" : o.toString();
+        if (!(o.get("predicate") instanceof JsonObject p) || p.size() == 0) return "plain";
+        if (p.has("items") || p.has("tag")) return p.toString().contains("shears") ? "shears" : o.toString();
         return p.toString().contains("minecraft:silk_touch") ? "silk" : o.toString();
     }
 
@@ -535,15 +553,15 @@ public final class LootReader {
                     boolean each = e.has("expand") && e.get("expand").getAsBoolean();
                     List<Pick> picks = new ArrayList<>();
                     Map<Key, Found> together = new LinkedHashMap<>();
-                    for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, ResourceLocation.parse(e.get("name").getAsString())))) {
+                    for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, new ResourceLocation(e.get("name").getAsString())))) {
                         if (each) picks.add(new Pick(weight(e), item(item.value(), functions)));   // the game leaves the entry's own functions out here
                         else item(item.value(), around(e, functions)).forEach((k, f) -> together.merge(k, f, Found::and));
                     }
                     yield List.of(new Way(1, each ? picks : List.of(new Pick(weight(e), together)), true));
                 }
-                case "item" -> List.of(new Way(1, List.of(new Pick(weight(e), item(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.get("name").getAsString())), around(e, functions)))), true));
+                case "item" -> List.of(new Way(1, List.of(new Pick(weight(e), item(BuiltInRegistries.ITEM.get(new ResourceLocation(e.get("name").getAsString())), around(e, functions)))), true));
                 case "loot_table" -> {
-                    JsonObject in = e.get("value") instanceof JsonObject o ? o : e.has("value") ? tables.get(ResourceLocation.parse(e.get("value").getAsString())) : null;
+                    JsonObject in = e.get("value") instanceof JsonObject o ? o : e.has("value") ? tables.get(new ResourceLocation(e.get("value").getAsString())) : null;
                     yield List.of(new Way(1, List.of(new Pick(weight(e), in == null ? Map.of() : table(in, around(e, functions), depth + 1))), true));
                 }
                 default -> List.of(new Way(1, List.of(new Pick(weight(e), Map.of())), true));   // nothing, or something we can not name; its share of the rolls is right
@@ -582,13 +600,14 @@ public final class LootReader {
                 case "set_count" -> {
                     Dist n = Dist.whole(f.get("count"));
                     boolean add = f.has("add") && f.get("add").getAsBoolean();
-                    count(s, chance, n == null ? null : add ? s.count.plus(n) : n);
+                    int stack = s.item.getMaxStackSize();   // more than that is cut off
+                    count(s, chance, n == null ? null : (add ? s.count.plus(n) : n).then(x -> Dist.of(Math.min(x, stack))));
                 }
                 case "limit_count" -> {
                     Double[] limit = limit(f.get("limit"));
-                    count(s, chance, limit == null ? null : s.count.then(n -> Dist.of((int) Math.clamp(n, limit[0], limit[1]))));
+                    count(s, chance, limit == null ? null : s.count.then(n -> Dist.of((int) Nums.clamp(n, limit[0], limit[1]))));
                 }
-                case "enchanted_count_increase" -> {
+                case "looting_enchant" -> {
                     int level = level(f);
                     if (level == 0) return;
                     Dist more = Dist.rounded(f.get("count"), level);
@@ -596,7 +615,7 @@ public final class LootReader {
                     count(s, chance, more == null ? null : s.count.plus(more).then(n -> Dist.of(most > 0 ? Math.min(n, most) : n)));
                 }
                 case "apply_bonus" -> bonus(s, chance, f, level(f));
-                case "set_item" -> become(s, chance, f.has("item") ? BuiltInRegistries.ITEM.get(ResourceLocation.parse(f.get("item").getAsString())) : null);
+                case "set_item" -> become(s, chance, f.has("item") ? BuiltInRegistries.ITEM.get(new ResourceLocation(f.get("item").getAsString())) : null);
                 case "discard" -> count(s, chance, Dist.ZERO);
                 case "exploration_map" -> {
                     if (s.item == Items.MAP) become(s, chance, Items.FILLED_MAP);
@@ -666,7 +685,7 @@ public final class LootReader {
                 case PLAYER -> now.player ? 1 : 0;
                 case TOOL -> List.of(now.tool, "plain").contains(tool(c, block)) ? 1 : 0;
                 case STATE -> c.has("block") && !c.get("block").getAsString().equals(BuiltInRegistries.BLOCK.getKey(block).toString()) ? 0
-                        : StatePropertiesPredicate.CODEC.parse(JsonOps.INSTANCE, c.get("properties")).result().filter(p -> p.matches(now.state)).isPresent() ? 1 : 0;
+                        : StatePropertiesPredicate.fromJson(c.get("properties")).matches(now.state) ? 1 : 0;
                 case KNOWN -> switch (Dist.bare(c.get("condition").getAsString())) {
                     case "inverted" -> 1 - chance(c.getAsJsonObject("term"));
                     case "all_of" -> all(list(c, "terms"));
@@ -675,12 +694,11 @@ public final class LootReader {
                         for (JsonElement t : list(c, "terms")) none *= 1 - chance(t.getAsJsonObject());
                         yield 1 - none;
                     }
-                    case "random_chance" -> Math.clamp(Dist.constant(c.get("chance")), 0, 1);
-                    case "random_chance_with_enchanted_bonus" -> level(c) == 0 ? Math.clamp(c.get("unenchanted_chance").getAsDouble(), 0, 1)
-                            : Math.clamp(LevelBasedValue.CODEC.parse(ops, c.get("enchanted_chance")).getOrThrow().calculate(level(c)), 0, 1);
+                    case "random_chance" -> Nums.clamp(Dist.constant(c.get("chance")), 0, 1);
+                    case "random_chance_with_looting" -> Nums.clamp(c.get("chance").getAsDouble() + level(c) * c.get("looting_multiplier").getAsDouble(), 0, 1);
                     case "table_bonus" -> {
                         List<JsonElement> chances = list(c, "chances");
-                        yield Math.clamp(chances.get(Math.min(level(c), chances.size() - 1)).getAsDouble(), 0, 1);
+                        yield Nums.clamp(chances.get(Math.min(level(c), chances.size() - 1)).getAsDouble(), 0, 1);
                     }
                     default -> 1;
                 };
@@ -701,7 +719,7 @@ public final class LootReader {
 
     private static List<JsonElement> list(JsonObject o, String name) {
         JsonElement e = o.get(name);
-        return e == null ? List.of() : e instanceof JsonArray a ? a.asList() : List.of(e);
+        return e == null ? List.of() : e instanceof JsonArray a ? Lists.newArrayList(a) : List.of(e);
     }
 
     // ---- for the tests ----

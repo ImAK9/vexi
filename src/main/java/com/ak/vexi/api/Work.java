@@ -2,7 +2,7 @@ package com.ak.vexi.api;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;

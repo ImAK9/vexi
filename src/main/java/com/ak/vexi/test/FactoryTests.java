@@ -17,10 +17,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,7 +46,7 @@ final class FactoryTests {
     }
 
     private static Kind<Integer> kind(String id, Item station, Page... pages) {
-        return new Kind<>(ResourceLocation.parse(id), Component.literal(id), List.of(new ItemStack(station)), IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
+        return new Kind<>(new ResourceLocation(id), Component.literal(id), List.of(new ItemStack(station)), IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
     }
 
     private static Slot in(Item i, int n) {
@@ -79,10 +79,10 @@ final class FactoryTests {
         Kind<?> turbine = kind("t:turbine", Items.OBSERVER, page(0, List.of(lava(Slot.Role.IN, 32))));
         Kind<?> boiler = kind("t:boiler", Items.CAULDRON, page(0, List.of(in(Items.COAL, 1)), lava(Slot.Role.OUT, 1000)), page(0, List.of(in(SHARD, 1)), lava(Slot.Role.OUT, 2000)));
         Map<ResourceLocation, Work.Worker> works = Map.of(
-                ResourceLocation.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 200, 0), work(Items.CARTOGRAPHY_TABLE, 4, 12.5, 200, 0)),
-                ResourceLocation.parse("t:forge"), (r, p) -> List.of(work(Items.DAMAGED_ANVIL, 3, 10, 20, 0), work(Items.ANVIL, 1, 40, 0, 80)),
-                ResourceLocation.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
-                ResourceLocation.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, (int) r == 0 ? 100 : 200, 0, 0)));
+                new ResourceLocation("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 200, 0), work(Items.CARTOGRAPHY_TABLE, 4, 12.5, 200, 0)),
+                new ResourceLocation("t:forge"), (r, p) -> List.of(work(Items.DAMAGED_ANVIL, 3, 10, 20, 0), work(Items.ANVIL, 1, 40, 0, 80)),
+                new ResourceLocation("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
+                new ResourceLocation("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, (int) r == 0 ? 100 : 200, 0, 0)));
         return new Ways(BookTests.make(h, e -> {
             e.add(loom);
             e.add(forge);
@@ -93,7 +93,7 @@ final class FactoryTests {
         Trees trees = new Trees();
         Trees.Tree t = new Trees.Tree(t(goal));
         t.rate = rate;
-        trees.groups.getFirst().trees.add(t);
+        trees.groups.get(0).trees.add(t);
         return trees;
     }
 
@@ -134,33 +134,33 @@ final class FactoryTests {
         // the game's own: a furnace takes ten seconds
         f = factory(trees(Items.GLASS, 9), ways(h, ""));
         same(h, lines(f), "2 furnace 1.5", "furnaces for glass");
-        check(h, f.lines.getFirst().work.unit() == null, "it is known what a furnace runs on");
+        check(h, f.lines.get(0).work.unit() == null, "it is known what a furnace runs on");
     }
 
     static void choices(GameTestHelper h) {
         Ways ways = ways(h, "");
         Trees trees = trees(ELYTRA, 0);
-        Trees.Tree tree = trees.all().getFirst();
+        Trees.Tree tree = trees.all().get(0);
         Factory f = factory(trees, ways);
-        same(h, n(f.goals.getFirst().rate()), "48", "elytras of one loom");
+        same(h, n(f.goals.get(0).rate()), "48", "elytras of one loom");
         same(h, lines(f), "1 loom 1, 1 damaged_anvil 0.8, 1 observer 0.3, 1 cauldron 0.96", "machines for one loom");
         // another machine: twice as fast, so twice as many; it takes the same power for each
         trees.machines.put("t:loom", "minecraft:cartography_table|4");
-        same(h, n(factory(trees, ways).goals.getFirst().rate()), "96", "elytras of one better loom");
+        same(h, n(factory(trees, ways).goals.get(0).rate()), "96", "elytras of one better loom");
         tree.rate = 100;
         f = factory(trees, ways);
         Factory.Line loom = f.of(t(ELYTRA));
-        same(h, loom.count() + " or " + loom.count(loom.way.works().getFirst()), "2 or 3", "looms for 100");
+        same(h, loom.count() + " or " + loom.count(loom.way.works().get(0)), "2 or 3", "looms for 100");
         // only one forge: 120 tridents, 60 elytras
         tree.have.put(f.of(t(TRIDENT)).key(), 1);
         f = factory(trees, ways);
-        same(h, n(f.goals.getFirst().rate()) + " " + f.held.thing + " " + f.held.count() + " of " + f.full.of(t(TRIDENT)).count(), "60 minecraft:trident 1 of 2", "held back");
+        same(h, n(f.goals.get(0).rate()) + " " + f.held.thing + " " + f.held.count() + " of " + f.full.of(t(TRIDENT)).count(), "60 minecraft:trident 1 of 2", "held back");
         tree.have.put(f.held.key(), 5);
         check(h, factory(trees, ways).held == null, "five forges hold it back");
         // two trees share what they need
         Trees.Tree second = new Trees.Tree(t(TRIDENT));
         second.rate = 40;
-        trees.groups.getFirst().trees.add(second);
+        trees.groups.get(0).trees.add(second);
         f = factory(trees, ways);
         same(h, lines(f), "2 cartography_table 1.042, 2 damaged_anvil 2, 1 observer 0.646, 3 cauldron 2.067", "two trees together");
         // the machines as trees
@@ -171,7 +171,7 @@ final class FactoryTests {
         // nothing is broken down that is gathered
         trees.choose(null, t(TRIDENT), Trees.NONE);
         same(h, all(factory(trees, ways).in), "nautilus_shell 240, rabbit_hide 100", "a trident is what a tree is for, so it is made");
-        trees.groups.getFirst().trees.remove(second);
+        trees.groups.get(0).trees.remove(second);
         same(h, all(factory(trees, ways).in), "trident 200, rabbit_hide 100, coal 20", "tridents from outside");
     }
 
@@ -206,9 +206,9 @@ final class FactoryTests {
         Kind<?> turbine = kind("t:turbine", Items.OBSERVER, page(0, List.of(lava(Slot.Role.IN, 32))));
         for (int eu : new int[]{500, 1000, 2000}) {
             Ways round = new Ways(BookTests.make(h, e -> e.add(kind("t:loom", Items.LOOM, page(100, List.of(in(Items.RABBIT_HIDE, 1)), out(ELYTRA, 1))))), (thing, to) -> java.util.Set.of()).working(Map.of(
-                    ResourceLocation.parse("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 100, 0)),
-                    ResourceLocation.parse("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
-                    ResourceLocation.parse("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, 100, eu, 0))), List.of(turbine, boiler));
+                    new ResourceLocation("t:loom"), (r, p) -> List.of(work(Items.LOOM, 3, 25, 100, 0)),
+                    new ResourceLocation("t:turbine"), (r, p) -> List.of(work(Items.OBSERVER, 3, 1, -32, 0)),
+                    new ResourceLocation("t:boiler"), (r, p) -> List.of(work(Items.CAULDRON, 1, 100, eu, 0))), List.of(turbine, boiler));
             Factory f = factory(trees(ELYTRA, 10), round);
             if (eu == 500) same(h, all(f.in) + " " + f.wanted, "rabbit_hide 10, coal 2 {}", "half the power goes into making it");
             else same(h, all(f.in) + " " + f.wanted, "rabbit_hide 10 {EU=1000.0}", "power that can not pay for itself");
@@ -217,7 +217,7 @@ final class FactoryTests {
         Trees trees = trees(Items.IRON_INGOT, 9);
         for (Item i : List.of(Items.IRON_INGOT, Items.IRON_BLOCK)) {
             Item from = i == Items.IRON_INGOT ? Items.IRON_BLOCK : Items.IRON_INGOT;
-            trees.choose(null, t(i), ways.of(t(i)).stream().filter(w -> w.in().size() == 1 && w.in().getFirst().any().contains(t(from))).findFirst().orElseThrow().id());
+            trees.choose(null, t(i), ways.of(t(i)).stream().filter(w -> w.in().size() == 1 && w.in().get(0).any().contains(t(from))).findFirst().orElseThrow().id());
         }
         same(h, all(factory(trees, ways).in), "iron_ingot 9", "iron from iron");
     }
@@ -340,11 +340,11 @@ final class FactoryTests {
 
     static void saved(GameTestHelper h) {
         Trees trees = trees(ELYTRA, 2.5);
-        trees.all().getFirst().have.put("t:forge>minecraft:trident", 3);
+        trees.all().get(0).have.put("t:forge>minecraft:trident", 3);
         trees.machines.put("t:loom", "minecraft:loom|3");
         trees.power.put(EU, "plan:t:turbine|0");
         Trees read = Trees.read(JsonParser.parseString(trees.write(h.getLevel().registryAccess()).toString()).getAsJsonObject(), h.getLevel().registryAccess());
-        same(h, read.all().getFirst().rate + " " + read.all().getFirst().have + " " + read.machines + " " + read.power, "2.5 {t:forge>minecraft:trident=3} {t:loom=minecraft:loom|3} {EU=plan:t:turbine|0}", "read again");
+        same(h, read.all().get(0).rate + " " + read.all().get(0).have + " " + read.machines + " " + read.power, "2.5 {t:forge>minecraft:trident=3} {t:loom=minecraft:loom|3} {EU=plan:t:turbine|0}", "read again");
         same(h, Sum.exact("1/4") + " " + Sum.exact("0") + " " + Sum.of("1/4"), "0.25 -1.0 1", "small amounts");
     }
 }

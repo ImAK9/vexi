@@ -1,12 +1,13 @@
 package com.ak.vexi.net;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import com.ak.vexi.api.Same;
+import com.ak.vexi.net.codec.ByteBufCodecs;
+import com.ak.vexi.net.codec.CustomPacketPayload;
+import com.ak.vexi.net.codec.StreamCodec;
+import com.ak.vexi.Viewer;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -31,12 +32,12 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
 
     /** what: exactly this, so many times; empty for a slot that is only cleared. */
     public record Put(int slot, ItemStack what, int count) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Put> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Put::slot, ItemStack.OPTIONAL_STREAM_CODEC, Put::what, ByteBufCodecs.VAR_INT, Put::count, Put::new);
+        static final StreamCodec<FriendlyByteBuf, Put> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Put::slot, ByteBufCodecs.STACK, Put::what, ByteBufCodecs.VAR_INT, Put::count, Put::new);
     }
 
     public static final Type<FillSlots> TYPE = new Type<>(Viewer.id("fill_slots"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, FillSlots> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<FriendlyByteBuf, FillSlots> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, FillSlots::menu, Put.STREAM_CODEC.apply(ByteBufCodecs.list(MOST)), FillSlots::puts, FillSlots::new);
 
     @Override
@@ -56,7 +57,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
 
     private static void add(List<Pile> piles, ItemStack stack) {
         if (stack.isEmpty()) return;
-        for (Pile p : piles) if (ItemStack.isSameItemSameComponents(p.stack, stack)) {
+        for (Pile p : piles) if (Same.thing(p.stack, stack)) {
             p.count += stack.getCount();
             return;
         }
@@ -76,7 +77,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
     private static boolean open(AbstractContainerMenu menu, Player player, int slot) {
         if (slot < 0 || slot >= menu.slots.size()) return false;
         Slot s = menu.getSlot(slot);
-        return !(s.container instanceof Inventory) && !(s.container instanceof ResultContainer) && !s.isFake() && (!s.hasItem() || s.mayPickup(player));
+        return !(s.container instanceof Inventory) && !(s.container instanceof ResultContainer) && (!s.hasItem() || s.mayPickup(player));
     }
 
     /** What the page's slots hold that goes in, in order: the empty ones too, but no liquids. */
@@ -150,7 +151,7 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
         List<Pile> there = piles(open, player, slots);
         for (Put p : puts) {
             if (p.count == 0) continue;
-            Pile from = there.stream().filter(t -> ItemStack.isSameItemSameComponents(t.stack, p.what)).findFirst().orElse(null);
+            Pile from = there.stream().filter(t -> Same.thing(t.stack, p.what)).findFirst().orElse(null);
             if (from == null || from.count < p.count) return false;
             from.count -= p.count;
         }
@@ -172,13 +173,13 @@ public record FillSlots(int menu, List<Put> puts) implements CustomPacketPayload
 
     private static ItemStack take(Inventory inventory, List<ItemStack> loose, Put p) {
         int need = p.count;
-        for (ItemStack s : loose) if (need > 0 && ItemStack.isSameItemSameComponents(s, p.what)) {
+        for (ItemStack s : loose) if (need > 0 && Same.thing(s, p.what)) {
             int n = Math.min(need, s.getCount());
             s.shrink(n);
             need -= n;
         }
         List<ItemStack> carried = inventory.items;
-        for (int i = 0; i < carried.size() && need > 0; i++) if (ItemStack.isSameItemSameComponents(carried.get(i), p.what)) need -= inventory.removeItem(i, need).getCount();
+        for (int i = 0; i < carried.size() && need > 0; i++) if (Same.thing(carried.get(i), p.what)) need -= inventory.removeItem(i, need).getCount();
         return p.what.copyWithCount(p.count - need);
     }
 }

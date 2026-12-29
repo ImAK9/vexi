@@ -1,22 +1,23 @@
 package com.ak.vexi.find;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.loader.Loader;
 import com.ak.vexi.net.CraftSteps;
+import com.ak.vexi.Viewer;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.loot.LootDataManager;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /** On the server: reads where things are found once it runs and after each /reload, beside the game's thread, and sends it to the players. */
 public final class Finder {
@@ -43,12 +44,13 @@ public final class Finder {
     }
 
     private static void start(MinecraftServer server) {
-        var registries = server.reloadableRegistries().get();
+        LootDataManager tables = server.getLootData();
+        var registries = server.registryAccess();
         Map<ResourceKey<LevelStem>, LevelStem> dimensions = new HashMap<>();
         server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).entrySet().forEach(e -> dimensions.put(e.getKey(), e.getValue()));
         finds = CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            Finds found = read(registries, dimensions);
+            Finds found = read(tables, registries, dimensions);
             Viewer.LOG.info("{} ores and {} drops and chests read in {} ms", found.ores().size(), found.size() - found.ores().size(), (System.nanoTime() - from) / 1_000_000);
             return found;
         }, Util.backgroundExecutor()).exceptionally(problem -> {
@@ -57,9 +59,8 @@ public final class Finder {
         });
     }
 
-    /** registries: with the loot tables among them. */
-    public static Finds read(net.minecraft.core.HolderLookup.Provider registries, Map<ResourceKey<LevelStem>, LevelStem> dimensions) {
-        LootReader loot = new LootReader(registries);
+    public static Finds read(LootDataManager tables, net.minecraft.core.HolderLookup.Provider registries, Map<ResourceKey<LevelStem>, LevelStem> dimensions) {
+        LootReader loot = new LootReader(tables);
         List<Finds.Source> sources = loot.all();
         if (loot.unread() > 0) Viewer.LOG.warn("{} loot tables hold something of a mod that can not be read; they are left out", loot.unread());
         return new Finds(new OreReader(registries, b -> gives(loot, b)).all(dimensions), sources);

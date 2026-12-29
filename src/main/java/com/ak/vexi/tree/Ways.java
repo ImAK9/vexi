@@ -1,11 +1,11 @@
 package com.ak.vexi.tree;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Work;
-import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
+import com.ak.vexi.Viewer;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -46,9 +46,9 @@ public final class Ways {
     /** More of one kind for one thing nobody chooses from. */
     private static final int MOST = 300;
     /** What comes from the world or stands for it: a tree ends there, unless the player goes on. Few pack makers would want more, and a click changes it. */
-    private static final List<TagKey<Item>> GATHERED = Stream.of("c:ingots", "c:gems", "c:raw_materials", "c:ores", "c:cobblestones", "c:stones", "c:sands", "c:gravels", "c:netherracks", "c:end_stones", "c:obsidians",
-            "c:leathers", "c:strings", "c:feathers", "c:bones", "c:slime_balls", "c:gunpowders", "c:ender_pearls", "c:nether_stars", "c:rods/blaze", "c:rods/breeze", "c:dusts/redstone", "c:dusts/glowstone", "c:crops", "c:seeds", "c:eggs",
-            "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, ResourceLocation.parse(id))).toList();
+    private static final List<TagKey<Item>> GATHERED = Stream.of("forge:ingots", "forge:gems", "forge:raw_materials", "forge:ores", "forge:cobblestone", "forge:stone", "forge:sand", "forge:gravel", "forge:netherrack", "forge:end_stones", "forge:obsidian",
+            "forge:leather", "forge:string", "forge:feathers", "forge:bones", "forge:slimeballs", "forge:gunpowder", "forge:ender_pearls", "forge:nether_stars", "forge:rods/blaze", "forge:dusts/redstone", "forge:dusts/glowstone", "forge:crops", "forge:seeds", "forge:eggs",
+            "forge:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, new ResourceLocation(id))).toList();
 
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
@@ -95,7 +95,7 @@ public final class Ways {
     }
 
     private <R> void plan(Kind<R> k, List<Way> to) {
-        ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
+        ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().get(0);
         int n = 0;
         for (R recipe : k.recipes()) {
             try {
@@ -174,7 +174,7 @@ public final class Ways {
         all.clear();
         for (Book.Tab t : book.recipes(thing.ask())) {
             Kind<?> k = t.kind();
-            ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
+            ItemStack station = k.stations().isEmpty() ? k.icon() : k.stations().get(0);
             int n = 0;
             for (int r : t.recipes()) {
                 if (n++ >= MOST) break;
@@ -245,12 +245,12 @@ public final class Ways {
             int parts = 0, made = 0, kept = 0;
             for (Way.Part p : w.in()) {
                 if (p.kept()) kept = 1;
-                else if (!p.any().getFirst().isFluid()) {   // what a machine runs on should not make one use a hammer
+                else if (!p.any().get(0).isFluid()) {   // what a machine runs on should not make one use a hammer
                     parts++;
                     if (!isGathered(first(p, thing))) made = 1;
                 }
             }
-            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000) + made * 500 + (RARE.contains(w.id()) ? 600 : 0) + kept * 100 + Math.min(parts, 99);
+            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.madeAs(w.out().get(0).thing()) ? 0 : 1000) + made * 500 + (RARE.contains(w.id()) ? 600 : 0) + kept * 100 + Math.min(parts, 99);
             if (cost < least) {
                 least = cost;
                 best = w;
@@ -298,8 +298,8 @@ public final class Ways {
     /** Which of a part's things is taken if nobody chose: the game's own, then one of the same mod as what is made, then the first. */
     static Thing first(Way.Part part, Thing made) {
         List<Thing> any = part.any();
-        if (any.size() == 1) return any.getFirst();
+        if (any.size() == 1) return any.get(0);
         for (String mod : List.of(ResourceLocation.DEFAULT_NAMESPACE, made.id().getNamespace())) for (Thing t : any) if (t.id().getNamespace().equals(mod)) return t;
-        return any.getFirst();
+        return any.get(0);
     }
 }

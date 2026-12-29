@@ -2,11 +2,11 @@
 package com.ak.vexi.test.example;   // yours
 
 import com.ak.vexi.api.AddRecipes;
+import com.ak.vexi.api.client.Plugin;
+import com.ak.vexi.api.client.VexiPlugin;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.client.Plugin;
-import com.ak.vexi.api.client.VexiPlugin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -20,7 +20,7 @@ public class HelloPlugin implements Plugin {
 
     @Override
     public void recipes(AddRecipes recipes) {
-        recipes.add(Kind.of(ResourceLocation.parse("mymod:drying"), DRYING.entrySet(), e -> Page.flow(
+        recipes.add(Kind.of(new ResourceLocation("mymod:drying"), DRYING.entrySet(), e -> Page.flow(
                         List.of(Slot.item(Slot.Role.IN, e.getKey(), 1)),
                         List.of(Slot.item(Slot.Role.OUT, e.getValue(), 1)),
                         600, List.of()))

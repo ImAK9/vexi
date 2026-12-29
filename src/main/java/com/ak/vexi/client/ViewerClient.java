@@ -1,25 +1,25 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.api.Area;
-import com.ak.vexi.api.client.Source;
-import com.ak.vexi.api.client.Filler;
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddItems;
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.AddScreens;
+import com.ak.vexi.api.client.Filler;
+import com.ak.vexi.api.client.Painter;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
-import com.ak.vexi.api.client.AddScreens;
-import com.ak.vexi.api.client.Painter;
-import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.loader.ClientLoader;
 import com.ak.vexi.loader.Keys;
+import com.ak.vexi.Viewer;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -29,9 +29,6 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiFunction;
@@ -39,6 +36,9 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** The client side, and what other mods may ask of it. */
 public final class ViewerClient {
@@ -199,7 +199,7 @@ public final class ViewerClient {
     }
 
     public static void addSlots(Class<?> menu, ResourceLocation kind, int[] slots) {
-        FILLERS.addLast(new SlotFiller(menu, kind, slots.clone()));
+        FILLERS.add(new SlotFiller(menu, kind, slots.clone()));
     }
 
     public static void addPainter(ResourceLocation kind, Painter painter) {
@@ -319,7 +319,7 @@ public final class ViewerClient {
 
     /** Another menu's own + on recipes; asked before those added earlier. */
     public static void addFiller(Filler filler) {
-        FILLERS.addFirst(filler);
+        FILLERS.add(0, filler);
     }
 
     /**

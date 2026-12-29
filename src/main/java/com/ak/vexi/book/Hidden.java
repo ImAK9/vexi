@@ -1,5 +1,6 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.api.Same;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
@@ -15,14 +16,14 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.function.Predicate;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Predicate;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * Things of the list the player picked: single ones, whole mods, and what a rule fits. Those the list leaves out, whose recipes are still there; and those of a
@@ -62,7 +63,7 @@ public final class Hidden {
     }
 
     public boolean has(ItemStack stack) {
-        return !mods.isEmpty() && mods.contains(mod(stack)) || !rules.isEmpty() && rules.values().stream().anyMatch(r -> r.test(stack)) || (stack.getComponentsPatch().isEmpty() ? plain.contains(stack.getItem()) : special.stream().anyMatch(s -> ItemStack.isSameItemSameComponents(s, stack)));
+        return !mods.isEmpty() && mods.contains(mod(stack)) || !rules.isEmpty() && rules.values().stream().anyMatch(r -> r.test(stack)) || (Same.plain(stack) ? plain.contains(stack.getItem()) : special.stream().anyMatch(s -> Same.thing(s, stack)));
     }
 
     /** Takes these in, or out if all of them are in. */
@@ -81,8 +82,8 @@ public final class Hidden {
         for (int i : members) {
             ItemStack s = list.item(i);
             if (!show) hide(s);
-            else if (s.getComponentsPatch().isEmpty()) plain.remove(s.getItem());
-            else special.removeIf(o -> ItemStack.isSameItemSameComponents(o, s));
+            else if (Same.plain(s)) plain.remove(s.getItem());
+            else special.removeIf(o -> Same.thing(o, s));
         }
         changes++;
     }
@@ -105,7 +106,7 @@ public final class Hidden {
 
     public void hide(ItemStack stack) {
         if (stack.isEmpty() || has(stack)) return;
-        if (stack.getComponentsPatch().isEmpty()) plain.add(stack.getItem());
+        if (Same.plain(stack)) plain.add(stack.getItem());
         else special.add(stack.copyWithCount(1));
         changes++;
     }
@@ -128,8 +129,9 @@ public final class Hidden {
         clear();
         for (JsonElement e : from) {
             String text = e.isJsonPrimitive() ? e.getAsString() : "";
+            ResourceLocation tag = text.startsWith("#") ? ResourceLocation.tryParse(text.substring(1)) : null;
             if (text.startsWith("@") && text.length() > 1) hide(text.substring(1));
-            else if (text.startsWith("#") && ResourceLocation.tryParse(text.substring(1)) instanceof ResourceLocation tag) {
+            else if (tag != null) {
                 TagKey<Item> key = TagKey.create(Registries.ITEM, tag);
                 rules.put(text, s -> s.is(key));
             } else if (text.contains("*")) {

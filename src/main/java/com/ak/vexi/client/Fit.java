@@ -1,10 +1,11 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Area;
-import net.minecraft.client.StringSplitter;
+import com.ak.vexi.Nums;
+import com.ak.vexi.Viewer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.StringSplitter;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -113,7 +114,7 @@ public final class Fit {
                 to = end(box, texts, solid, right);
                 if (to < right) start = Math.max(left, from);   // it keeps its start, else it runs into what is left of it
             }
-            float scale = now.isEmpty() ? 1 : scale(now.getLast());
+            float scale = now.isEmpty() ? 1 : scale(now.get(now.size() - 1));
             List<Piece> all = pieces(font.getSplitter(), text, pose, x, y, start, to, Math.min(scale, Draw.fitting(wide, to - start)));
             if (all.isEmpty() && scale < 1) all = List.of(new Piece(text, from, Math.round(top + 4.5F * k * (1 - scale)), k * scale));
             if (all.isEmpty()) return false;
@@ -153,7 +154,7 @@ public final class Fit {
         if (pose.m01() != 0 || pose.m10() != 0 || k <= 0 || room <= 0) return List.of();   // turned
         float wide = font.stringWidth(text), from = k * x + pose.m20(), top = pose.m11() * y + pose.m21(), w = wide * k;
         if (from >= left && from + w <= right) return List.of();
-        if (w <= room) return List.of(new Piece(text, Math.clamp(from, left, right - w), top, k));
+        if (w <= room) return List.of(new Piece(text, Nums.clamp(from, left, right - w), top, k));
         float s = k * small, middle = from + w / 2;
         boolean centred = from < left;   // what starts inside keeps its start
         List<FormattedCharSequence> lines = wide * s <= room ? List.of(text) : split(font, text, (int) (room / s));
@@ -161,7 +162,7 @@ public final class Fit {
         float line = 9 * s, at = Math.round(top + (9 * k - lines.size() * line) / 2);
         for (FormattedCharSequence l : lines) {
             float lw = font.stringWidth(l) * s;
-            all.add(new Piece(l, Math.clamp(centred ? middle - lw / 2 : from, left, Math.max(left, right - lw)), at, s));
+            all.add(new Piece(l, Nums.clamp(centred ? middle - lw / 2 : from, left, Math.max(left, right - lw)), at, s));
             at += line;
         }
         return all;

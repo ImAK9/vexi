@@ -3,9 +3,9 @@ package com.ak.vexi.tree;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import java.util.List;
 
 /**
  * Where the boxes of a tree go: each over the middle of what is below it, as close together as they fit. What has nothing below it is piled up
@@ -49,7 +49,7 @@ public final class Spread<T> {
     /** What moves together: one below the parent with all it has, or a pile. */
     private record Part<T>(List<Box<T>> tops, List<Box<T>> all) {
         int left() {
-            return tops.getFirst().pile < 0 ? tops.getFirst().left() : tops.getFirst().left() - LINE;
+            return tops.get(0).pile < 0 ? tops.get(0).left() : tops.get(0).left() - LINE;
         }
 
         int right() {
@@ -157,7 +157,7 @@ public final class Spread<T> {
             if (by != Integer.MIN_VALUE) p.move(by);
             all.addAll(p.all);
         }
-        if (!parts.isEmpty()) b.x = Math.floorDiv(parts.getFirst().left() + parts.getFirst().right() + parts.getLast().left() + parts.getLast().right(), 4);
+        if (!parts.isEmpty()) b.x = Math.floorDiv(parts.get(0).left() + parts.get(0).right() + parts.get(parts.size() - 1).left() + parts.get(parts.size() - 1).right(), 4);
         return new Part<>(List.of(b), all);
     }
 }

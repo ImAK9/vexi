@@ -1,22 +1,23 @@
 package com.ak.vexi.net;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.net.codec.ByteBufCodecs;
+import com.ak.vexi.net.codec.CustomPacketPayload;
+import com.ak.vexi.net.codec.StreamCodec;
+import com.ak.vexi.Viewer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.level.GameRules;
 import org.jspecify.annotations.Nullable;
 
@@ -36,12 +37,12 @@ public record CraftSteps(int menu, List<Step> steps) implements CustomPacketPayl
 
     /** likes: what to take where several things do. */
     public record Step(ResourceLocation recipe, int times, List<Holder<Item>> likes) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Step> STREAM_CODEC = StreamCodec.composite(
-                ResourceLocation.STREAM_CODEC, Step::recipe, ByteBufCodecs.VAR_INT, Step::times, ByteBufCodecs.holderRegistry(Registries.ITEM).apply(ByteBufCodecs.list(16)), Step::likes, Step::new);
+        static final StreamCodec<FriendlyByteBuf, Step> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.ID, Step::recipe, ByteBufCodecs.VAR_INT, Step::times, ByteBufCodecs.holderRegistry(Registries.ITEM).apply(ByteBufCodecs.list(16)), Step::likes, Step::new);
     }
 
     public static final Type<CraftSteps> TYPE = new Type<>(Viewer.id("craft_steps"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, CraftSteps> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<FriendlyByteBuf, CraftSteps> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, CraftSteps::menu, Step.STREAM_CODEC.apply(ByteBufCodecs.list(MOST)), CraftSteps::steps, CraftSteps::new);
 
     @Override
@@ -88,19 +89,20 @@ public record CraftSteps(int menu, List<Step> steps) implements CustomPacketPayl
 
     /** What is to be done, or null if there is nothing or the player has no such grid open. */
     public @Nullable Job job(ServerPlayer player) {
-        return !steps.isEmpty() && FillGrid.grid(player.containerMenu) instanceof RecipeBookMenu<?, ?> grid && grid.containerId == menu && !player.isSpectator() && grid.stillValid(player) ? new Job(player, grid, steps) : null;
+        RecipeBookMenu<?> grid = FillGrid.grid(player.containerMenu);
+        return !steps.isEmpty() && grid != null && grid.containerId == menu && !player.isSpectator() && grid.stillValid(player) ? new Job(player, grid, steps) : null;
     }
 
     public static final class Job {
         private final ServerPlayer player;
-        private final RecipeBookMenu<?, ?> menu;
+        private final RecipeBookMenu<?> menu;
         private final List<Step> steps;
         private final Grid grid;
         private int at, done;
         /** Something was not made as it had no room. */
         public boolean full;
 
-        private Job(ServerPlayer player, RecipeBookMenu<?, ?> menu, List<Step> steps) {
+        private Job(ServerPlayer player, RecipeBookMenu<?> menu, List<Step> steps) {
             this.player = player;
             this.menu = menu;
             this.steps = steps;
@@ -138,13 +140,13 @@ public record CraftSteps(int menu, List<Step> steps) implements CustomPacketPayl
         private int craft(Step step, int most) {
             var level = player.level();
             var holder = level.getRecipeManager().byKey(step.recipe).orElse(null);
-            if (holder == null || !FillGrid.fits(menu, holder.value()) || !(holder.value() instanceof CraftingRecipe recipe)) return 0;
+            if (holder == null || !FillGrid.fits(menu, holder) || !(holder instanceof CraftingRecipe recipe)) return 0;
             if (level.getGameRules().getBoolean(GameRules.RULE_LIMITED_CRAFTING) && !player.getRecipeBook().contains(step.recipe)) return 0;
             Grid.Laid laid = grid.lay(recipe, step.likes, Math.min(most, 64), true);
             if (laid == null) return 0;
             ItemStack[] cells = laid.cells();
             int times = laid.times();
-            CraftingInput input = CraftingInput.of(menu.getGridWidth(), menu.getGridHeight(), Arrays.stream(cells).map(ItemStack::copy).toList());
+            CraftingContainer input = Grid.grid(menu, Arrays.stream(cells).map(ItemStack::copy));
             if (!recipe.matches(input, level)) return 0;
             ItemStack result = recipe.assemble(input, level.registryAccess());
             if (result.isEmpty()) return 0;
@@ -158,7 +160,7 @@ public record CraftSteps(int menu, List<Step> steps) implements CustomPacketPayl
             }
             if (!new FillSlots(menu.containerId, puts).apply(player)) return 0;
             Slot out = menu.getSlot(menu.getResultSlotIndex());
-            if (!ItemStack.isSameItemSameComponents(out.getItem(), result) || out.getItem().getCount() != result.getCount()) return 0;   // another recipe comes first
+            if (!Same.thing(out.getItem(), result) || out.getItem().getCount() != result.getCount()) return 0;   // another recipe comes first
             menu.clicked(out.index, 0, ClickType.QUICK_MOVE, player);
             for (int i = 0; i < cells.length; i++)
                 if (!cells[i].isEmpty() && !Grid.stays(cells[i])) return times - (grid.slots.get(i).getItem().is(cells[i].getItem()) ? grid.slots.get(i).getItem().getCount() : 0);
@@ -169,7 +171,7 @@ public record CraftSteps(int menu, List<Step> steps) implements CustomPacketPayl
     /** Back to the player: it is over. full: something was not made as the inventory had no room for it. */
     public record Crafted(boolean full) implements CustomPacketPayload {
         public static final Type<Crafted> TYPE = new Type<>(Viewer.id("crafted"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, Crafted> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Crafted::full, Crafted::new);
+        public static final StreamCodec<FriendlyByteBuf, Crafted> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Crafted::full, Crafted::new);
         /** Set by the client. */
         public static java.util.function.Consumer<Crafted> listener = c -> {};
 

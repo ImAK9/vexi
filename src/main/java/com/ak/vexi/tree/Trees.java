@@ -1,14 +1,16 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.book.Stuffs;
+import com.ak.vexi.Nums;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.ak.vexi.book.Stuffs;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
@@ -132,10 +134,10 @@ public final class Trees {
 
     /** Its trees stay, without a group. */
     public void ungroup(Group group) {
-        if (group == groups.getFirst() || !groups.remove(group)) return;
+        if (group == groups.get(0) || !groups.remove(group)) return;
         if (group.aside) group.trees.forEach(t -> t.aside = true);
-        groups.getFirst().trees.addAll(group.trees);
-        groups.getFirst().unread.addAll(group.unread);
+        groups.get(0).trees.addAll(group.trees);
+        groups.get(0).unread.addAll(group.unread);
     }
 
     // ---- choosing ----
@@ -203,7 +205,7 @@ public final class Trees {
         List<Way> planned = ways.planned(thing);
         Way way = id == null ? null : ways.byId(thing, id);
         if (way != null) return planned.stream().filter(p -> p.kind().equals(way.kind())).findFirst().orElse(way);
-        return planned.isEmpty() ? ways.machine(thing) : planned.getFirst();
+        return planned.isEmpty() ? ways.machine(thing) : planned.get(0);
     }
 
     public Factory.Choices factory(List<Tree> trees, Ways ways) {
@@ -232,7 +234,7 @@ public final class Trees {
             public @Nullable Way power(String unit) {
                 List<Way> all = ways.power(unit);
                 String id = power.get(unit);
-                return all.stream().filter(w -> w.id().equals(id)).findFirst().orElse(all.isEmpty() ? null : all.getFirst());
+                return all.stream().filter(w -> w.id().equals(id)).findFirst().orElse(all.isEmpty() ? null : all.get(0));
             }
         };
     }
@@ -246,7 +248,7 @@ public final class Trees {
             Factory all = new Factory(List.of(new Factory.Goal(t.thing, rate)), choices);
             if (held && !t.have.isEmpty()) all = all.with(t.have);
             if (trees.size() == 1) return all;
-            goals.add(all.goals.getFirst());
+            goals.add(all.goals.get(0));
         }
         return new Factory(goals, choices);
     }
@@ -267,7 +269,7 @@ public final class Trees {
         }
         for (var e : all.entrySet()) {
             Tree t = new Tree(e.getKey());
-            t.count = Math.clamp(e.getValue(), 1, Sum.MOST);
+            t.count = Nums.clamp((long) e.getValue(), 1, Sum.MOST);
             group.trees.add(t);
         }
         return group;
@@ -324,7 +326,7 @@ public final class Trees {
     }
 
     public JsonObject write(HolderLookup.Provider registries) {
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         JsonObject j = new JsonObject();
         JsonArray gs = new JsonArray();
         for (Group g : groups) {
@@ -370,7 +372,7 @@ public final class Trees {
 
     /** Throws if the file is not one of ours. */
     public static Trees read(JsonObject j, HolderLookup.Provider registries) {
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         Trees all = new Trees();
         if (j.has("groups")) {
             all.groups.clear();
@@ -387,19 +389,19 @@ public final class Trees {
                         continue;
                     }
                     Tree t = new Tree(thing);
-                    t.count = Math.clamp(tj.has("count") ? tj.get("count").getAsLong() : 1, 1, Sum.MOST);
+                    t.count = Nums.clamp(tj.has("count") ? tj.get("count").getAsLong() : 1, 1, Sum.MOST);
                     if (tj.has("name")) t.name = tj.get("name").getAsString();
                     t.aside = tj.has("aside") && tj.get("aside").getAsBoolean();
                     t.alone = tj.has("alone") && tj.get("alone").getAsBoolean();
                     if (tj.has("pinned")) t.pinned = tj.get("pinned").getAsBoolean();
-                    if (tj.has("rate")) t.rate = Math.clamp(tj.get("rate").getAsDouble(), 0, Sum.MOST);
+                    if (tj.has("rate")) t.rate = Nums.clamp(tj.get("rate").getAsDouble(), 0, Sum.MOST);
                     if (tj.has("have")) tj.getAsJsonObject("have").entrySet().forEach(e -> t.have.put(e.getKey(), Math.max(1, e.getValue().getAsInt())));
                     read(tj.get("recipes"), t.ways, t.unread, ops);
                     g.trees.add(t);
                 }
                 all.groups.add(g);
             }
-            if (all.groups.isEmpty() || !all.groups.getFirst().name.isEmpty()) all.groups.addFirst(new Group(""));
+            if (all.groups.isEmpty() || !all.groups.get(0).name.isEmpty()) all.groups.add(0, new Group(""));
         }
         read(j.get("recipes"), all.ways, all.unreadWays, ops);
         if (j.has("machines")) j.getAsJsonObject("machines").entrySet().forEach(e -> all.machines.put(e.getKey(), e.getValue().getAsString()));

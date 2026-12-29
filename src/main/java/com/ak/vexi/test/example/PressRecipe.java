@@ -1,55 +1,59 @@
 package com.ak.vexi.test.example;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.world.item.ItemStack;
+import com.google.gson.JsonObject;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 import java.util.function.Supplier;
 
 /** A recipe of the example mod: a thing and a mold go in, one thing comes out. */
-public record PressRecipe(Ingredient ingredient, int count, Ingredient mold, ItemStack result, int ticks) implements Recipe<SingleRecipeInput> {
+public record PressRecipe(ResourceLocation id, Ingredient ingredient, int count, Ingredient mold, ItemStack result, int ticks) implements Recipe<Container> {
     private static final RecipeType<PressRecipe> PRESS = new RecipeType<>() {};
     public static final Supplier<RecipeType<PressRecipe>> TYPE = () -> PRESS;
     public static final RecipeSerializer<PressRecipe> SERIALIZER = new RecipeSerializer<>() {
-        private static final MapCodec<PressRecipe> CODEC = RecordCodecBuilder.mapCodec(r -> r.group(Ingredient.CODEC.fieldOf("ingredient").forGetter(PressRecipe::ingredient), Codec.INT.fieldOf("count").forGetter(PressRecipe::count),
-                Ingredient.CODEC.fieldOf("mold").forGetter(PressRecipe::mold), ItemStack.CODEC.fieldOf("result").forGetter(PressRecipe::result), Codec.INT.fieldOf("ticks").forGetter(PressRecipe::ticks)).apply(r, PressRecipe::new));
-        private static final StreamCodec<RegistryFriendlyByteBuf, PressRecipe> STREAM_CODEC = StreamCodec.composite(Ingredient.CONTENTS_STREAM_CODEC, PressRecipe::ingredient, ByteBufCodecs.VAR_INT, PressRecipe::count,
-                Ingredient.CONTENTS_STREAM_CODEC, PressRecipe::mold, ItemStack.STREAM_CODEC, PressRecipe::result, ByteBufCodecs.VAR_INT, PressRecipe::ticks, PressRecipe::new);
-
         @Override
-        public MapCodec<PressRecipe> codec() {
-            return CODEC;
+        public PressRecipe fromJson(ResourceLocation id, JsonObject json) {
+            return new PressRecipe(id, Ingredient.fromJson(json.get("ingredient")), GsonHelper.getAsInt(json, "count"), Ingredient.fromJson(json.get("mold")),
+                    ShapedRecipe.itemStackFromJson(json.getAsJsonObject("result")), GsonHelper.getAsInt(json, "ticks"));
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, PressRecipe> streamCodec() {
-            return STREAM_CODEC;
+        public PressRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
+            return new PressRecipe(id, Ingredient.fromNetwork(buf), buf.readVarInt(), Ingredient.fromNetwork(buf), buf.readItem(), buf.readVarInt());
+        }
+
+        @Override
+        public void toNetwork(FriendlyByteBuf buf, PressRecipe recipe) {
+            recipe.ingredient.toNetwork(buf);
+            buf.writeVarInt(recipe.count);
+            recipe.mold.toNetwork(buf);
+            buf.writeItem(recipe.result);
+            buf.writeVarInt(recipe.ticks);
         }
     };
 
     @Override
-    public boolean matches(SingleRecipeInput input, Level level) {
-        return ingredient.test(input.item());
+    public boolean matches(Container input, Level level) {
+        return ingredient.test(input.getItem(0));
     }
 
     @Override
-    public ItemStack assemble(SingleRecipeInput input, HolderLookup.Provider registries) {
+    public ItemStack assemble(Container input, RegistryAccess registries) {
         return result.copy();
     }
 
     @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {
+    public ItemStack getResultItem(RegistryAccess registries) {
         return result;
     }
 
@@ -62,6 +66,11 @@ public record PressRecipe(Ingredient ingredient, int count, Ingredient mold, Ite
     @Override
     public boolean isSpecial() {
         return true;
+    }
+
+    @Override
+    public ResourceLocation getId() {
+        return id;
     }
 
     @Override

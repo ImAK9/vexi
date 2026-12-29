@@ -7,17 +7,17 @@ import com.ak.vexi.net.FillGrid;
 import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeManager;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.function.IntPredicate;
 import java.util.List;
 import java.util.Set;
-import java.util.function.IntPredicate;
 
 /** Which things of the list can be made of what is there. */
 public final class Makeable {
@@ -27,9 +27,8 @@ public final class Makeable {
     public static BitSet of(Book book, RecipeManager recipes, Set<Item> there, StackedContents have, @Nullable AbstractContainerMenu open) {
         return of(book, there, r -> {
             var key = book.key(r);
-            var holder = key == null ? null : recipes.byKey(key).orElse(null);
-            if (holder == null) return false;
-            var recipe = holder.value();
+            var recipe = key == null ? null : recipes.byKey(key).orElse(null);
+            if (recipe == null) return false;
             boolean fits = open instanceof AbstractFurnaceMenu ? FillGrid.fits(open, recipe) : FillGrid.fits(3, 3, recipe) || open != null && FillGrid.fits(open, recipe);
             return fits && have.canCraft(recipe, null);
         });
@@ -78,7 +77,7 @@ public final class Makeable {
             Page page = book.page(r);
             if (page == null) continue;
             for (Slot s : page.slots()) if (s.role() == Slot.Role.OUT && !s.items().isEmpty()) {
-                int at = book.shelf.at(s.items().getFirst());
+                int at = book.shelf.at(s.items().get(0));
                 if (at >= 0) made.set(at);
             }
         }

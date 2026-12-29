@@ -1,11 +1,11 @@
 package com.ak.vexi.test;
 
 import com.ak.vexi.api.Area;
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.Ask;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Groups;
 import com.ak.vexi.book.Hidden;
@@ -14,18 +14,19 @@ import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
 import com.ak.vexi.book.Tabs;
+import com.ak.vexi.Viewer;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,7 +56,7 @@ final class ShelfTests {
     static void ranks(GameTestHelper h) {
         Shelf shelf = BookTests.game(h).shelf;
         List<String> iron = names(shelf, "Iron");
-        check(h, iron.getFirst().startsWith("Iron"), "the first for iron is " + iron.getFirst());
+        check(h, iron.get(0).startsWith("Iron"), "the first for iron is " + iron.get(0));
         int lastStart = -1, firstRaw = iron.indexOf("Raw Iron"), firstInside = iron.indexOf("Chiseled Quartz Block");
         for (int i = 0; i < iron.size(); i++) if (iron.get(i).startsWith("Iron")) lastStart = i;
         check(h, firstRaw > lastStart, "Raw Iron stands before what begins with iron");
@@ -97,7 +98,7 @@ final class ShelfTests {
 
     /** A chisel's blocks have a tag for each block they look like. */
     static void looks(GameTestHelper h) {
-        List<ResourceLocation> planks = List.of(ResourceLocation.parse("minecraft:planks"), ResourceLocation.parse("chisel:oak_planks")), few = List.of(ResourceLocation.parse("chisel:stone")), other = List.of(ResourceLocation.parse("chisel:tools")), both = List.of(ResourceLocation.parse("chisel:oak_planks"), ResourceLocation.parse("chisel:glass"));
+        List<ResourceLocation> planks = List.of(new ResourceLocation("minecraft:planks"), new ResourceLocation("chisel:oak_planks")), few = List.of(new ResourceLocation("chisel:stone")), other = List.of(new ResourceLocation("chisel:tools")), both = List.of(new ResourceLocation("chisel:oak_planks"), new ResourceLocation("chisel:glass"));
         String[] mods = {"chisel", "chisel", "chisel", "other", "chisel", "chisel", "chisel", "chisel", "chisel", "chisel", "chisel", "chisel"};
         List<List<ResourceLocation>> tags = List.of(planks, planks, planks, planks, few, few, few, other, both, both, both, both);
         String o = "chisel:oak_planks", g = "chisel:glass";
@@ -106,7 +107,7 @@ final class ShelfTests {
     }
 
     private static String parts(Shelf shelf, List<Shelf.Cell> cells) {
-        return cells.stream().map(c -> shelf.item(c.first()).getItem().toString().substring(10) + (c.part() == Shelf.Part.ONE ? "" : c.part() == Shelf.Part.CLOSED ? "+" + c.members().length : c.part() == Shelf.Part.HEAD ? "-" + c.members().length : ".")).collect(java.util.stream.Collectors.joining(" "));
+        return cells.stream().map(c -> shelf.item(c.first()).getItem().toString() + (c.part() == Shelf.Part.ONE ? "" : c.part() == Shelf.Part.CLOSED ? "+" + c.members().length : c.part() == Shelf.Part.HEAD ? "-" + c.members().length : ".")).collect(java.util.stream.Collectors.joining(" "));
     }
 
     private static int[] numbers(Shelf shelf, Item... items) {
@@ -133,7 +134,7 @@ final class ShelfTests {
     /** Groups the player makes and those of a pack. */
     static void own(GameTestHelper h) {
         Shelf shelf = BookTests.game(h).shelf;
-        var ops = h.getLevel().registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        var ops = RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, h.getLevel().registryAccess());
         int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.APPLE, Items.CHERRY_PLANKS, Items.BIRCH_PLANKS, Items.IRON_INGOT, Items.GOLD_INGOT);
         Own own = new Own();
         same(h, parts(shelf, shelf.cells(found, own.in(shelf, true, false), Set.of())), "stick oak_planks+3 apple iron_ingot gold_ingot", "no own groups");
@@ -181,7 +182,7 @@ final class ShelfTests {
     /** VEXI's groups are a preset: each can be changed and turned off, for good. */
     static void preset(GameTestHelper h) {
         Shelf shelf = BookTests.game(h).shelf;
-        var ops = h.getLevel().registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        var ops = RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, h.getLevel().registryAccess());
         int[] found = numbers(shelf, Items.STICK, Items.OAK_PLANKS, Items.APPLE, Items.CHERRY_PLANKS, Items.BIRCH_PLANKS, Items.IRON_PICKAXE, Items.DIAMOND_PICKAXE);
         String planks = "#minecraft:planks", picks = "#minecraft:pickaxes", all = "stick oak_planks+3 apple iron_pickaxe+2";
         Own own = new Own();
@@ -339,7 +340,7 @@ final class ShelfTests {
         same(h, made(h, book, furnace, new ItemStack(Items.RAW_IRON, 9)), "iron_ingot ", "in a furnace");
         // a machine: so many of each, what is kept too, one pile not counted twice, liquids and what stands for the one before left out
         Page page = Page.flow(List.of(Slot.item(Slot.Role.IN, Items.IRON_INGOT, 3), Slot.items(Slot.Role.IN, List.of(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.GOLD_INGOT, 2))), Slot.item(Slot.Role.KEPT, Items.STICK, 1),
-                Slot.item(Slot.Role.IN, Items.DIAMOND, 1).orThis(), Slot.fluid(Slot.Role.IN, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000))), List.of(Slot.item(Slot.Role.OUT, Items.BUCKET, 1)), 20, List.of());
+                Slot.item(Slot.Role.IN, Items.DIAMOND, 1).orThis(), Slot.fluid(Slot.Role.IN, new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000))), List.of(Slot.item(Slot.Role.OUT, Items.BUCKET, 1)), 20, List.of());
         ItemStack stick = new ItemStack(Items.STICK);
         check(h, Makeable.covers(page, List.of(new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.IRON_INGOT, 3), stick)), "five iron in two piles");
         check(h, Makeable.covers(page, List.of(new ItemStack(Items.GOLD_INGOT, 2), new ItemStack(Items.IRON_INGOT, 3), stick)), "gold for the second");
@@ -381,7 +382,7 @@ final class ShelfTests {
     }
 
     private static int number(Shelf shelf, ItemStack stack) {
-        return java.util.stream.IntStream.range(0, shelf.size()).filter(i -> ItemStack.isSameItemSameComponents(shelf.item(i), stack)).findFirst().orElseThrow();
+        return java.util.stream.IntStream.range(0, shelf.size()).filter(i -> Same.thing(shelf.item(i), stack)).findFirst().orElseThrow();
     }
 
     private static String made(GameTestHelper h, Book book, net.minecraft.world.inventory.AbstractContainerMenu menu, ItemStack... carried) {
@@ -416,11 +417,11 @@ final class ShelfTests {
         List<ItemStack> game = BookTests.items(h), many = new ArrayList<>();
         for (int i = 0; many.size() < 60_000; i++) {
             ItemStack s = game.get(i % game.size()).copy();
-            if (i >= game.size()) s.set(DataComponents.CUSTOM_NAME, Component.literal(s.getItem().getName(s).getString() + " " + i));
+            if (i >= game.size()) s.setHoverName(Component.literal(s.getItem().getName(s).getString() + " " + i));
             many.add(s);
         }
         List<Integer> recipes = java.util.stream.IntStream.range(0, 120_000).boxed().toList();
-        Kind<Integer> kind = new Kind<>(ResourceLocation.parse("other:many"), Component.literal("Many"), List.of(new ItemStack(Items.DIRT)), recipes, i -> {
+        Kind<Integer> kind = new Kind<>(new ResourceLocation("other:many"), Component.literal("Many"), List.of(new ItemStack(Items.DIRT)), recipes, i -> {
             List<Slot> in = new ArrayList<>();
             for (int k = 1; k <= 6; k++) in.add(Slot.item(Slot.Role.IN, game.get((i * 31 + k * 977) % game.size())));
             return Page.flow(in, List.of(Slot.item(Slot.Role.OUT, game.get(i % game.size()))), 20, List.of());

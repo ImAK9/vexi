@@ -14,13 +14,13 @@ import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameType;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.GameType;
 
-import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.UUID;
 
 import static com.ak.vexi.test.BookTests.check;
 import static com.ak.vexi.test.BookTests.same;
@@ -32,7 +32,7 @@ final class FillTests {
     private FillTests() {}
 
     static ResourceLocation recipe(String id) {
-        return ResourceLocation.parse(id);
+        return new ResourceLocation(id);
     }
 
     static ServerPlayer player(GameTestHelper h, ItemStack... items) {

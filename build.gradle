@@ -1,6 +1,6 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.150'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.150'
     id 'idea'
     id 'me.modmuss50.mod-publish-plugin' version '2.2.1'
 }
@@ -16,10 +16,10 @@ base {
     archivesName = "${mod_id}-${minecraft_version}"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-neoForge {
-    version = project.neo_version
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
 
     runs {
         client {
@@ -32,7 +32,7 @@ neoForge {
         // gradlew.bat runGameTestServer: runs every game test in com.ak.vexi.test, then stops
         gameTestServer {
             type = "gameTestServer"
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
         }
     }
 
@@ -43,22 +43,26 @@ neoForge {
     }
 }
 
+mixin {
+    config "${mod_id}.mixins.json"
+}
+
 // only marks for editors, not needed in the game
 dependencies {
     compileOnly 'org.jspecify:jspecify:1.0.0'
     // some tests look at classes of the client, which a server has no keyboard library for
-    for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) gameTestServerAdditionalRuntimeClasspath "org.lwjgl:$part:3.3.3$os"
+    for (var part : ['lwjgl', 'lwjgl-glfw']) for (var os : ['', ':natives-windows', ':natives-linux', ':natives-macos']) gameTestServerAdditionalRuntimeClasspath "org.lwjgl:$part:3.3.1$os"
 }
 
-// What only NeoForge has. All else is the same for every loader.
-sourceSets.main.java.srcDir 'src/neoforge/java'
-sourceSets.main.resources.srcDir 'src/neoforge/resources'
+// What only Forge has.
+sourceSets.main.java.srcDir 'src/forge/java'
+sourceSets.main.resources.srcDir 'src/forge/resources'
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
-            neo_version            : neo_version,
+            forge_version          : forge_version,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
@@ -70,7 +74,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
     into "build/generated/sources/modMetadata"
 }
 sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
+legacyForge.ideSyncTask generateModMetadata
 // The picture in the game's mod list is the one of the CurseForge page.
 tasks.named('processResources') {
     from('docs/curseforge/images') { include 'logo.png'; rename { 'vexi_icon.png' } }
@@ -87,7 +91,8 @@ tasks.withType(Jar).configureEach {
 
 // The game test floor is for gradlew runGameTestServer only, not for players.
 tasks.named('jar') {
-    exclude 'data/*/structure/test/**', 'data/example/**', 'com/ak/vexi/test/**'
+    manifest.attributes 'MixinConfigs': "${mod_id}.mixins.json"
+    exclude 'data/*/structures/test/**', 'data/example/**', 'com/ak/vexi/test/**'
 }
 
 // What other mods compile against: only the api packages, and their source for the texts in an editor.
@@ -95,18 +100,20 @@ var apiJar = tasks.register('apiJar', Jar) {
     archiveClassifier = 'api'
     from(sourceSets.main.output) { include 'com/ak/vexi/api/**' }
 }
+// a mod for Forge calls the game's methods by other names than its code does
+var apiReobf = obfuscation.reobfuscate(apiJar, sourceSets.main)
 var apiSources = tasks.register('apiSourcesJar', Jar) {
     archiveClassifier = 'api-sources'
     from(sourceSets.main.java) { include 'com/ak/vexi/api/**' }
 }
 // The example mod, from which the wiki's code is cut, must compile with that jar alone: so nothing in the api asks for a class that is not in it.
 var checkApi = tasks.register('checkApi', JavaCompile) {
-    source = files('src/main/java', 'src/neoforge/java').asFileTree.matching { include 'com/ak/vexi/test/example/**' }
+    source = files('src/main/java', 'src/forge/java').asFileTree.matching { include 'com/ak/vexi/test/example/**' }
     classpath = files(apiJar) + sourceSets.main.compileClasspath
     destinationDirectory = layout.buildDirectory.dir('checkApi')
     options.compilerArgs += ['-implicit:none', '-proc:none']
 }
-tasks.named('assemble') { dependsOn apiJar, apiSources }
+tasks.named('assemble') { dependsOn apiReobf, apiSources }
 tasks.named('check') { dependsOn checkApi }
 
 // gradlew :publishMods: the tests, then a rehearsal that lays into build/publishMods what CurseForge would get.
@@ -114,17 +121,17 @@ tasks.named('check') { dependsOn checkApi }
 var send = providers.gradleProperty('send').present
 var curseforgeId = curseforge_vexi
 publishMods {
-    file = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    file = tasks.named('reobfJar', AbstractArchiveTask).flatMap { it.archiveFile }
     type = STABLE
-    displayName = "${mod_name} ${mod_version} (NeoForge ${minecraft_version})"
+    displayName = "${mod_name} ${mod_version} (Forge ${minecraft_version})"
     changelog = providers.fileContents(rootProject.layout.projectDirectory.file('docs/curseforge/changelog.md')).asText.map { it.replace('\r\n', '\n').split(/(?m)^(?=## )/).find { !it.isBlank() }.trim() }
-    modLoaders.add('neoforge')
+    modLoaders.addAll('forge', 'neoforge')
     dryRun = !send
     curseforge {
         projectId = curseforgeId
         accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
         minecraftVersions.add(minecraft_version)
-        javaVersions.add(JavaVersion.VERSION_21)
+        javaVersions.add(JavaVersion.VERSION_17)
         client = true
         server = true
     }

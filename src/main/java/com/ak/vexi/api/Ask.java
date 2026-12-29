@@ -1,18 +1,22 @@
 package com.ak.vexi.api;
 
 import com.ak.vexi.loader.Loader;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.TippedArrowItem;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
+import java.util.function.Function;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 
 /**
  * What's being looked up: an item, a fluid or {@link Stuff}. A filled bucket counts as both the item and the fluid.
@@ -70,18 +74,18 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
 
     /** Is this a different thing than a plain stack of the item? True for potions, false for a half charged drill. */
     public boolean strict() {
-        return stack.has(DataComponents.POTION_CONTENTS) || stack.has(DataComponents.STORED_ENCHANTMENTS) || variant(stack) != null;
+        return stack.getItem() instanceof PotionItem || stack.getItem() instanceof TippedArrowItem || stack.getItem() instanceof EnchantedBookItem || PotionUtils.getPotion(stack) != Potions.EMPTY || variant(stack) != null;
     }
 
     /** Does this stack match? A plain stack on either side matches every stack of that item. */
     public boolean is(ItemStack other) {
         if (!stack.is(other.getItem())) return false;
-        if (ItemStack.isSameItemSameComponents(stack, other)) return true;
+        if (Same.thing(stack, other)) return true;
         if (variants.containsKey(stack.getItem())) {   // what else is in it does not matter: its charge
             Object a = variant(stack), b = variant(other);
             return a == null || b == null || Objects.equals(a, b);
         }
-        return !strict() && stack.getComponentsPatch().isEmpty() || other.getComponentsPatch().isEmpty();
+        return !strict() && Same.plain(stack) || Same.plain(other);
     }
 
     /** Is it in this slot? */
@@ -95,6 +99,6 @@ public record Ask(ItemStack stack, Fluid fluid, @Nullable Stuff stuff) {
 
     /** Do both mean the same thing? */
     public boolean same(Ask other) {
-        return fluid == other.fluid && ItemStack.isSameItemSameComponents(stack, other.stack) && (stuff == null ? other.stuff == null : other.stuff != null && stuff.id().equals(other.stuff.id()));
+        return fluid == other.fluid && Same.thing(stack, other.stack) && (stuff == null ? other.stuff == null : other.stuff != null && stuff.id().equals(other.stuff.id()));
     }
 }

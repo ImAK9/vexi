@@ -22,7 +22,7 @@ final class Twins {
         for (Slot s : p.slots()) {
             hash = hash * 31 + s.x() * 31 + s.y();
             hash = hash * 31 + s.items().size();
-            if (!s.items().isEmpty()) hash = hash * 31 + System.identityHashCode(s.items().getFirst().getItem());
+            if (!s.items().isEmpty()) hash = hash * 31 + System.identityHashCode(s.items().get(0).getItem());
             if (!s.fluid().isEmpty()) hash = hash * 31 + System.identityHashCode(s.fluid().getFluid());
         }
         return hash;

@@ -1,15 +1,15 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.loader.Loader;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Ways;
-import com.ak.vexi.loader.Loader;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import com.ak.vexi.Viewer;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
@@ -40,7 +40,7 @@ final class MyTrees {
         Saved.read(FILE, j -> read[0] = Trees.read(j, registries));
         trees = read[0];
         List<Trees.Tree> all = trees.all();
-        if (!all.isEmpty()) shown = all.getFirst();
+        if (!all.isEmpty()) shown = all.get(0);
     }
 
     static void save() {
@@ -77,7 +77,7 @@ final class MyTrees {
         all.add(c.getMenu().getCarried());
         if (trees.chests && Chests.holds(c.getMenu())) return all;
         for (Slot s : c.getMenu().slots)   // no filter slots, and no result that is not made yet
-            if (s.container != inventory && !s.isFake() && !(s.container instanceof ResultContainer) && s.hasItem() && s.mayPickup(player)) all.add(s.getItem());
+            if (s.container != inventory && !(s.container instanceof ResultContainer) && s.hasItem() && s.mayPickup(player)) all.add(s.getItem());
         return all;
     }
 }

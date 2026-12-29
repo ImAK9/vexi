@@ -1,21 +1,23 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.book.Places;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.book.Places;
 import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.Nums;
+import com.ak.vexi.Viewer;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
@@ -27,7 +29,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
@@ -256,7 +258,7 @@ final class Draw {
         for (int v = -Math.floorDiv(-c.bottom(), step) * step; v <= c.top(); v += step) {
             String text = String.valueOf(v);
             float width = (font.width(text) - 1) * small(), at = x + 2 + (float) (v - c.bottom()) * in / span - width / 2;
-            smallText(g, font, Component.literal(text).getVisualOrderText(), Math.clamp(at, x, x + w - width), y + h + 3, SOFT, false);
+            smallText(g, font, Component.literal(text).getVisualOrderText(), Nums.clamp(at, x, x + w - width), y + h + 3, SOFT, false);
         }
         g.drawString(font, c.caption(), x + (w - font.width(c.caption())) / 2, y + h + 12, TEXT, false);
     }
@@ -444,42 +446,38 @@ final class Draw {
     private static final java.util.Map<net.minecraft.resources.ResourceLocation, Icon> STUFF = new java.util.HashMap<>();
 
     static void stuff(GuiGraphics g, Stuff stuff, int x, int y, long now) {
-        switch (stuff.icon()) {
-            case Stuff.Icon.OfItem(ItemStack like) -> {
-                Icon icon = STUFF.get(stuff.id());
-                if (icon == null || !ItemStack.isSameItemSameComponents(icon.stack, like)) STUFF.put(stuff.id(), icon = new Icon(like));
-                icon.draw(g, x, y, now);
-            }
-            case Stuff.Icon.Texture(var texture, int colour) -> {
-                g.flush();
-                RenderSystem.enableBlend();
-                g.setColor((colour >> 16 & 255) / 255F, (colour >> 8 & 255) / 255F, (colour & 255) / 255F, (colour >>> 24) / 255F);
-                g.blit(texture, x, y, 0, 0, 16, 16, 16, 16);
-                g.setColor(1, 1, 1, 1);
-                RenderSystem.disableBlend();
-            }
+        if (stuff.icon() instanceof Stuff.Icon.OfItem of) {
+            Icon icon = STUFF.get(stuff.id());
+            if (icon == null || !Same.thing(icon.stack, of.stack())) STUFF.put(stuff.id(), icon = new Icon(of.stack()));
+            icon.draw(g, x, y, now);
+        } else if (stuff.icon() instanceof Stuff.Icon.Texture of) {
+            int colour = of.colour();
+            g.flush();
+            RenderSystem.enableBlend();
+            g.setColor((colour >> 16 & 255) / 255F, (colour >> 8 & 255) / 255F, (colour & 255) / 255F, (colour >>> 24) / 255F);
+            g.blit(of.texture(), x, y, 0, 0, 16, 16, 16, 16);
+            g.setColor(1, 1, 1, 1);
+            RenderSystem.disableBlend();
         }
     }
 
     /** What a mod draws on its page. x and y: the page's corner. */
     static void part(GuiGraphics g, Font font, Page.Part part, int x, int y, long now) {
-        switch (part) {
-            case Page.Part.Words w -> {
-                var text = w.text().getVisualOrderText();
-                float wide = (font.width(text) - 1) * (w.small() ? small() : 1), at = x + w.x() - wide * w.align();
-                if (w.small()) smallText(g, font, text, at, y + w.y(), w.colour(), false);
-                else g.drawString(font, text, Math.round(at), y + w.y(), w.colour(), false);
-            }
-            case Page.Part.Box b -> g.fill(x + b.x(), y + b.y(), x + b.x() + b.w(), y + b.y() + b.h(), b.colour());
-            case Page.Part.Image i -> image(g, i, x, y, 0, 0, i.w(), i.h());
-            case Page.Part.Filling(Page.Part.Image i, int ticks, Page.Part.Way way) -> {
-                boolean across = way == Page.Part.Way.RIGHT || way == Page.Part.Way.LEFT;
-                int all = across ? i.w() : i.h(), n = (int) (now % (Math.max(1, ticks) * 50L) * (all + 1) / (Math.max(1, ticks) * 50L));
-                if (n > 0) image(g, i, x, y, way == Page.Part.Way.LEFT ? all - n : 0, way == Page.Part.Way.UP ? all - n : 0, across ? n : i.w(), across ? i.h() : n);
-            }
-            case Page.Part.Cell c -> slot(g, x + c.x(), y + c.y(), 18);
-            case Page.Part.Hover h -> {}
-        }
+        if (part instanceof Page.Part.Words w) {
+            var text = w.text().getVisualOrderText();
+            float wide = (font.width(text) - 1) * (w.small() ? small() : 1), at = x + w.x() - wide * w.align();
+            if (w.small()) smallText(g, font, text, at, y + w.y(), w.colour(), false);
+            else g.drawString(font, text, Math.round(at), y + w.y(), w.colour(), false);
+        } else if (part instanceof Page.Part.Box b) g.fill(x + b.x(), y + b.y(), x + b.x() + b.w(), y + b.y() + b.h(), b.colour());
+        else if (part instanceof Page.Part.Image i) image(g, i, x, y, 0, 0, i.w(), i.h());
+        else if (part instanceof Page.Part.Filling f) {
+            Page.Part.Image i = f.image();
+            Page.Part.Way way = f.way();
+            long time = Math.max(1, f.ticks()) * 50L;
+            boolean across = way == Page.Part.Way.RIGHT || way == Page.Part.Way.LEFT;
+            int all = across ? i.w() : i.h(), n = (int) (now % time * (all + 1) / time);
+            if (n > 0) image(g, i, x, y, way == Page.Part.Way.LEFT ? all - n : 0, way == Page.Part.Way.UP ? all - n : 0, across ? n : i.w(), across ? i.h() : n);
+        } else if (part instanceof Page.Part.Cell c) slot(g, x + c.x(), y + c.y(), 18);
     }
 
     private static void image(GuiGraphics g, Page.Part.Image i, int x, int y, int du, int dv, int w, int h) {

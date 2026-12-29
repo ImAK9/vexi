@@ -13,8 +13,8 @@ import java.util.BitSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.IntStream;
+import java.util.TreeSet;
 
 /**
  * The groups of the item list as the player wants them. VEXI's own ({@link Groups}) are only a preset: each can be changed or turned off, and so can those of
@@ -140,12 +140,14 @@ public final class Own {
 
     /** Whether the player made this group, not only changed one. */
     public boolean isOwn(String id) {
-        return made(id) instanceof Group g && g.base == null;
+        Group g = made(id);
+        return g != null && g.base == null;
     }
 
     /** Whether the player changed this group of VEXI's or the pack's. */
     public boolean isChanged(String id) {
-        return made(id) instanceof Group g && g.base != null;
+        Group g = made(id);
+        return g != null && g.base != null;
     }
 
     public boolean isOff(String id) {
@@ -184,7 +186,8 @@ public final class Own {
         if (id == null) group = new Group("own:" + n, null, new Hidden(), null, new Hidden());
         else if (group == null) {
             if (isOff(id)) flip(id);
-            group = new Group(id, told(id) instanceof Group t ? t.name : null, new Hidden(), id, new Hidden());
+            Group t = told(id);
+            group = new Group(id, t != null ? t.name : null, new Hidden(), id, new Hidden());
         }
         made.remove(group);
         made.add(group);
@@ -255,7 +258,8 @@ public final class Own {
     /** What is in a group of VEXI's or the pack's before the player changed it. */
     private BitSet base(String id, Shelf list, int depth) {
         BitSet all = new BitSet();
-        if (told(id) instanceof Group g) all.or(members(g, list, depth));
+        Group g = told(id);
+        if (g != null) all.or(members(g, list, depth));
         else {
             int n = list.groups().ids().indexOf(id);
             if (n >= 0) for (int i = 0; i < list.size(); i++) if (list.groups().of()[i] == n) all.set(i);
@@ -287,7 +291,7 @@ public final class Own {
             for (int i = 0; i < of.length; i++) if (ours.of()[i] >= 0) of[i] = number[ours.of()[i]];
         }
         List<Group> all = new ArrayList<>();
-        for (Group g : told.reversed()) if (!changed.contains(g.id) && (withOff || !isOff(g.id))) all.add(g);
+        for (Group g : com.google.common.collect.Lists.reverse(told)) if (!changed.contains(g.id) && (withOff || !isOff(g.id))) all.add(g);
         all.addAll(made);
         for (Group g : all) {   // a later one takes it from those before
             BitSet has = members(g, list, 0);

@@ -11,7 +11,6 @@ import com.ak.vexi.tree.Ways;
 import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -19,18 +18,19 @@ import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameType;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.SimpleContainer;
 
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.TreeMap;
 
 import static com.ak.vexi.test.BookTests.check;
 import static com.ak.vexi.test.BookTests.same;
@@ -56,7 +56,7 @@ final class StoreTests {
     }
 
     static void look(GameTestHelper h) {
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockSurvivalPlayer();
         player.getInventory().add(new ItemStack(Items.DIAMOND, 3));
         SimpleContainer in = new SimpleContainer(27);
         ChestMenu chest = ChestMenu.threeRows(1, player.getInventory(), in);
@@ -135,7 +135,7 @@ final class StoreTests {
         for (int i = 0; i < goals.length; i += 2) {
             Trees.Tree tree = new Trees.Tree(t((Item) goals[i]));
             tree.count = (int) goals[i + 1];
-            all.groups.getFirst().trees.add(tree);
+            all.groups.get(0).trees.add(tree);
         }
         return all;
     }

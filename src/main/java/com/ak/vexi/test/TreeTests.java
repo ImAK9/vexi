@@ -15,21 +15,22 @@ import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
+import com.google.common.collect.Iterables;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import java.util.ArrayList;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.ak.vexi.test.BookTests.check;
@@ -63,7 +64,7 @@ final class TreeTests {
         for (int i = 0; i < goals.length; i += 2) {
             Trees.Tree tree = new Trees.Tree(t((Item) goals[i]));
             tree.count = (int) goals[i + 1];
-            all.groups.getFirst().trees.add(tree);
+            all.groups.get(0).trees.add(tree);
         }
         return all;
     }
@@ -78,7 +79,7 @@ final class TreeTests {
     }
 
     private static Kind<Integer> kind(String id, Item station, Page... pages) {
-        return new Kind<>(ResourceLocation.parse(id), Component.literal(id), List.of(new ItemStack(station)), java.util.stream.IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
+        return new Kind<>(new ResourceLocation(id), Component.literal(id), List.of(new ItemStack(station)), java.util.stream.IntStream.range(0, pages.length).boxed().toList(), i -> pages[i], i -> null);
     }
 
     private static Slot in(Item i, int n) {
@@ -116,7 +117,7 @@ final class TreeTests {
         p = plan(trees(Items.BOOKSHELF, 8), ways, pool(Items.BOOKSHELF, 8));
         check(h, p.isDone() && p.ready() == 1, "8 bookshelves are not enough for 8");
         same(h, costs(p), "leather 0/24, oak_log 0/12, sugar_cane 0/72", "what is missing with all there");
-        Plan.Node book = p.roots.getFirst().kids.stream().filter(k -> k.thing.equals(t(Items.BOOK))).findFirst().orElseThrow();
+        Plan.Node book = p.roots.get(0).kids.stream().filter(k -> k.thing.equals(t(Items.BOOK))).findFirst().orElseThrow();
         check(h, book.need == 24 && book.left == 0 && book.isCovered(), "a book for a shelf that is there is needed");
         // another wood does where any does
         same(h, costs(plan(trees(Items.CRAFTING_TABLE, 2), ways, pool(Items.BIRCH_PLANKS, 5))), "oak_log 1/2", "a table from birch");
@@ -145,9 +146,9 @@ final class TreeTests {
     static void steps(GameTestHelper h) {
         Book book = BookTests.game(h);
         Object other = new Object();
-        Kind<Integer> press = kind("testmod:press", Items.PISTON, Page.flow(List.of(in(Items.CLAY, 1)), List.of(out(Items.HEAVY_CORE, 1)), 20, List.of()));
+        Kind<Integer> press = kind("testmod:press", Items.PISTON, Page.flow(List.of(in(Items.CLAY, 1)), List.of(out(Items.HEART_OF_THE_SEA, 1)), 20, List.of()));
         Ways ways = new Ways(book, (thing, to) -> {
-            if (thing.equals(t(Items.HEAVY_CORE))) to.take(press.id(), press.title(), press.icon(), null, press.page().apply(0), other);
+            if (thing.equals(t(Items.HEART_OF_THE_SEA))) to.take(press.id(), press.title(), press.icon(), null, press.page().apply(0), other);
             return java.util.Set.of();
         });
         Pool there = pool(Items.PAPER, 20, Items.LEATHER, 3, Items.OAK_PLANKS, 1);
@@ -161,13 +162,13 @@ final class TreeTests {
         for (Plan.Make m : p.makes) {
             check(h, ways.from(m.way) instanceof Ways.Place at && at.book() == book && m.way.id().equals(book.kind(at.recipe()).id() + "|" + book.key(at.recipe())), "another recipe for " + m.way.id());
         }
-        check(h, ways.from(ways.of(t(Items.HEAVY_CORE)).getFirst()) == other, "what gave a way is not known any more");
-        Kind<Integer> apart = kind("twilightforest:uncrafting", Items.PISTON, Page.flow(List.of(in(Items.MACE, 1)), List.of(out(Items.HEAVY_CORE, 1)), 0, List.of()));
+        check(h, ways.from(ways.of(t(Items.HEART_OF_THE_SEA)).get(0)) == other, "what gave a way is not known any more");
+        Kind<Integer> apart = kind("twilightforest:uncrafting", Items.PISTON, Page.flow(List.of(in(Items.TRIDENT, 1)), List.of(out(Items.HEART_OF_THE_SEA, 1)), 0, List.of()));
         Ways undone = new Ways(book, (thing, to) -> {
-            if (thing.equals(t(Items.HEAVY_CORE))) to.take(apart.id(), apart.title(), apart.icon(), null, apart.page().apply(0), other);
+            if (thing.equals(t(Items.HEART_OF_THE_SEA))) to.take(apart.id(), apart.title(), apart.icon(), null, apart.page().apply(0), other);
             return java.util.Set.of();
         });
-        check(h, undone.usual(t(Items.HEAVY_CORE)) == null && undone.of(t(Items.HEAVY_CORE)).size() == 1, "a finished thing is taken apart though nobody picked it");
+        check(h, undone.usual(t(Items.HEART_OF_THE_SEA)) == null && undone.of(t(Items.HEART_OF_THE_SEA)).size() == 1, "a finished thing is taken apart though nobody picked it");
     }
 
     private static Plan.Make make(Plan p, Item i) {
@@ -175,7 +176,7 @@ final class TreeTests {
     }
 
     private static String missing(Plan.Make m, Pool carried) {
-        return m.missing(carried).entrySet().stream().map(e -> e.getKey().any().stream().anyMatch(a -> a.equals(t(Items.OAK_PLANKS))) ? "oak_planks " + e.getValue() : e.getKey().any().getFirst().id().getPath() + " " + e.getValue()).sorted().collect(Collectors.joining(", "));
+        return m.missing(carried).entrySet().stream().map(e -> e.getKey().any().stream().anyMatch(a -> a.equals(t(Items.OAK_PLANKS))) ? "oak_planks " + e.getValue() : e.getKey().any().get(0).id().getPath() + " " + e.getValue()).sorted().collect(Collectors.joining(", "));
     }
 
     static void shared(GameTestHelper h) {
@@ -187,7 +188,7 @@ final class TreeTests {
         long planks = p.makes.stream().filter(m -> m.thing.equals(t(Items.OAK_PLANKS))).findFirst().orElseThrow().count;
         long logs = p.costs.stream().filter(c -> c.thing.equals(t(Items.OAK_LOG))).findFirst().orElseThrow().need;
         same(h, logs * 4, planks, "logs for all planks together");
-        trees.groups.getFirst().trees.getFirst().aside = true;
+        trees.groups.get(0).trees.get(0).aside = true;
         same(h, trees.active().size(), 2, "trees that count");
         same(h, plan(trees, ways, new Pool()).makes.stream().filter(m -> m.thing.equals(t(Items.BOOK))).findFirst().orElseThrow().count, 5L, "books without the one set aside");
     }
@@ -199,21 +200,21 @@ final class TreeTests {
         Trees trees = trees(Items.FURNACE, 2), apart = trees(Items.FURNACE, 2, Items.CHEST, 6, Items.GLASS, 10);
         Plan p = plan(trees, ways, new Pool());
         same(h, costs(p), costs(plan(apart, ways(book), new Pool())), "what two of it cost");
-        Plan.Node group = p.roots.getFirst().kids.getLast();
+        Plan.Node group = Iterables.getLast(p.roots.get(0).kids);
         check(h, group.isBuild && group.left == 1, "its blocks have no branch");
         same(h, group.kids.stream().map(k -> k.thing.id().getPath() + " " + k.need).toList(), List.of("chest 6", "glass 10"), "its blocks");
-        same(h, p.roots.getFirst().kids.stream().filter(k -> k.isBuild).count(), 1L, "branches of blocks");
+        same(h, p.roots.get(0).kids.stream().filter(k -> k.isBuild).count(), 1L, "branches of blocks");
         p = plan(trees, ways, pool(Items.FURNACE, 2));
-        check(h, p.roots.getFirst().left == 0 && !p.isDone() && !group.kids.getFirst().isCovered(), "done without its blocks");
+        check(h, p.roots.get(0).left == 0 && !p.isDone() && !group.kids.get(0).isCovered(), "done without its blocks");
         same(h, makes(p), makes(plan(apart, ways(book), pool(Items.FURNACE, 2))), "what is left to make");
         p = plan(trees, ways, pool(Items.FURNACE, 2, Items.CHEST, 6, Items.GLASS, 10));
-        check(h, p.isDone() && p.ready() == 1 && p.roots.getFirst().kids.getLast().left == 0, "not done with all there");
+        check(h, p.isDone() && p.ready() == 1 && Iterables.getLast(p.roots.get(0).kids).left == 0, "not done with all there");
         // furnaces inside another tree are only furnaces
-        check(h, all(plan(trees(Items.SMOKER, 1), ways, new Pool()).roots.getFirst()).stream().noneMatch(n -> n.isBuild), "a furnace in a smoker brings its blocks");
-        trees.all().getFirst().alone = true;
+        check(h, all(plan(trees(Items.SMOKER, 1), ways, new Pool()).roots.get(0)).stream().noneMatch(n -> n.isBuild), "a furnace in a smoker brings its blocks");
+        trees.all().get(0).alone = true;
         same(h, costs(plan(trees, ways, new Pool())), costs(plan(trees(Items.FURNACE, 2), ways(book), new Pool())), "the controller alone");
         var registries = h.getLevel().registryAccess();
-        check(h, Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries).all().getFirst().alone, "it forgets that the blocks are left out");
+        check(h, Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries).all().get(0).alone, "it forgets that the blocks are left out");
     }
 
     /** What each thing to gather goes into adds up to all of it. */
@@ -232,8 +233,8 @@ final class TreeTests {
         Book book = Book.make(BookTests.items(h), com.ak.vexi.book.Builds.of(builds), id -> id);
         for (var tabs : List.of(book.recipes(t(Items.FURNACE).ask()), book.uses(t(Items.GLASS).ask()))) {
             same(h, tabs.stream().map(t -> t.kind().id().getPath()).toList(), List.of("multiblock"), "tabs");
-            Page page = book.page(tabs.getFirst().recipes()[0]);
-            same(h, page.slots().stream().map(s -> s.items().getFirst().getItem() + " " + s.items().getFirst().getCount()).toList(), List.of("minecraft:furnace 1", "minecraft:chest 30", "minecraft:glass 80"), "its page");
+            Page page = book.page(tabs.get(0).recipes()[0]);
+            same(h, page.slots().stream().map(s -> s.items().get(0).getItem() + " " + s.items().get(0).getCount()).toList(), List.of("furnace 1", "chest 30", "glass 80"), "its page");
         }
         same(h, book.uses(t(Items.FURNACE).ask()).size(), 0, "uses of the controller");
         same(h, ways(book).of(t(Items.FURNACE)).size(), 0, "ways the tree sees in it");
@@ -246,7 +247,7 @@ final class TreeTests {
         Map<Item, Item> from = Map.of(Items.IRON_NUGGET, Items.IRON_INGOT, Items.IRON_BLOCK, Items.IRON_INGOT, Items.GLASS, Items.SAND, Items.BONE_MEAL, Items.BONE, Items.DRIED_KELP, Items.KELP, Items.OAK_PLANKS, Items.OAK_LOG);
         from.forEach((made, of) -> {
             Way w = ways.usual(t(made));
-            check(h, w != null && w.in().size() == 1 && w.in().getFirst().any().contains(t(of)), made + " is made by " + w);
+            check(h, w != null && w.in().size() == 1 && w.in().get(0).any().contains(t(of)), made + " is made by " + w);
         });
         check(h, ways.usual(t(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)) == null, "a template is made from itself");
         // where a thing is found is no way to make it, and a machine that takes nothing neither
@@ -281,14 +282,14 @@ final class TreeTests {
         int broken = 0;
         for (ItemStack s : BookTests.items(h)) {
             Trees one = new Trees();
-            one.groups.getFirst().trees.add(new Trees.Tree(Thing.of(s)));
+            one.groups.get(0).trees.add(new Trees.Tree(Thing.of(s)));
             Plan p = plan(one, ways, new Pool());
-            if (p.roots.getFirst().way != null) broken++;
+            if (p.roots.get(0).way != null) broken++;
             check(h, !p.costs.isEmpty(), s + " costs nothing");
             for (Plan.Cost c : p.costs) check(h, c.left == c.need && c.need > 0, s + " has a strange cost: " + c.thing);
             List<Thing> before = new ArrayList<>();
             for (Plan.Make m : p.makes) {
-                for (Plan.Make other : p.makes) if (other != m && !before.contains(other.thing)) for (Way.Part part : m.way.in()) check(h, !part.any().getFirst().equals(other.thing), other.thing + " is made after " + m.thing + " for " + s);
+                for (Plan.Make other : p.makes) if (other != m && !before.contains(other.thing)) for (Way.Part part : m.way.in()) check(h, !part.any().get(0).equals(other.thing), other.thing + " is made after " + m.thing + " for " + s);
                 before.add(m.thing);
             }
         }
@@ -301,7 +302,7 @@ final class TreeTests {
     static void chosen(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
         Trees trees = trees(Items.BOOKSHELF, 1, Items.BOOKSHELF, 1);
-        Trees.Tree one = trees.all().getFirst(), two = trees.all().get(1);
+        Trees.Tree one = trees.all().get(0), two = trees.all().get(1);
         Thing planks = t(Items.OAK_PLANKS);
         trees.choose(null, planks, Trees.NONE);
         same(h, costs(plan(trees, ways, new Pool())), "leather 6/6, oak_planks 12/12, sugar_cane 18/18", "planks not broken down");
@@ -317,36 +318,36 @@ final class TreeTests {
         // the player may go in circles: it ends where it closes
         Thing ingot = t(Items.IRON_INGOT), block = t(Items.IRON_BLOCK);
         trees = trees(Items.IRON_INGOT, 9);
-        Way unpack = ways.of(ingot).stream().filter(w -> w.in().getFirst().any().contains(block)).findFirst().orElseThrow();
+        Way unpack = ways.of(ingot).stream().filter(w -> w.in().get(0).any().contains(block)).findFirst().orElseThrow();
         trees.choose(null, ingot, unpack.id());
         same(h, costs(plan(trees, ways, new Pool())), "iron_ingot 9/9", "ingots from blocks from ingots");
     }
 
     static void machines(GameTestHelper h) {
-        Slot hammer = Slot.item(Slot.Role.KEPT, new ItemStack(Items.MACE)), lava = Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 250));
+        Slot hammer = Slot.item(Slot.Role.KEPT, new ItemStack(Items.TRIDENT)), lava = Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 250));
         Kind<Integer> press = kind("other:press", Items.PISTON,
                 Page.flow(List.of(in(Items.IRON_INGOT, 2), hammer, lava, Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 100)).orThis()), List.of(out(Items.ANVIL, 1), out(Items.FLINT, 3)), 1, List.of()),
                 Page.flow(List.of(in(Items.FLINT, 2), in(Items.ANVIL, 1)), List.of(out(Items.BELL, 1)), 1, List.of()),
                 Page.flow(List.of(in(Items.STICK, 1)), List.of(out(Items.COBWEB, 1).marked(Component.literal("25%"), null)), 1, List.of()),
-                Page.flow(List.of(in(Items.HEAVY_CORE, 1), in(Items.WATER_BUCKET, 1)), List.of(out(Items.SPONGE, 1)), 1, List.of()));
+                Page.flow(List.of(in(Items.HEART_OF_THE_SEA, 1), in(Items.WATER_BUCKET, 1)), List.of(out(Items.SPONGE, 1)), 1, List.of()));
         Ways ways = ways(BookTests.make(h, with(press)));
         Trees trees = trees(Items.BELL, 4);
         trees.choose(null, t(Items.ANVIL), ways.of(t(Items.ANVIL)).stream().filter(w -> w.kind().getNamespace().equals("other")).findFirst().orElseThrow().id());
         trees.choose(null, t(Items.FLINT), Trees.NONE);
         // the flint falls off the anvils only after it was asked for, as it stands first in the recipe
         Plan p = plan(trees, ways, new Pool());
-        same(h, costs(p), "flint 8/8, iron_ingot 8/8, lava 1000/1000, mace 1/1", "what four bells cost");
+        same(h, costs(p), "flint 8/8, iron_ingot 8/8, lava 1000/1000, trident 1/1", "what four bells cost");
         same(h, p.over, Map.of(t(Items.FLINT), 12L), "flint left over");
-        same(h, costs(plan(trees, ways, pool(Items.MACE, 1, Items.IRON_INGOT, 3))), "flint 8/8, iron_ingot 5/8, lava 1000/1000, mace 0/1", "with a hammer that stays");
-        trees.groups.getFirst().trees.add(new Trees.Tree(t(Items.FLINT)));
-        same(h, costs(plan(trees, ways, new Pool())), "flint 8/8, iron_ingot 8/8, lava 1000/1000, mace 1/1", "flint that is left over goes into the next tree");
+        same(h, costs(plan(trees, ways, pool(Items.TRIDENT, 1, Items.IRON_INGOT, 3))), "flint 8/8, iron_ingot 5/8, lava 1000/1000, trident 0/1", "with a hammer that stays");
+        trees.groups.get(0).trees.add(new Trees.Tree(t(Items.FLINT)));
+        same(h, costs(plan(trees, ways, new Pool())), "flint 8/8, iron_ingot 8/8, lava 1000/1000, trident 1/1", "flint that is left over goes into the next tree");
         // what comes by chance is never taken by itself, and counted by its average
         check(h, ways.usual(t(Items.COBWEB)) == null, "a chance is taken");
         trees = trees(Items.COBWEB, 3);
-        trees.choose(null, t(Items.COBWEB), ways.of(t(Items.COBWEB)).getFirst().id());
-        same(h, plan(trees, ways, new Pool()).makes.getLast().runsLeft, 12L, "times to get 3 at 25%");
+        trees.choose(null, t(Items.COBWEB), ways.of(t(Items.COBWEB)).get(0).id());
+        same(h, Iterables.getLast(plan(trees, ways, new Pool()).makes).runsLeft, 12L, "times to get 3 at 25%");
         // a recipe without a name is found again, a bucket comes back in the grid only
-        same(h, ways.byId(t(Items.COBWEB), ways.of(t(Items.COBWEB)).getFirst().id()), ways.of(t(Items.COBWEB)).getFirst(), "a recipe by its id");
+        same(h, ways.byId(t(Items.COBWEB), ways.of(t(Items.COBWEB)).get(0).id()), ways.of(t(Items.COBWEB)).get(0), "a recipe by its id");
         same(h, plan(trees(Items.CAKE, 2), ways, new Pool()).over.get(t(Items.BUCKET)), 6L, "buckets that come back from two cakes");
     }
 
@@ -367,7 +368,7 @@ final class TreeTests {
         Trees again = Trees.read(JsonParser.parseString(text).getAsJsonObject(), registries);
         same(h, again.write(registries).toString(), text, "trees after a round");
         same(h, again.groups.get(1).trees.stream().map(Trees.Tree::title).toList(), List.of("Lava", "Party"), "what is set aside");
-        check(h, again.active().size() == 1 && again.active().getFirst().count == 8, "what is not");
+        check(h, again.active().size() == 1 && again.active().get(0).count == 8, "what is not");
         // what a missing mod had stays in the file
         String gone = text.replace("minecraft:cake", "gone:cake").replace("minecraft:cherry_planks", "gone:planks").replace("minecraft:sugar", "gone:sugar");
         Trees less = Trees.read(JsonParser.parseString(gone).getAsJsonObject(), registries);
@@ -404,28 +405,28 @@ final class TreeTests {
     }
 
     static void pinLiquids(GameTestHelper h) {
-        Slot hammer = Slot.item(Slot.Role.KEPT, new ItemStack(Items.MACE));
+        Slot hammer = Slot.item(Slot.Role.KEPT, new ItemStack(Items.TRIDENT));
         Ways ways = ways(BookTests.make(h, with(kind("t:press", Items.PISTON,
-                Page.flow(List.of(in(Items.HEAVY_CORE, 1)), List.of(Slot.fluid(Slot.Role.OUT, new FluidStack(Fluids.LAVA, 1000))), 1, List.of()),
+                Page.flow(List.of(in(Items.HEART_OF_THE_SEA, 1)), List.of(Slot.fluid(Slot.Role.OUT, new FluidStack(Fluids.LAVA, 1000))), 1, List.of()),
                 Page.flow(List.of(Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 100))), List.of(out(Items.SPONGE, 1)), 1, List.of()),
                 Page.flow(List.of(in(Items.FLINT, 1), Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 250))), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
                 Page.flow(List.of(in(Items.ELYTRA, 1), hammer, Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.WATER, 100))), List.of(out(Items.BELL, 1)), 1, List.of())))));
         Trees trees = trees(Items.BELL, 4);
         trees.choose(null, Thing.of(Fluids.LAVA), ways.of(Thing.of(Fluids.LAVA)).stream().filter(w -> w.kind().getPath().equals("press")).findFirst().orElseThrow().id());
-        same(h, pin(trees, ways, pool(Items.FLINT, 4)), "heavy_core 1, mace 1, water 400 |", "lava must be made first");
-        same(h, pin(trees, ways, pool(Items.FLINT, 4, Items.HEAVY_CORE, 1)), "mace 1, water 400 | lava 1000", "and can be");
+        same(h, pin(trees, ways, pool(Items.FLINT, 4)), "heart_of_the_sea 1, trident 1, water 400 |", "lava must be made first");
+        same(h, pin(trees, ways, pool(Items.FLINT, 4, Items.HEART_OF_THE_SEA, 1)), "trident 1, water 400 | lava 1000", "and can be");
         Pool lava = pool(Items.FLINT, 4);
         lava.add(Thing.of(Fluids.LAVA), 1000);
-        same(h, pin(trees, ways, lava), "mace 1, water 400 | elytra 4", "lava in a bucket");
-        same(h, pin(trees, ways, pool(Items.ELYTRA, 4)), "mace 1, water 400 |", "a tool is missing");
-        same(h, pin(trees, ways, pool(Items.ELYTRA, 4, Items.MACE, 1)), "water 400 | bell 4", "water is only fetched");
+        same(h, pin(trees, ways, lava), "trident 1, water 400 | elytra 4", "lava in a bucket");
+        same(h, pin(trees, ways, pool(Items.ELYTRA, 4)), "trident 1, water 400 |", "a tool is missing");
+        same(h, pin(trees, ways, pool(Items.ELYTRA, 4, Items.TRIDENT, 1)), "water 400 | bell 4", "water is only fetched");
         same(h, pin(trees(Items.SPONGE, 2), ways, pool(Items.FLINT, 4)), "water 200 |", "of water alone");
     }
 
     static void pinned(GameTestHelper h) {
         var registries = h.getLevel().registryAccess();
         Trees trees = trees(Items.BOOKSHELF, 8, Items.CAKE, 1);
-        Trees.Tree shelf = trees.all().getFirst(), cake = trees.all().getLast();
+        Trees.Tree shelf = trees.all().get(0), cake = Iterables.getLast(trees.all());
         check(h, trees.pinned().isEmpty() && !trees.isPinned(null) && !trees.isPinned(cake), "something is pinned by itself");
         trees.pin(shelf, true);
         trees.pin(cake, true);
@@ -434,9 +435,9 @@ final class TreeTests {
         Trees read = Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries);
         same(h, read.pinned().stream().map(Trees.Tree::title).toList() + " " + read.pinRight, "[Cake] true", "one is pinned at a time, and read again");
         read.pin(null, true);
-        read.all().getFirst().aside = true;
+        read.all().get(0).aside = true;
         read = Trees.read(JsonParser.parseString(read.write(registries).toString()).getAsJsonObject(), registries);
-        same(h, read.pinned().stream().map(Trees.Tree::title).toList() + " " + read.isPinned(null) + read.isPinned(read.all().getLast()), "[Cake] truefalse", "all that are not set aside");
+        same(h, read.pinned().stream().map(Trees.Tree::title).toList() + " " + read.isPinned(null) + read.isPinned(Iterables.getLast(read.all())), "[Cake] truefalse", "all that are not set aside");
         read.pin(null, false);
         check(h, read.pinned().isEmpty(), "still pinned");
     }
@@ -456,14 +457,14 @@ final class TreeTests {
     /** What goes into a thing is made before it, no two boxes touch, each stands over its own. */
     static void spread(GameTestHelper h) {
         Ways ways = ways(BookTests.game(h));
-        for (Item i : List.of(Items.STICK, Items.BOOKSHELF, Items.CAKE, Items.PISTON, Items.BEACON, Items.CRAFTER, Items.BEDROCK, Items.CHISELED_BOOKSHELF, Items.HOPPER_MINECART)) {
+        for (Item i : List.of(Items.STICK, Items.BOOKSHELF, Items.CAKE, Items.PISTON, Items.BEACON, Items.DROPPER, Items.BEDROCK, Items.CHISELED_BOOKSHELF, Items.HOPPER_MINECART)) {
             Plan p = plan(trees(i, 1), ways, new Pool());
             List<String> steps = p.makes.stream().map(m -> m.thing + "|" + m.way.id()).toList();
-            for (Plan.Node n : all(p.roots.getFirst())) for (Plan.Node k : n.kids)
+            for (Plan.Node n : all(p.roots.get(0))) for (Plan.Node k : n.kids)
                 if (n.way != null && k.way != null) check(h, steps.contains(k.thing + "|" + k.way.id()) && steps.indexOf(k.thing + "|" + k.way.id()) < steps.indexOf(n.thing + "|" + n.way.id()), k.thing + " is made after " + n.thing + " for " + i);
             for (int high : new int[]{1, 2, 3, 99}) {
-            Spread<Plan.Node> s = new Spread<>(p.roots.getFirst(), high, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
-            same(h, s.boxes.getFirst().x, 0, "the top box");
+            Spread<Plan.Node> s = new Spread<>(p.roots.get(0), high, n -> n.kids, n -> 60 + n.thing.id().getPath().length() * 2, n -> n.kids.isEmpty() ? 20 : 33);
+            same(h, s.boxes.get(0).x, 0, "the top box");
             for (int[] at : new int[][] {{0, 0}, {s.left - 900, 0}, {s.right + 900, s.bottom + 900}, {s.left, s.bottom + 300}, {s.right - 100, -700}, {s.right - 90, s.bottom - 30}}) {   // wherever one looks, some of a box comes into sight
                 double[] by = Spread.intoSight(s.boxes, b -> b.left(), b -> b.y, b -> b.width, b -> b.height, at[0], at[1], at[0] + 100, at[1] + 60, 20);
                 check(h, s.boxes.stream().anyMatch(b -> b.left() + by[0] <= at[0] + 80.01 && b.right() + by[0] >= at[0] + 19.99 && b.y + by[1] <= at[1] + 40.01 && b.y + b.height + by[1] >= at[1] + 19.99), "no box is in sight for " + i);

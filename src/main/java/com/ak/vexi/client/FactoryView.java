@@ -1,6 +1,7 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.api.Work;
+import com.ak.vexi.Nums;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Flow;
 import com.ak.vexi.tree.Thing;
@@ -372,7 +373,7 @@ final class FactoryView {
         tip.add(Component.translatable(l.work == null ? "vexi.tree.click" : l.thing == null ? "vexi.factory.click_power" : "vexi.factory.click"));
         if (l.thing != null) screen.tip(g, l.thing, tip, mx, my);
         else {
-            tip.addFirst(machine(l));
+            tip.add(0, machine(l));
             screen.lines(g, tip, mx, my);
         }
     }
@@ -438,7 +439,7 @@ final class FactoryView {
                 String n = FactoryView.number(e.count);
                 g.drawString(font, n, x + 30 + numbers - font.width(n), at + 6, Draw.TEXT, false);
                 g.drawString(font, e.work.title(), x + 37 + numbers, at + 6, Draw.TEXT, false);
-                if (line.unit != null && !e.way.in().isEmpty()) screen.icon(e.way.in().getFirst().any().getFirst(), g, x + w - 26, at + 1, now);
+                if (line.unit != null && !e.way.in().isEmpty()) screen.icon(e.way.in().get(0).any().get(0), g, x + w - 26, at + 1, now);
             }
             if (all.size() > MOST) {
                 int track = MOST * LINE - 2, bar = Math.max(6, track * MOST / all.size()), from = y + 6 + (track - bar) * first / (all.size() - MOST);
@@ -475,7 +476,7 @@ final class FactoryView {
 
         @Override
         void wheel(double mx, double my, int way) {
-            first = Math.clamp(first + way, 0, Math.max(0, all.size() - MOST));
+            first = Nums.clamp(first + way, 0, Math.max(0, all.size() - MOST));
         }
     }
 

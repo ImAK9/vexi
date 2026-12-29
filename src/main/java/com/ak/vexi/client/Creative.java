@@ -1,11 +1,12 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.net.TakeItem;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.loader.ClientLoader;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import com.ak.vexi.net.TakeItem;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -22,7 +23,7 @@ final class Creative {
 
     static boolean inCreative(@Nullable Screen screen) {
         var player = Minecraft.getInstance().player;
-        return player != null && player.hasInfiniteMaterials() && screen instanceof AbstractContainerScreen<?>;
+        return player != null && player.getAbilities().instabuild && screen instanceof AbstractContainerScreen<?>;
     }
 
     /** Onto the mouse: a stack, or one, or one more. Not if something else hangs there. */
@@ -30,7 +31,7 @@ final class Creative {
         var player = Minecraft.getInstance().player;
         var menu = ((AbstractContainerScreen<?>) screen).getMenu();
         ItemStack held = menu.getCarried();
-        if (!held.isEmpty() && !ItemStack.isSameItemSameComponents(held, wanted)) return;
+        if (!held.isEmpty() && !Same.thing(held, wanted)) return;
         ItemStack stack = wanted.copyWithCount(one ? Math.min(held.getCount() + 1, wanted.getMaxStackSize()) : wanted.getMaxStackSize());
         if (screen instanceof CreativeModeInventoryScreen) menu.setCarried(stack);   // the server knows nothing of this window
         else if (ClientLoader.hears(TakeItem.TYPE)) {

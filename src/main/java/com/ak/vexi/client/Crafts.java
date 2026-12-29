@@ -59,8 +59,8 @@ final class Crafts {
         var recipes = ClientBook.recipes();
         if (recipes == null || !(MyTrees.ways().from(m.way) instanceof Ways.Place p)) return null;
         ResourceLocation key = p.book().key(p.recipe());
-        var holder = key == null ? null : recipes.byKey(key).orElse(null);
-        return holder != null && FillGrid.fits(wide, high, holder.value()) ? key : null;
+        var recipe = key == null ? null : recipes.byKey(key).orElse(null);
+        return recipe != null && FillGrid.fits(wide, high, recipe) ? key : null;
     }
 
     /** Whether it can be crafted in a grid of this size. */
@@ -70,10 +70,11 @@ final class Crafts {
 
     /** What can be crafted now, in the menu that is open. */
     static Chain chain(@Nullable AbstractContainerMenu open, List<Plan.Make> makes, Pool carried) {
-        return open != null && FillGrid.grid(open) instanceof RecipeBookMenu<?, ?> grid ? Chain.of(makes, m -> fits(m, grid.getGridWidth(), grid.getGridHeight()), (p, made) -> MyTrees.trees.pick(p, made), carried, CraftSteps.MOST) : Chain.NONE;
+        RecipeBookMenu<?> grid = open == null ? null : FillGrid.grid(open);
+        return grid != null ? Chain.of(makes, m -> fits(m, grid.getGridWidth(), grid.getGridHeight()), (p, made) -> MyTrees.trees.pick(p, made), carried, CraftSteps.MOST) : Chain.NONE;
     }
 
-    static void start(RecipeBookMenu<?, ?> open, Chain chain) {
+    static void start(RecipeBookMenu<?> open, Chain chain) {
         List<CraftSteps.Step> steps = new ArrayList<>();
         for (Chain.Link l : chain.links()) {
             var key = key(l.make(), open.getGridWidth(), open.getGridHeight());

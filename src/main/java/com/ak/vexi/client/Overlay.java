@@ -1,25 +1,26 @@
 package com.ak.vexi.client;
 
 import com.ak.vexi.api.Area;
-import com.ak.vexi.api.client.Source;
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.book.Shelf;
-import com.ak.vexi.tree.Thing;
 import com.ak.vexi.loader.ClientLoader;
 import com.ak.vexi.loader.Keys;
 import com.ak.vexi.loader.Loader;
 import com.ak.vexi.loader.ScreenListener;
+import com.ak.vexi.Nums;
+import com.ak.vexi.tree.Thing;
+import com.ak.vexi.Viewer;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
@@ -82,9 +83,9 @@ final class Overlay implements ScreenListener {
     void register() {
         ClientLoader.tick(this::tick);
         ClientLoader.joined(player -> {
-            saved().open(player.registryAccess());
-            MyTrees.open(player.registryAccess());
-            Chests.open(player.registryAccess());
+            saved().open(player.level().registryAccess());
+            MyTrees.open(player.level().registryAccess());
+            Chests.open(player.level().registryAccess());
             favourites();
             making = false;
             can = null;
@@ -318,7 +319,7 @@ final class Overlay implements ScreenListener {
         }
         int room = bar == 2 ? Math.min(176, s.width - 12) : list.width();
         buttons = picking ? 2 : !saved.buttons ? 0 : room >= 108 ? 2 : room >= 72 ? 1 : 0;
-        int barX = bar == 2 ? Math.clamp(x + (w - room) / 2, 6, s.width - 6 - room) : list.x(), barY = bar == 1 ? 22 : bar == 0 && saved.part < 4 ? list.y() + list.rows() * Places.CELL + 6 : s.height - 24;
+        int barX = bar == 2 ? Nums.clamp(x + (w - room) / 2, 6, s.width - 6 - room) : list.x(), barY = bar == 1 ? 22 : bar == 0 && saved.part < 4 ? list.y() + list.rows() * Places.CELL + 6 : s.height - 24;
         search = new EditBox(font, barX, barY, Math.max(20, room - buttons * 18), 16, Component.translatable("vexi.search"));
         search.setMaxLength(128);
         search.setHint(Component.translatable("vexi.search").withStyle(ChatFormatting.DARK_GRAY));
@@ -997,7 +998,7 @@ final class Overlay implements ScreenListener {
         Ask mine = mine(mx, my);
         if (mine != null) return mine;
         if (s instanceof RecipeScreen r) return r.under(mx, my);
-        if (s instanceof AbstractContainerScreen<?> c && ClientLoader.hovered(c) instanceof net.minecraft.world.inventory.Slot slot) return Ask.of(slot.getItem());
+        if (s instanceof AbstractContainerScreen<?> c && ClientLoader.hovered(c) != null) return Ask.of(ClientLoader.hovered(c).getItem());
         return ViewerClient.at(s, mx, my);
     }
 }

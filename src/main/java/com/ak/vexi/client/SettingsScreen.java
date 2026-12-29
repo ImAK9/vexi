@@ -3,14 +3,14 @@ package com.ak.vexi.client;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.loader.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Options;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Options;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -18,11 +18,11 @@ import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
+import java.util.List;
 
 /** What a player can set, in five tabs, one line each. What the line under the mouse does stands below them. Every click counts at once. */
 final class SettingsScreen extends Screen {
@@ -243,9 +243,13 @@ final class SettingsScreen extends Screen {
     // ---- drawing ----
 
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float a) {
-        if (minecraft.level != null) renderTransparentBackground(g);   // as our other windows have it
-        else super.renderBackground(g, mx, my, a);
+    public void render(GuiGraphics g, int mx, int my, float a) {
+        renderBackground(g);
+        behind(g, mx, my);
+        super.render(g, mx, my, a);
+    }
+
+    private void behind(GuiGraphics g, int mx, int my) {
         Draw.panel(g, left, top, wide, high);
         g.fill(left + 7, top + 26, left + wide - 7, top + 27, Draw.LINE);
         int below = top + HEAD + MOST * LINE;

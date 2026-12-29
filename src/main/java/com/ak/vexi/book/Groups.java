@@ -28,12 +28,16 @@ import java.util.Set;
  * @param ids what each number stands for, the same each time the game starts
  */
 public record Groups(int[] of, List<String> ids) {
+    private static TagKey<Item> forge(String name) {
+        return ItemTags.create(new ResourceLocation("forge", name));
+    }
+
     /** The families, the first that has an item takes it. */
     private static final List<TagKey<Item>> FAMILIES = List.of(ItemTags.PLANKS, ItemTags.LOGS, ItemTags.LEAVES, ItemTags.SAPLINGS, ItemTags.WOODEN_STAIRS, ItemTags.WOODEN_SLABS,
             ItemTags.WOODEN_FENCES, ItemTags.FENCE_GATES, ItemTags.WOODEN_DOORS, ItemTags.WOODEN_TRAPDOORS, ItemTags.WOODEN_BUTTONS, ItemTags.WOODEN_PRESSURE_PLATES,
             ItemTags.HANGING_SIGNS, ItemTags.SIGNS, ItemTags.CHEST_BOATS, ItemTags.BOATS, ItemTags.WALLS, ItemTags.SMALL_FLOWERS,
             ItemTags.PICKAXES, ItemTags.AXES, ItemTags.SHOVELS, ItemTags.HOES, ItemTags.SWORDS,
-            ItemTags.HEAD_ARMOR, ItemTags.CHEST_ARMOR, ItemTags.LEG_ARMOR, ItemTags.FOOT_ARMOR, ItemTags.DECORATED_POT_SHERDS, ItemTags.SKULLS);
+            forge("armors/helmets"), forge("armors/chestplates"), forge("armors/leggings"), forge("armors/boots"), ItemTags.DECORATED_POT_SHERDS, forge("heads"));
     /** Ends of an item's id that make a family where the game has no tag. */
     private static final List<String> ENDS = List.of("_armor_trim_smithing_template", "_banner_pattern");
     /** A name counts as one of the colours only if at least this many of them are there: "red_sand" is no set. */

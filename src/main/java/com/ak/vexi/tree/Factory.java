@@ -152,7 +152,7 @@ public final class Factory {
         this.choices = choices;
         List<Need> found = new ArrayList<>();
         for (Goal g : goals) find(g.thing, found);
-        tier = found.stream().filter(n -> !n.way.works().isEmpty()).mapToInt(n -> n.way.works().getFirst().tier()).max().orElse(0);
+        tier = found.stream().filter(n -> !n.way.works().isEmpty()).mapToInt(n -> n.way.works().get(0).tier()).max().orElse(0);
         place(found, false);
         if (power) for (int i = 0; i < lines.size(); i++) for (Run r : lines.get(i).runs) for (Object f : r.fuel) {   // more come behind while it looks
             if (makers.containsKey(f)) continue;
@@ -320,7 +320,7 @@ public final class Factory {
             double most = 0;
             for (Line l : lines) {
                 double want = 0;
-                Run main = l.runs.getFirst();
+                Run main = l.runs.get(0);
                 for (int k = l.runs.size() - 1; k >= 0; k--) {
                     Run r = l.runs.get(k);
                     double times = 0;

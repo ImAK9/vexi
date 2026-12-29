@@ -1,13 +1,13 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.client.Source;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Ways;
+import com.ak.vexi.Viewer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -32,8 +32,8 @@ public final class Lookups {
         for (Source.Found f : found) {
             hidden.addAll(f.hidden());
             if (Ways.isNone(f.id())) continue;
-            ItemStack station = f.stations().isEmpty() ? ItemStack.EMPTY : f.stations().getFirst();
-            if (station.isEmpty()) for (Kind<?> k : book.kinds()) if (k.id().equals(f.id())) station = k.stations().isEmpty() ? k.icon() : k.stations().getFirst();
+            ItemStack station = f.stations().isEmpty() ? ItemStack.EMPTY : f.stations().get(0);
+            if (station.isEmpty()) for (Kind<?> k : book.kinds()) if (k.id().equals(f.id())) station = k.stations().isEmpty() ? k.icon() : k.stations().get(0);
             for (int i = 0; i < Math.min(MOST, f.count()); i++) try {
                 int n = i;
                 Source.Made made = f.recipe().apply(i);

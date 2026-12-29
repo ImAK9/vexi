@@ -1,17 +1,17 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.loader.ScreenListener;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Stores;
 import com.ak.vexi.tree.Stores.Store;
 import com.ak.vexi.tree.Stores.Where;
 import com.ak.vexi.tree.Thing;
-import com.ak.vexi.loader.ClientLoader;
-import com.ak.vexi.loader.Loader;
-import com.ak.vexi.loader.ScreenListener;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import com.ak.vexi.Viewer;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
@@ -19,8 +19,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
 
@@ -169,7 +169,7 @@ final class Chests {
             Component n = TreeScreen.count(thing, l.count(), false);
             if (s.where().equals(Where.TERMINAL)) lines.add(Component.translatable("vexi.chest_seen", s.name(), ago(System.currentTimeMillis() - s.seen()), n));
             else if (!s.where().isPlace()) lines.add(Component.translatable("vexi.chest_any", s.name(), n));
-            else if (!s.where().dimension().equals(here)) lines.add(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(ResourceLocation.parse(s.where().dimension()), false), n));
+            else if (!s.where().dimension().equals(here)) lines.add(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(new ResourceLocation(s.where().dimension()), false), n));
             else if (away(s) < 2.5) lines.add(Component.translatable("vexi.chest_here", s.name(), n));
             else lines.add(Component.translatable("vexi.chest_at", s.name(), String.valueOf(Math.round(away(s))), n));
         }

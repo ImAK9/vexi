@@ -39,13 +39,13 @@ final class FitTests {
     static void fits(GameTestHelper h) {
         same(h, fit("5 s", 0, 0.5F), List.of(), "a line that fits");
         List<Fit.Piece> moved = fit("twenty letters long.", 60, 0.5F);
-        same(h, moved.size() + " " + moved.getFirst().x() + " " + moved.getFirst().scale(), "1 162.0 1.0", "a line that fits further left");
+        same(h, moved.size() + " " + moved.get(0).x() + " " + moved.get(0).scale(), "1 162.0 1.0", "a line that fits further left");
         // Industry's own, in the middle of a page 162 wide
         String times = "10 s on bronze, 5 s on steel, 2,5 to 0,6 s on electric";
         int x = (162 - times.length() * 6) / 2;
         List<Fit.Piece> small = fit(times, x, 0.5F);
-        same(h, small.size() + " " + small.getFirst().scale(), "1 0.5", "a long line is small");
-        same(h, small.getFirst().x() + times.length() * 6 * 0.5F / 2, 110 + x + times.length() * 6 / 2F, "it stays in the middle");
+        same(h, small.size() + " " + small.get(0).scale(), "1 0.5", "a long line is small");
+        same(h, small.get(0).x() + times.length() * 6 * 0.5F / 2, 110 + x + times.length() * 6 / 2F, "it stays in the middle");
         for (float scale : new float[]{0.5F, 2 / 3F, 1}) for (int at : new int[]{x, 0, 100}) {
             String text = times + " " + times;
             List<Fit.Piece> many = fit(text, at, scale);
@@ -76,7 +76,7 @@ final class FitTests {
         int found = 0;
         for (MethodNode m : ours.methods) for (AnnotationNode a : m.visibleAnnotations == null ? List.<AnnotationNode>of() : m.visibleAnnotations) {
             if (!a.desc.endsWith("/Inject;")) continue;
-            String place = String.valueOf(((List<?>) a.values.get(a.values.indexOf("method") + 1)).getFirst());
+            String place = String.valueOf(((List<?>) a.values.get(a.values.indexOf("method") + 1)).get(0));
             check(h, game.methods.stream().anyMatch(g -> (g.name + g.desc).equals(place)), "the game has no " + place);
             found++;
         }

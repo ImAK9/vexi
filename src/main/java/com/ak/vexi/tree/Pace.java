@@ -2,6 +2,7 @@ package com.ak.vexi.tree;
 
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.Nums;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
@@ -24,12 +25,12 @@ public record Pace(@Nullable Component power, List<Row> rows) {
     /** What this machine gets to; null if nothing is known of it, or if it stands for several. */
     public @Nullable Row of(ItemStack machine) {
         List<Row> its = rows.stream().filter(r -> r.machine.is(machine.getItem())).toList();
-        return its.size() == 1 ? its.getFirst() : null;
+        return its.size() == 1 ? its.get(0) : null;
     }
 
     /** How much of an arrow is full, from 0 to all of it: in the time the recipe takes, but a second at least, so it does not flicker, and ten at most, so it does not seem to stand. */
     public static int fill(long millis, int ticks, int all) {
-        long takes = Math.clamp(ticks * 50L, 1000, 10_000);
+        long takes = Nums.clamp(ticks * 50L, 1000, 10_000);
         return (int) (Math.max(0, millis) % takes * (all + 1) / takes);
     }
 
@@ -38,7 +39,7 @@ public record Pace(@Nullable Component power, List<Row> rows) {
     /** works: the machines that can do it, the first a player has first. */
     public static Pace of(Page page, List<Work> works) {
         if (works.isEmpty() || page.ticks() <= 0) return NONE;
-        Work first = works.getFirst();
+        Work first = works.get(0);
         boolean same = first.energy() > 0 && works.stream().allMatch(w -> w.energy() > 0 && w.fluid().isEmpty() && first.unit() != null && first.unit().equals(w.unit()));
         Component power = same ? power(first.energy() / page.ticks(), first.unit()) : null;
         if (works.size() == 1 && Math.abs(first.ticks() - page.ticks()) < 0.5 && (power != null || first.energy() == 0 && first.fluid().isEmpty())) return new Pace(power, List.of());
@@ -46,7 +47,7 @@ public record Pace(@Nullable Component power, List<Row> rows) {
         for (Work w : works) {
             MutableComponent takes = Component.empty();
             if (w.energy() > 0 && w.unit() != null) takes.append(power(w.energy() / w.ticks(), w.unit()));
-            if (!w.fluid().isEmpty()) takes.append(takes.getSiblings().isEmpty() ? "" : " + ").append(power(w.fluid().getAmount() / w.ticks(), w.fluid().getHoverName().getString().toLowerCase(Locale.ROOT)));
+            if (!w.fluid().isEmpty()) takes.append(takes.getSiblings().isEmpty() ? "" : " + ").append(power(w.fluid().getAmount() / w.ticks(), w.fluid().getDisplayName().getString().toLowerCase(Locale.ROOT)));
             rows.add(new Row(w.machine(), w.title(), time(w.ticks()), takes));
         }
         return new Pace(power, List.copyOf(rows));

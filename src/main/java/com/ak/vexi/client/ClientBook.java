@@ -1,6 +1,5 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
@@ -15,24 +14,26 @@ import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
 import com.ak.vexi.loader.ClientLoader;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.Viewer;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeManager;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 /**
@@ -133,13 +134,12 @@ public final class ClientBook {
         AddRecipes event = new AddRecipes(mc.level.registryAccess(), map);
         Plugins.each("recipes", p -> p.recipes(event));
         Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(ResourceLocation.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
-        var brewing = mc.level.potionBrewing();
         var fuel = GameKinds.fuels();
         Finds found = finds;
         busy = true;
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, brewing, fuel, items));
+            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, fuel, items));
             Builds.of(event.builds()).forEach(k -> kinds.add(event.finished(k)));
             FindKinds.of(found).forEach(k -> kinds.add(event.finished(k)));
             kinds.addAll(Abouts.of(event.abouts()));
@@ -167,7 +167,7 @@ public final class ClientBook {
     /** The groups of the item list that packs and mods have in their resources: vexi_groups/anything.json. off: takes the names of those they turn off. */
     private static List<Own.Group> groups(Minecraft mc, java.util.Set<String> off) {
         List<Own.Group> all = new ArrayList<>();
-        var ops = mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, mc.level.registryAccess());
         mc.getResourceManager().listResources(Viewer.ID + "_groups", id -> id.getPath().endsWith(".json")).forEach((id, file) -> {
             try (var in = file.openAsReader()) {
                 var read = JsonParser.parseReader(in).getAsJsonObject();
@@ -193,8 +193,7 @@ public final class ClientBook {
             }
             if (built) {
                 // the creative screen fills its search only when it built the tabs itself, so it is done here for it
-                var search = mc.player.connection.searchTrees();
-                CreativeModeTabs.allTabs().stream().filter(ClientLoader::searched).forEach(tab -> ClientLoader.search(search, registries, tab, List.copyOf(tab.getDisplayItems())));
+                CreativeModeTabs.allTabs().stream().filter(ClientLoader::searched).forEach(tab -> ClientLoader.search(tab, List.copyOf(tab.getDisplayItems())));
             }
         } catch (RuntimeException | LinkageError e) {
             Viewer.LOG.error("The creative tabs could not be read, so the item list may lack items", e);

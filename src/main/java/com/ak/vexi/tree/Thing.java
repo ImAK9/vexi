@@ -1,9 +1,10 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
 import com.ak.vexi.book.Stuffs;
-import com.ak.vexi.api.Ask;
 import com.ak.vexi.loader.Loader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -11,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 /** An item, a liquid or {@link Stuff} without an amount, to be told apart in a map. An item without anything of its own stands for all of that item, as in {@link Ask}. */
@@ -27,7 +28,7 @@ public final class Thing {
         this.stack = stack;
         this.fluid = fluid;
         this.stuff = stuff;
-        hash = stuff != null ? stuff.id().hashCode() : stack.isEmpty() ? System.identityHashCode(fluid) : ItemStack.hashItemAndComponents(stack);
+        hash = stuff != null ? stuff.id().hashCode() : stack.isEmpty() ? System.identityHashCode(fluid) : Same.hash(stack);
     }
 
     /** Wear does not matter: a worn pickaxe is made like a new one. */
@@ -67,7 +68,7 @@ public final class Thing {
 
     /** Whether the other does for it. */
     boolean takes(Thing other) {
-        return equals(other) || !isFluid() && !other.isFluid() && stack.is(other.stack.getItem()) && (Ask.variant(stack) != null && ask().is(other.stack)) || !isFluid() && !other.isFluid() && stack.is(other.stack.getItem()) && stack.getComponentsPatch().isEmpty() && !ask().strict() && !other.ask().strict();
+        return equals(other) || !isFluid() && !other.isFluid() && stack.is(other.stack.getItem()) && (Ask.variant(stack) != null && ask().is(other.stack)) || !isFluid() && !other.isFluid() && stack.is(other.stack.getItem()) && Same.plain(stack) && !ask().strict() && !other.ask().strict();
     }
 
     /** Whether a recipe that makes the other makes it. */
@@ -77,7 +78,7 @@ public final class Thing {
 
     /** Whether it comes out of this slot. */
     public boolean isMadeBy(Slot slot) {
-        return madeAs(slot.stuff() != null ? of(slot.stuff()) : slot.fluid().isEmpty() ? of(slot.items().getFirst()) : of(slot.fluid().getFluid()));
+        return madeAs(slot.stuff() != null ? of(slot.stuff()) : slot.fluid().isEmpty() ? of(slot.items().get(0)) : of(slot.fluid().getFluid()));
     }
 
     public ResourceLocation id() {
@@ -101,7 +102,7 @@ public final class Thing {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Thing t && fluid == t.fluid && hash == t.hash && (stuff == null ? t.stuff == null : t.stuff != null && stuff.id().equals(t.stuff.id())) && ItemStack.isSameItemSameComponents(stack, t.stack);
+        return o instanceof Thing t && fluid == t.fluid && hash == t.hash && (stuff == null ? t.stuff == null : t.stuff != null && stuff.id().equals(t.stuff.id())) && Same.thing(stack, t.stack);
     }
 
     @Override

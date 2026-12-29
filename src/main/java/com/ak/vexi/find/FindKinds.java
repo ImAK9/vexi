@@ -1,15 +1,15 @@
 package com.ak.vexi.find;
 
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.Viewer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
 import org.jspecify.annotations.Nullable;
 
@@ -26,7 +26,7 @@ public final class FindKinds {
     /** One thing that one block, mob or chest gives. */
     private record Given(Finds.Source source, Finds.Loot loot) {
         float chance() {
-            return loot.levels().getFirst().chance();
+            return loot.levels().get(0).chance();
         }
     }
 
@@ -78,11 +78,11 @@ public final class FindKinds {
 
         List<Component> lines = new ArrayList<>(), tip = new ArrayList<>();
         List<int[]> tops = tops(amounts);
-        if (o.dimension().getPath().equals("overworld") && o.from() + tops.getLast()[0] > PLAINS) {   // the game tries there everywhere, but there is stone only in mountains
+        if (o.dimension().getPath().equals("overworld") && o.from() + tops.get(tops.size() - 1)[0] > PLAINS) {   // the game tries there everywhere, but there is stone only in mountains
             if (tops.size() == 1) lines.add(Component.translatable("vexi.only_mountains"));
             else {
-                lines.add(Component.translatable("vexi.also_mountains", mid(o, tops.getLast())));
-                tops = List.of(tops.getFirst());
+                lines.add(Component.translatable("vexi.also_mountains", mid(o, tops.get(tops.size() - 1))));
+                tops = List.of(tops.get(0));
             }
         }
         if (o.veins() > 0) {
@@ -90,7 +90,7 @@ public final class FindKinds {
             lines.add(o.size() < 1 ? veins : Component.translatable("vexi.vein_size", veins, String.valueOf(Math.round(o.size()))));
         } else if (o.size() >= 1) lines.add(Component.translatable("vexi.size", String.valueOf(Math.round(o.size()))));
         List<Component> biomes = o.biomes().stream().map(FindKinds::biome).toList();
-        if (biomes.size() == 1) lines.add(Component.translatable("vexi.only_in", biomes.getFirst()));
+        if (biomes.size() == 1) lines.add(Component.translatable("vexi.only_in", biomes.get(0)));
         else if (!biomes.isEmpty()) {
             lines.add(Component.translatable("vexi.only_in_biomes", biomes.size()));
             tip.addAll(biomes);
@@ -103,7 +103,7 @@ public final class FindKinds {
 
     /** Where to dig: "Most at Y 48", two heights if there are two good ones, or from where to where if it is all the same. */
     private static Component most(Finds.Ore o, float[] amounts, List<int[]> tops) {
-        int[] first = tops.getFirst();
+        int[] first = tops.get(0);
         int from = o.from() + first[0], to = o.from() + first[1];
         if (tops.size() == 1 && to - from > 2) return Component.translatable(to - from + 1 >= amounts.length * 0.9 ? "vexi.between" : "vexi.most_between", from, to);
         if (from == o.bottom()) return tops.size() == 1 ? Component.translatable("vexi.most_bottom") : Component.translatable("vexi.most_bottom_and", mid(o, tops.get(1)));
@@ -124,7 +124,7 @@ public final class FindKinds {
         }
         if (hills.isEmpty()) return List.of(new int[]{0, a.length - 1});
         hills.sort(Comparator.comparingDouble(h -> -a[h[0]]));
-        int[] best = hills.getFirst();
+        int[] best = hills.get(0);
         for (int[] h : hills.subList(1, hills.size())) {
             float dip = 1;
             for (int i = Math.min(h[0], best[0]); i <= Math.max(h[1], best[1]); i++) dip = Math.min(dip, a[i]);
@@ -149,7 +149,7 @@ public final class FindKinds {
     private static Page drop(Given g) {
         Finds.Loot l = g.loot;
         boolean unsure = l.is(Finds.UNSURE);
-        Finds.Level plain = l.levels().getFirst();
+        Finds.Level plain = l.levels().get(0);
         List<Slot> unseen = new ArrayList<>();
         Slot in;
         Component name;
@@ -189,10 +189,10 @@ public final class FindKinds {
     private static void levels(Given g, boolean unsure, List<Component> lines, List<Page.Row> rows) {
         Component enchantment = Component.translatable(g.source.where() == Finds.Where.MOB ? "enchantment.minecraft.looting" : "enchantment.minecraft.fortune");
         List<Finds.Level> l = g.loot.levels();
-        boolean chances = !unsure && l.stream().anyMatch(x -> !percent(x.chance()).equals(percent(l.getFirst().chance()))), counts = l.stream().anyMatch(x -> x.high() != l.getFirst().high() || x.low() != l.getFirst().low());
-        int more = l.get(1).high() - l.getFirst().high();
+        boolean chances = !unsure && l.stream().anyMatch(x -> !percent(x.chance()).equals(percent(l.get(0).chance()))), counts = l.stream().anyMatch(x -> x.high() != l.get(0).high() || x.low() != l.get(0).low());
+        int more = l.get(1).high() - l.get(0).high();
         boolean even = more > 0;
-        for (int i = 1; i < l.size(); i++) even &= l.get(i).high() - l.getFirst().high() == more * i;
+        for (int i = 1; i < l.size(); i++) even &= l.get(i).high() - l.get(0).high() == more * i;
         if (!chances && !counts) return;
         if (!chances && even) {
             lines.add(Component.translatable("vexi.more_a_level", enchantment, more));
@@ -212,7 +212,7 @@ public final class FindKinds {
         Component name = chest(g.source.id());
         List<Component> tip = new ArrayList<>(List.of(name));
         if (unsure) tip.add(Component.translatable("vexi.sometimes"));
-        String count = count(g.loot.levels().getFirst());
+        String count = count(g.loot.levels().get(0));
         if (count != null) tip.add(Component.translatable("vexi.in_a_stack", count));
         return Page.listed(new Page.Row(name, Component.literal(count == null ? "1" : count), Component.literal(unsure ? "?" : percent(g.chance())), tip),
                 new Page.From(Component.translatable("vexi.in_chests"), name), List.of(Slot.item(Slot.Role.OUT, g.loot.item())));

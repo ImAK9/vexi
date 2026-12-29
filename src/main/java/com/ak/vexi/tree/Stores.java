@@ -1,5 +1,6 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.Nums;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -7,17 +8,18 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -129,7 +131,7 @@ public final class Stores {
         Pool in = new Pool();
         for (Slot s : menu.slots) {
             if (s.container == player.getInventory()) continue;
-            if (s.isFake() || s.container instanceof ResultContainer) return null;   // a chest has no filters and makes nothing
+            if (s.container instanceof ResultContainer) return null;   // a chest has no filters and makes nothing
             others++;
             if (s.mayPlace(any)) free++;
             if (s.hasItem() && s.mayPlace(s.getItem()) && s.mayPickup(player)) in.add(s.getItem());
@@ -140,7 +142,7 @@ public final class Stores {
     // ---- keeping them ----
 
     public static JsonObject write(Collection<Store> stores, HolderLookup.Provider registries) {
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         JsonArray list = new JsonArray();
         for (Store s : stores) {
             JsonObject j = new JsonObject();
@@ -167,14 +169,14 @@ public final class Stores {
 
     /** Things whose mod is gone are left out. Throws if the file is not one of ours. */
     public static Stores read(JsonObject from, HolderLookup.Provider registries) {
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         Stores all = new Stores();
         for (JsonElement e : from.getAsJsonArray("chests")) {
             JsonObject j = e.getAsJsonObject();
             Map<Thing, Long> things = new LinkedHashMap<>();
             for (JsonElement o : j.getAsJsonArray("things")) {
                 Thing t = Trees.readThing(o.getAsJsonObject().get("thing"), ops);
-                if (t != null) things.put(t, Math.clamp(o.getAsJsonObject().get("count").getAsLong(), 1, Long.MAX_VALUE));
+                if (t != null) things.put(t, Nums.clamp(o.getAsJsonObject().get("count").getAsLong(), 1, Long.MAX_VALUE));
             }
             Where where = new Where(j.has("dimension") ? j.get("dimension").getAsString() : "", new BlockPos(j.get("x").getAsInt(), j.get("y").getAsInt(), j.get("z").getAsInt()));
             all.put(new Store(where, j.get("name").getAsString(), j.get("seen").getAsLong(), things));

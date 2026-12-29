@@ -1,5 +1,6 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.Nums;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -107,7 +108,7 @@ public final class Plan {
             Pool once = new Pool(carried), whole = new Pool(carried);
             Map<Way.Part, Long> all = new LinkedHashMap<>();
             for (Way.Part p : way.in()) {
-                if (p.any().getFirst().isFluid()) continue;
+                if (p.any().get(0).isFluid()) continue;
                 long need = p.kept() ? p.count() : times(runsLeft, p.count()), lack = need - whole.take(p.any(), need);
                 if (once.take(p.any(), p.count()) < p.count()) all.put(p, lack);
             }
@@ -204,7 +205,7 @@ public final class Plan {
 
     private static long runs(Node n, long count) {
         double makes = n.way.makes(n.thing);
-        return makes == Math.rint(makes) ? Math.ceilDiv(count, (long) makes) : Math.min(LIMIT, (long) Math.ceil(count / makes - 1e-9));
+        return makes == Math.rint(makes) ? Nums.ceilDiv(count, (long) makes) : Math.min(LIMIT, (long) Math.ceil(count / makes - 1e-9));
     }
 
     private static long made(Node n, long runs) {
@@ -308,10 +309,10 @@ public final class Plan {
     }
 
     static List<Thing> first(Thing first, List<Thing> any) {
-        if (any.getFirst().equals(first)) return any;
+        if (any.get(0).equals(first)) return any;
         List<Thing> all = new ArrayList<>(any);
         all.remove(first);
-        all.addFirst(first);
+        all.add(0, first);
         return all;
     }
 
@@ -336,7 +337,7 @@ public final class Plan {
     public float ready() {
         double sum = 0;
         for (Cost c : costs) sum += 1 - c.left / (double) c.need;
-        return costs.isEmpty() || costs.getFirst().left == 0 ? 1 : (float) Math.min(0.99, sum / costs.size());
+        return costs.isEmpty() || costs.get(0).left == 0 ? 1 : (float) Math.min(0.99, sum / costs.size());
     }
 
     /** Whether the player carries all the trees are for. */

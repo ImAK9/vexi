@@ -3,7 +3,7 @@ package com.ak.vexi.api;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -46,7 +46,7 @@ public record Slot(int x, int y, Role role, List<ItemStack> items, FluidStack fl
 
     /** How much the recipe needs or makes: the first item's count, mB of a fluid or the amount of stuff. */
     public long count() {
-        return stuff != null ? amount : !fluid.isEmpty() ? fluid.getAmount() : items.isEmpty() ? 0 : items.getFirst().getCount();
+        return stuff != null ? amount : !fluid.isEmpty() ? fluid.getAmount() : items.isEmpty() ? 0 : items.get(0).getCount();
     }
 
     /** Copy at this position. */

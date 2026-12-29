@@ -3,7 +3,7 @@ package com.ak.vexi.test;
 import com.ak.vexi.net.CraftSteps;
 import com.ak.vexi.net.FillGrid;
 import com.ak.vexi.net.Grid;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -12,11 +12,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
 
 import java.util.Arrays;
 import java.util.List;
@@ -26,7 +27,7 @@ import static com.ak.vexi.test.BookTests.same;
 
 /** Crafting one step after another, on the server's side of it. */
 final class CraftTests {
-    static final ResourceLocation HAMMER = ResourceLocation.parse("example:hammer");
+    static final ResourceLocation HAMMER = new ResourceLocation("example:hammer");
 
     private CraftTests() {}
 
@@ -41,7 +42,7 @@ final class CraftTests {
         int n = 0;
         while (job.go()) check(h, ++n < 1000, "it never ends");
         job.end();
-        check(h, h.getEntities(EntityType.ITEM).isEmpty(), "something was dropped");
+        check(h, h.getLevel().getEntities(EntityType.ITEM, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(8), e -> true).isEmpty(), "something was dropped");
         return job.full;
     }
 
@@ -139,7 +140,7 @@ final class CraftTests {
         same(h, carried(p, Items.CHEST), "1 chest", "from three woods");
         // what somebody named is no material
         ItemStack named = new ItemStack(Items.STICK, 5);
-        named.set(DataComponents.CUSTOM_NAME, Component.literal("Mine"));
+        named.setHoverName(Component.literal("Mine"));
         p = FillTests.player(h, named, new ItemStack(Items.COBBLESTONE, 5));
         FillTests.table(h, p);
         run(h, p, step("lever", 1));
@@ -165,7 +166,7 @@ final class CraftTests {
         new FillGrid(7, FillTests.recipe("example:hammered_fragment"), true).apply(p);
         same(h, laid(menu), "1 20 20", "as many as there are");
         check(h, menu.getSlot(0).getItem().is(Items.DISC_FRAGMENT_5), "nothing comes out");
-        same(h, new Grid(menu, p).most((CraftingRecipe) h.getLevel().getRecipeManager().byKey(FillTests.recipe("example:hammered_fragment")).orElseThrow().value()), 20, "what the client counts");
+        same(h, new Grid(menu, p).most((CraftingRecipe) h.getLevel().getRecipeManager().byKey(FillTests.recipe("example:hammered_fragment")).orElseThrow()), 20, "what the client counts");
     }
 
     private static String laid(CraftingMenu menu) {

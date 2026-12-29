@@ -2,7 +2,7 @@
 
 **VEXI** is a clean recipe viewer for Minecraft: how to make it, where to find it and everything it takes.
 
-For NeoForge and Fabric on Minecraft 1.21.1. Other versions have [their own branches](https://github.com/ImAK9/vexi/branches). Download it on [CurseForge](https://www.curseforge.com/minecraft/mc-mods/vexi).
+For Forge on Minecraft 1.20.1. Other versions have [their own branches](https://github.com/ImAK9/vexi/branches). Download it on [CurseForge](https://www.curseforge.com/minecraft/mc-mods/vexi).
 
 ## What it does
 
@@ -20,7 +20,7 @@ For NeoForge and Fabric on Minecraft 1.21.1. Other versions have [their own bran
 
 ## Install
 
-Put VEXI into the `mods` folder of the client and the server. On Fabric it needs [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api). Without it on the server, ores and loot are missing.
+Put VEXI into the `mods` folder of the client and the server. Without it on the server, ores and loot are missing.
 
 **VEXI JEI Bridge** is a mod of its own. It shows the recipes of mods made for JEI, and takes JEI's place.
 
@@ -34,13 +34,13 @@ Add your recipes, items, screens and + buttons with one class.
 
 ## Build it
 
-With a Java 21 JDK:
+With a JDK that has Java 17 or newer:
 
 ```
 gradlew build
 ```
 
-VEXI lands in `build/libs`, for Fabric in `fabric/build/libs`, the bridge in `bridge/build/libs` and `bridge/fabric/build/libs`. `gradlew runGameTestServer` runs the tests, `gradlew :fabric:runGameTest :bridge:fabric:runGameTest` those on Fabric.
+VEXI lands in `build/libs`, the bridge in `bridge/build/libs`. `gradlew runGameTestServer` runs the tests.
 
 ## Found a problem?
 

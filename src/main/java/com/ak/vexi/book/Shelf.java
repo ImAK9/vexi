@@ -1,19 +1,23 @@
 package com.ak.vexi.book;
 
 import com.ak.vexi.api.AddItems;
+import com.ak.vexi.api.Same;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.EnchantedBookItem;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.function.UnaryOperator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.UnaryOperator;
 
 /**
  * The item list: every item with its name ready for searching, and which ones share a cell. Never changed once made.
@@ -72,10 +76,9 @@ public final class Shelf {
             try {
                 id = BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace();
                 names[i] = s.getHoverName().getString().toLowerCase(Locale.ROOT);
-                var enchantments = s.get(DataComponents.STORED_ENCHANTMENTS);
-                if (enchantments != null) {
+                if (s.getItem() instanceof EnchantedBookItem) {
                     StringBuilder b = new StringBuilder();
-                    for (var e : enchantments.keySet()) b.append(e.value().description().getString().toLowerCase(Locale.ROOT)).append(' ');
+                    for (Enchantment e : EnchantmentHelper.getEnchantments(s).keySet()) b.append(Component.translatable(e.getDescriptionId()).getString().toLowerCase(Locale.ROOT)).append(' ');
                     extras[i] = extras[i].isEmpty() ? b.toString() : b + extras[i];
                 }
             } catch (RuntimeException | LinkageError e) {   // a mod's item that can not say its name: it is there without one
@@ -125,7 +128,7 @@ public final class Shelf {
         }
         IntArrayList all = numbers.get(stack.getItem());
         if (all == null) return -1;
-        if (all.size() > 1) for (int i : all) if (ItemStack.isSameItemSameComponents(items[i], stack)) return i;
+        if (all.size() > 1) for (int i : all) if (Same.thing(items[i], stack)) return i;
         return all.getInt(0);
     }
 

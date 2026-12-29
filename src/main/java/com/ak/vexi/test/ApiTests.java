@@ -3,14 +3,14 @@ package com.ak.vexi.test;
 import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.client.AddScreens;
+import com.ak.vexi.api.client.Plugin;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
-import com.ak.vexi.api.client.AddScreens;
-import com.ak.vexi.api.client.Plugin;
-import com.ak.vexi.api.client.Source;
 import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
@@ -29,24 +29,26 @@ import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
+import com.google.common.collect.Iterables;
 import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.RecordItem;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.SimpleContainer;
+import net.minecraftforge.common.crafting.conditions.ICondition;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,8 +66,8 @@ final class ApiTests {
 
     private record Made(AddItems items, AddRecipes recipes, Book book) {}
 
-    private static RecipeManager recipes(net.minecraft.server.level.ServerLevel level, List<RecipeHolder<?>> all) {
-        RecipeManager recipes = new RecipeManager(level.registryAccess());
+    private static RecipeManager recipes(net.minecraft.server.level.ServerLevel level, List<Recipe<?>> all) {
+        RecipeManager recipes = new RecipeManager(ICondition.IContext.EMPTY);
         recipes.replaceRecipes(all);
         return recipes;
     }
@@ -76,12 +78,11 @@ final class ApiTests {
         AddItems told = new AddItems(level.registryAccess(), BookTests.items(h));
         Plugins.each(plugins, "items", p -> p.items(told));
         List<ItemStack> items = told.finish();
-        List<RecipeHolder<?>> all = new ArrayList<>(level.getRecipeManager().getRecipes());
-        all.add(new RecipeHolder<>(ResourceLocation.parse("example:disc"),
-                new PressRecipe(Ingredient.of(Items.IRON_INGOT), 2, Ingredient.of(Items.BRICK, Items.NETHER_BRICK), new ItemStack(Items.HEAVY_WEIGHTED_PRESSURE_PLATE), 80)));
+        List<Recipe<?>> all = new ArrayList<>(level.getRecipeManager().getRecipes());
+        all.add(new PressRecipe(new ResourceLocation("example:disc"), Ingredient.of(Items.IRON_INGOT), 2, Ingredient.of(Items.BRICK, Items.NETHER_BRICK), new ItemStack(Items.HEAVY_WEIGHTED_PRESSURE_PLATE), 80));
         AddRecipes recipes = new AddRecipes(level.registryAccess(), recipes(level, all));
         Plugins.each(plugins, "recipes", p -> p.recipes(recipes));
-        List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(recipes, level.potionBrewing(), GameKinds.fuels(), items));
+        List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(recipes, GameKinds.fuels(), items));
         Builds.of(recipes.builds()).forEach(k -> kinds.add(recipes.finished(k)));
         kinds.addAll(Abouts.of(recipes.abouts()));
         return new Made(told, recipes, Book.make(items, told.words(), told.families(), recipes.sorted(kinds), id -> id));
@@ -93,27 +94,27 @@ final class ApiTests {
     }
 
     private static ResourceLocation game(String id) {
-        return ResourceLocation.withDefaultNamespace(id);
+        return new ResourceLocation(id);
     }
 
     static void recipes(GameTestHelper h) {
         Book book = example(h).book;
         List<Known.Entry> press = book.all(ExamplePlugin.PRESS);
         same(h, press.size(), 1, "recipes of the press");
-        Known.Entry disc = press.getFirst();
+        Known.Entry disc = press.get(0);
         same(h, String.valueOf(disc.key()), "example:disc", "the recipe's own name");
-        same(h, disc.page().slots().getFirst().count(), 2L, "ingots");
+        same(h, disc.page().slots().get(0).count(), 2L, "ingots");
         check(h, disc.page().slots().get(1).role() == Slot.Role.KEPT && disc.page().slots().get(1).items().size() == 2, "the mold is used up");
         same(h, disc.page().ticks(), 80, "ticks");
         same(h, disc.kind().title().getString() + " " + disc.kind().stations().size(), "Press 2", "the kind");
         check(h, book.making(Ask.of(Items.HEAVY_WEIGHTED_PRESSURE_PLATE)).stream().anyMatch(e -> e.kind().id().equals(ExamplePlugin.PRESS)), "what it makes is not found");
-        check(h, book.using(Ask.of(Items.PISTON)).getFirst().kind().id().equals(ExamplePlugin.PRESS), "a station does not show what it makes first");
+        check(h, book.using(Ask.of(Items.PISTON)).get(0).kind().id().equals(ExamplePlugin.PRESS), "a station does not show what it makes first");
         List<Known.Entry> melts = book.all(ExamplePlugin.MELTER);
         same(h, melts.size(), 2, "melts");
-        same(h, melts.getFirst().page().slots().getLast().mark().getString(), "10%", "the chance");
-        same(h, book.kinds().getFirst().id(), ExamplePlugin.PRESS, "the first tab");
+        same(h, Iterables.getLast(melts.get(0).page().slots()).mark().getString(), "10%", "the chance");
+        same(h, book.kinds().get(0).id(), ExamplePlugin.PRESS, "the first tab");
         same(h, book.kinds().get(1).id(), game("crafting"), "the second tab");
-        same(h, book.all(ResourceLocation.parse("example:none")).size(), 0, "recipes of a kind that is not there");
+        same(h, book.all(new ResourceLocation("example:none")).size(), 0, "recipes of a kind that is not there");
     }
 
     static void chances(GameTestHelper h) {
@@ -125,12 +126,12 @@ final class ApiTests {
         Book book = example(h).book, plain = BookTests.game(h);
         List<Known.Entry> smelting = book.all(game("smelting"));
         same(h, smelting.size(), plain.all(game("smelting")).size(), "smelting recipes");
-        check(h, smelting.stream().allMatch(e -> e.page().lines().getLast().getString().equals("Also works on a magma block")), "a smelting page without the line");
-        check(h, smelting.getFirst().kind().stations().stream().anyMatch(s -> s.is(Items.MAGMA_BLOCK)), "the magma block is no furnace");
+        check(h, smelting.stream().allMatch(e -> Iterables.getLast(e.page().lines()).getString().equals("Also works on a magma block")), "a smelting page without the line");
+        check(h, smelting.get(0).kind().stations().stream().anyMatch(s -> s.is(Items.MAGMA_BLOCK)), "the magma block is no furnace");
         same(h, book.making(Ask.of(Items.BREAD)).size(), 0, "ways to make bread");
         check(h, !plain.making(Ask.of(Items.BREAD)).isEmpty(), "bread can not be made at all");
         same(h, book.all(game("fuel")).size(), 0, "fuels");
-        check(h, book.all(game("stonecutting")).stream().noneMatch(e -> e.page().slots().getLast().items().getFirst().is(net.minecraft.tags.ItemTags.STAIRS)), "stairs are still cut");
+        check(h, book.all(game("stonecutting")).stream().noneMatch(e -> Iterables.getLast(e.page().slots()).items().get(0).is(net.minecraft.tags.ItemTags.STAIRS)), "stairs are still cut");
         check(h, !book.all(game("stonecutting")).isEmpty(), "nothing is cut");
         same(h, book.making(Ask.of(Items.BEACON)).stream().filter(e -> e.kind().id().equals(Builds.ID)).count(), 1L, "the beacon's blocks");
     }
@@ -152,13 +153,13 @@ final class ApiTests {
         check(h, all.stream().noneMatch(s -> s.is(Items.BARRIER) || s.is(net.minecraft.tags.ItemTags.BANNERS)), "what is hidden is there");
         int sword = -1;
         for (int i = 0; i < all.size(); i++) if (all.get(i).is(Items.DIAMOND_SWORD)) sword = sword < 0 ? i : sword;
-        check(h, sword >= 0 && all.get(sword + 1).has(DataComponents.CUSTOM_NAME), "the named sword is not behind the plain one");
+        check(h, sword >= 0 && all.get(sword + 1).hasCustomHoverName(), "the named sword is not behind the plain one");
         check(h, java.util.Arrays.stream(shelf.find("workbench")).anyMatch(i -> shelf.item(i).is(Items.CRAFTING_TABLE)), "workbench finds no crafting table");
         var cells = shelf.cells(shelf.find(""), true);
-        check(h, cells.stream().anyMatch(c -> shelf.item(c.first()).has(DataComponents.JUKEBOX_PLAYABLE) && c.members().length > 10), "the discs have a cell each");
+        check(h, cells.stream().anyMatch(c -> shelf.item(c.first()).getItem() instanceof RecordItem && c.members().length > 10), "the discs have a cell each");
         check(h, cells.stream().filter(c -> shelf.item(c.first()).is(net.minecraft.tags.ItemTags.PICKAXES)).allMatch(c -> c.part() == com.ak.vexi.book.Shelf.Part.ONE), "pickaxes share a cell");
         check(h, cells.stream().anyMatch(c -> shelf.item(c.first()).is(net.minecraft.tags.ItemTags.AXES) && c.part() == com.ak.vexi.book.Shelf.Part.CLOSED), "the viewer's own families are gone");
-        same(h, m.items.tips().getFirst().of(Ask.of(Items.PISTON)).size(), 1, "lines about a piston");
+        same(h, m.items.tips().get(0).of(Ask.of(Items.PISTON)).size(), 1, "lines about a piston");
     }
 
     /** Which one it is matters, the rest does not. */
@@ -166,8 +167,8 @@ final class ApiTests {
         example(h);
         make(h, List.of(EXAMPLE));   // the last one read counts
         ItemStack one = new ItemStack(Items.DIAMOND_SWORD), worn, other = one.copy();
-        one.set(DataComponents.CUSTOM_NAME, Component.literal("A"));
-        other.set(DataComponents.CUSTOM_NAME, Component.literal("B"));
+        one.setHoverName(Component.literal("A"));
+        other.setHoverName(Component.literal("B"));
         worn = one.copy();
         worn.setDamageValue(5);
         Ask ask = Ask.of(one);
@@ -181,8 +182,8 @@ final class ApiTests {
         Book book = example(h).book;
         Ask mana = Ask.of(ExamplePlugin.MANA);
         same(h, book.using(mana).stream().filter(e -> e.kind().id().equals(ExamplePlugin.ALTAR)).count(), 1L, "uses of mana");
-        same(h, book.using(Ask.of(Stuff.of(ResourceLocation.parse("example:mana"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), book.using(mana).size(), "uses of another object with mana's id");
-        same(h, book.using(Ask.of(Stuff.of(ResourceLocation.parse("example:other"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), 0, "uses of other stuff");
+        same(h, book.using(Ask.of(Stuff.of(new ResourceLocation("example:mana"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), book.using(mana).size(), "uses of another object with mana's id");
+        same(h, book.using(Ask.of(Stuff.of(new ResourceLocation("example:other"), Component.empty(), new Stuff.Icon.OfItem(ItemStack.EMPTY), ""))).size(), 0, "uses of other stuff");
         check(h, !mana.isEmpty() && !mana.same(Ask.of(Items.STONE)) && mana.same(Ask.of(ExamplePlugin.MANA)), "mana is not itself");
         Ways ways = new Ways(book, (t, to) -> java.util.Set.of()).building(example(h).recipes.builds()).working(example(h).recipes.works(), example(h).recipes.planned());
         Thing diamond = Thing.of(new ItemStack(Items.DIAMOND));
@@ -190,14 +191,14 @@ final class ApiTests {
         Trees trees = new Trees();
         Trees.Tree tree = new Trees.Tree(diamond);
         tree.count = 3;
-        trees.groups.getFirst().trees.add(tree);
+        trees.groups.get(0).trees.add(tree);
         trees.choose(tree, diamond, way.id());
         Plan plan = new Plan(List.of(tree.goal()), trees.choices(List.of(tree), ways), new Pool());
         same(h, plan.costs.stream().filter(c -> c.thing.stuff != null).map(c -> c.thing.id() + " " + c.need).toList(), List.of("example:mana 1500"), "mana for three diamonds");
         Trees again = Trees.read(trees.write(h.getLevel().registryAccess()), h.getLevel().registryAccess());
         Trees.Tree of = new Trees.Tree(Thing.of(ExamplePlugin.MANA));
-        again.groups.getFirst().trees.add(of);
-        Thing back = Trees.read(again.write(h.getLevel().registryAccess()), h.getLevel().registryAccess()).all().getLast().thing;
+        again.groups.get(0).trees.add(of);
+        Thing back = Iterables.getLast(Trees.read(again.write(h.getLevel().registryAccess()), h.getLevel().registryAccess()).all()).thing;
         check(h, back.equals(Thing.of(ExamplePlugin.MANA)) && back.name().getString().equals("Mana"), "mana from a file is " + back.name().getString());
     }
 
@@ -218,7 +219,7 @@ final class ApiTests {
                 items.hide(s -> {
                     throw new IllegalStateException("on purpose, for the test");
                 });
-                items.addFamily(ResourceLocation.parse("example:bad"), s -> {
+                items.addFamily(new ResourceLocation("example:bad"), s -> {
                     throw new IllegalStateException("on purpose, for the test");
                 });
                 throw new IllegalStateException("on purpose, for the test");
@@ -257,8 +258,8 @@ final class ApiTests {
         screen.filter = ItemStack.EMPTY;
         Ask clock = Ask.of(Items.CLOCK);
         Source.Drops drops = (Source.Drops) viewer("drops", new Class<?>[]{Screen.class, Ask.class}, screen, clock);
-        check(h, drops != null && drops.places().size() == 1 && drops.places().getFirst().marked() && drops.places().getFirst().area().equals(screen.filterSlot()), "the filter's slot is no place to drop");
-        drops.places().getFirst().take();
+        check(h, drops != null && drops.places().size() == 1 && drops.places().get(0).marked() && drops.places().get(0).area().equals(screen.filterSlot()), "the filter's slot is no place to drop");
+        drops.places().get(0).take();
         check(h, screen.filter.is(Items.CLOCK), "nothing was dropped");
         same(h, viewer("send", new Class<?>[]{Screen.class, Ask.class}, screen, Ask.of(Items.STICK)), false, "a click with shift when the filter is full");
         check(h, viewer("window", new Class<?>[]{Screen.class}, screen) == null, "a window nobody spoke of");
@@ -291,10 +292,10 @@ final class ApiTests {
         com.ak.vexi.test.example.ExampleMod.check(h.getLevel(), EXAMPLE);
         AddRecipes hello = new AddRecipes(h.getLevel().registryAccess(), recipes(h.getLevel(), List.of()));
         new com.ak.vexi.test.example.HelloPlugin().recipes(hello);
-        same(h, hello.finish().getFirst().title().getString() + " " + hello.finish().getFirst().recipes().size(), "Campfire 2", "the wiki's first plugin");
-        Page p = example(h).book.all(ExamplePlugin.ALTAR).getFirst().page();
+        same(h, hello.finish().get(0).title().getString() + " " + hello.finish().get(0).recipes().size(), "Campfire 2", "the wiki's first plugin");
+        Page p = example(h).book.all(ExamplePlugin.ALTAR).get(0).page();
         same(h, p.extra().parts().size(), 4, "parts of the altar's page");
-        check(h, !p.slots().getFirst().bare() && p.slots().getFirst().bared().bare() && p.slots().get(1).x() == 24 && p.slots().get(1).count() == 500 && p.slots().getLast().big(), "the altar's slots");
+        check(h, !p.slots().get(0).bare() && p.slots().get(0).bared().bare() && p.slots().get(1).x() == 24 && p.slots().get(1).count() == 500 && Iterables.getLast(p.slots()).big(), "the altar's slots");
         Page more = p.plus(Component.literal("x")).taking(7).alsoFoundBy(Slot.item(Slot.Role.IN, Items.STICK, 1)).arrowNoted(Component.literal("y"));
         check(h, more.extra().parts().size() == 4 && more.lines().size() == 1 && more.ticks() == 7 && more.extra().unseen().size() == 1 && more.arrowNote() != null, "a changed page lost something");
         check(h, more.with(new Page.From(Component.empty(), Component.empty()), List.of(), List.of()).extra().parts().size() == 4, "a page with its origin lost its picture");
@@ -316,7 +317,7 @@ final class ApiTests {
     }
 
     static void fillsMachine(GameTestHelper h) {
-        Page page = example(h).book.all(ExamplePlugin.PRESS).getFirst().page();
+        Page page = example(h).book.all(ExamplePlugin.PRESS).get(0).page();
         ServerPlayer p = player(h, new ItemStack(Items.IRON_INGOT, 64), new ItemStack(Items.IRON_INGOT, 11), new ItemStack(Items.NETHER_BRICK, 3));
         SimpleContainer machine = new SimpleContainer(3);
         machine.setItem(0, new ItemStack(Items.GOLD_INGOT, 5));
@@ -324,10 +325,10 @@ final class ApiTests {
         p.containerMenu = menu;
         same(h, FillSlots.most(menu, p, SLOTS, page), 32, "times at once");   // a stack of ingots, two each
         FillSlots fill = new FillSlots(9, FillSlots.plan(menu, p, SLOTS, page, 3));
-        RegistryFriendlyByteBuf buf = RegistryFriendlyByteBuf.decorator(h.getLevel().registryAccess()).apply(Unpooled.buffer());
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         FillSlots.STREAM_CODEC.encode(buf, fill);
         check(h, FillSlots.STREAM_CODEC.decode(buf).apply(p), "refused");
-        same(h, machine.getItem(0) + ", " + machine.getItem(1), "6 minecraft:iron_ingot, 1 minecraft:nether_brick", "in the machine");
+        same(h, machine.getItem(0) + ", " + machine.getItem(1), "6 iron_ingot, 1 nether_brick", "in the machine");
         same(h, p.getInventory().countItem(Items.GOLD_INGOT), 5, "gold that lay in it");
         same(h, all(p, machine, Items.IRON_INGOT) + " " + all(p, machine, Items.NETHER_BRICK), "75 3", "all there was");
         check(h, new FillSlots(9, FillSlots.plan(menu, p, SLOTS, page, 32)).apply(p), "refused what lies there already");
@@ -337,7 +338,7 @@ final class ApiTests {
 
     /** A client may ask for anything. */
     static void machineRefuses(GameTestHelper h) {
-        Page page = example(h).book.all(ExamplePlugin.PRESS).getFirst().page();
+        Page page = example(h).book.all(ExamplePlugin.PRESS).get(0).page();
         ServerPlayer p = player(h, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.DIRT, 4));
         SimpleContainer machine = new SimpleContainer(3);
         PressMenu menu = new PressMenu(9, p.getInventory(), machine);
@@ -362,7 +363,7 @@ final class ApiTests {
 
     /** With no room to put back what lay in the machine it is dropped, not lost. */
     static void machineLosesNothing(GameTestHelper h) {
-        Page page = example(h).book.all(ExamplePlugin.PRESS).getFirst().page();
+        Page page = example(h).book.all(ExamplePlugin.PRESS).get(0).page();
         ServerPlayer p = player(h);
         for (int i = 0; i < 36; i++) p.getInventory().setItem(i, new ItemStack(Items.IRON_INGOT, 64));
         p.getInventory().setItem(7, new ItemStack(Items.BRICK, 2));

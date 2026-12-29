@@ -1,45 +1,47 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.api.client.Source;
+import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.client.Painter;
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
-import com.ak.vexi.api.Area;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
-import com.ak.vexi.api.Ask;
+import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.find.FindKinds;
-import com.ak.vexi.api.Work;
 import com.ak.vexi.loader.ClientLoader;
+import com.ak.vexi.loader.Keys;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.Nums;
 import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
-import com.ak.vexi.loader.Keys;
-import com.ak.vexi.loader.Loader;
+import com.ak.vexi.Viewer;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.Util;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
-import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.datafixers.util.Either;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -128,7 +130,7 @@ final class RecipeScreen extends Screen {
             id = found.id();
             title = found.title();
             stations = found.stations();
-            icon = new Draw.Icon(stations.isEmpty() ? ItemStack.EMPTY : stations.getFirst());
+            icon = new Draw.Icon(stations.isEmpty() ? ItemStack.EMPTY : stations.get(0));
             picture = found.icon();
             own = new int[0];
             more.add(found);
@@ -186,7 +188,7 @@ final class RecipeScreen extends Screen {
         }
 
         private ItemStack station() {
-            return stations.isEmpty() ? ItemStack.EMPTY : stations.getFirst();
+            return stations.isEmpty() ? ItemStack.EMPTY : stations.get(0);
         }
 
         private static final int LOOKED_AT = 500;
@@ -199,7 +201,10 @@ final class RecipeScreen extends Screen {
                 if (key(i) != null) {
                     if (recipe.equals(id + "|" + key(i))) return i;
                 } else if (made++ >= LOOKED_AT) return -1;
-                else if (read(i) instanceof Way w && w.id().equals(recipe)) return i;
+                else {
+                    Way w = read(i);
+                    if (w != null && w.id().equals(recipe)) return i;
+                }
             }
             return -1;
         }
@@ -225,12 +230,15 @@ final class RecipeScreen extends Screen {
         @Nullable Way way(int i, Ask ask, boolean uses) {
             Thing thing = uses ? made(page(i)) : Thing.of(ask);
             if (thing == null) return null;
-            for (Way w : MyTrees.ways().of(thing)) if (MyTrees.ways().from(w) instanceof Object from && is(i, from)) return w;
+            for (Way w : MyTrees.ways().of(thing)) {
+                Object from = MyTrees.ways().from(w);
+                if (from != null && is(i, from)) return w;
+            }
             return null;
         }
 
         private static @Nullable Thing made(Page page) {
-            for (Slot s : page.slots()) if (s.role() == Slot.Role.OUT && !s.isEmpty()) return Thing.of(Ask.of(s, s.items().isEmpty() ? ItemStack.EMPTY : s.items().getFirst()));
+            for (Slot s : page.slots()) if (s.role() == Slot.Role.OUT && !s.isEmpty()) return Thing.of(Ask.of(s, s.items().isEmpty() ? ItemStack.EMPTY : s.items().get(0)));
             return null;
         }
 
@@ -540,7 +548,7 @@ final class RecipeScreen extends Screen {
             }
             if (!mixed[i]) tabFrom[i] = from.title();
         }
-        look.tab = Math.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
+        look.tab = Nums.clamp(look.tab, 0, Math.max(0, tabs.size() - 1));
         fit();
         lay();
     }
@@ -619,7 +627,7 @@ final class RecipeScreen extends Screen {
         }
         over = 0;
         head = tabs.isEmpty() || named[look.tab] ? NAMED : HEAD;
-        if (onLook != look || onTab != look.tab) firstTab = Math.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);   // else the player may have turned to other tabs
+        if (onLook != look || onTab != look.tab) firstTab = Nums.clamp(firstTab, Math.max(0, look.tab - TABS + 1), look.tab);   // else the player may have turned to other tabs
         onLook = look;
         onTab = look.tab;
         onFirst = look.first;
@@ -639,7 +647,7 @@ final class RecipeScreen extends Screen {
         }
         Tab tab = tabs.get(look.tab);
         stations = tab.stations.stream().map(Draw.Icon::new).toArray(Draw.Icon[]::new);
-        look.first = Math.clamp(look.first, 0, Math.max(0, tab.count() - 1));
+        look.first = Nums.clamp(look.first, 0, Math.max(0, tab.count() - 1));
         int room = highest - head - FOOT - AROUND;
         List<Page> pages = new ArrayList<>();
         List<Filler.Offer> offers = new ArrayList<>();
@@ -658,7 +666,7 @@ final class RecipeScreen extends Screen {
             Page p = tab.page(i);
             pages.add(p);
             lines.add(lines(p));
-            used += tall(p, lines.getLast()) + (i < tab.own.length ? tab.under(p.height()) : 0) + (i > look.first ? gap(p) : 0);
+            used += tall(p, lines.get(lines.size() - 1)) + (i < tab.own.length ? tab.under(p.height()) : 0) + (i > look.first ? gap(p) : 0);
         }
         for (int n = 0; n < pages.size(); n++) {
             Filler.Offer offer = parent instanceof AbstractContainerScreen<?> c ? ViewerClient.offer(c, tab.kind, tab.key(look.first + n), tab.recipe(look.first + n)) : null;
@@ -674,7 +682,7 @@ final class RecipeScreen extends Screen {
         top = (height - high) / 2 + 12;
         side = stations.length < 2 ? Places.Side.NONE : Places.Side.of(stations.length, left, high);
         int usual = head + (paged ? PAGER : 0) + FRAME + 1, lowest = high - FOOT - 2 - FRAME - used, broad = 0;
-        int y = top + Math.max(head + (paged ? PAGER : 0) + (pages.getFirst().isListed() ? 2 : FRAME), Math.min(usual, lowest));   // from the top, on every tab
+        int y = top + Math.max(head + (paged ? PAGER : 0) + (pages.get(0).isListed() ? 2 : FRAME), Math.min(usual, lowest));   // from the top, on every tab
         over = Math.max(0, used + 2 * FRAME - (high - FOOT - 2 - (paged ? head + PAGER : head)));
         slid = Math.min(slid, over);
         if (over > 0) y = top + (paged ? head + PAGER : head) + FRAME - slid;
@@ -773,6 +781,7 @@ final class RecipeScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float a) {
+        renderBackground(g);
         super.render(g, mx, my, a);
         long now = Util.getMillis();
         for (int i = firstTab; i < Math.min(tabs.size(), firstTab + TABS); i++) if (i != look.tab) tab(g, i, false, now);
@@ -826,7 +835,7 @@ final class RecipeScreen extends Screen {
         if (head == HEAD) {
             Tab on = tabs.get(look.tab);
             Component name = look.kind != null ? look.kind.title() : look.topic != null && !look.topic.both() && look.topic.title() != null ? look.topic.title() : tabFrom[look.tab] != null ? tabFrom[look.tab]
-                    : on.kind != null || on.stations.isEmpty() ? on.title : on.stations.getFirst().getHoverName();
+                    : on.kind != null || on.stations.isEmpty() ? on.title : on.stations.get(0).getHoverName();
             line(g, name, Math.max(left + 8, left + (wide - font.width(plain(name))) / 2), top + 7, Draw.TEXT);
             return;
         }
@@ -836,16 +845,16 @@ final class RecipeScreen extends Screen {
             if (look.topic.picture() != null) look.topic.picture().draw(g, left + 8, top + 7);
             else if (on != null) on.draw(g, left + 8, top + 7, now);
         } else if (look.ask.stuff() != null) Draw.stuff(g, look.ask.stuff(), left + 8, top + 7, now);
-        else if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.neoforged.neoforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
+        else if (icon.stack.isEmpty() && look.kind == null) Draw.content(g, font, Slot.fluid(Slot.Role.SHOWN, new net.minecraftforge.fluids.FluidStack(look.ask.fluid(), 1)).marked(Component.empty(), Component.empty()), null, left + 8, top + 7, now);
         else icon.draw(g, left + 8, top + 7, now);
         Component name = look.topic != null ? look.topic.title() != null ? look.topic.title() : on != null ? on.title : Component.empty() : look.kind != null ? look.kind.title() : look.ask.stuff() != null ? look.ask.stuff().name() : icon.stack.isEmpty() ? Loader.name(look.ask.fluid()) : icon.stack.getHoverName();
         line(g, name, left + 28, top + 7, Draw.TEXT);
         Component under = null;
-        if (look.kind != null) under = tabs.isEmpty() ? null : count(tabs.getFirst());
+        if (look.kind != null) under = tabs.isEmpty() ? null : count(tabs.get(0));
         else if (look.topic != null && look.topic.title() == null) under = on == null ? null : count(on);
         else if (on != null) {
             Tab k = on;
-            under = tabFrom[look.tab] != null ? tabFrom[look.tab] : k.stations.isEmpty() ? k.title : look.uses && look.topic == null && !icon.stack.isEmpty() && k.stations.stream().anyMatch(s -> s.is(icon.stack.getItem())) ? Component.translatable("vexi.makes") : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.kind == null ? k.stations.getFirst().getHoverName() : k.title);
+            under = tabFrom[look.tab] != null ? tabFrom[look.tab] : k.stations.isEmpty() ? k.title : look.uses && look.topic == null && !icon.stack.isEmpty() && k.stations.stream().anyMatch(s -> s.is(icon.stack.getItem())) ? Component.translatable("vexi.makes") : Component.translatable(look.uses ? "vexi.used_in" : "vexi.made_in", k.kind == null ? k.stations.get(0).getHoverName() : k.title);
         }
         if (under != null) line(g, under, left + 28, top + 18, 0xFF6A6A6A);
     }
@@ -879,7 +888,7 @@ final class RecipeScreen extends Screen {
 
     /** What a machine gets to at full speed, for its tooltip; only with a single recipe on the page, as nobody could tell which one it is for. */
     private Optional<Component> speed(ItemStack machine) {
-        Pace.Row row = shown.size() == 1 ? shown.getFirst().pace.of(machine) : null;
+        Pace.Row row = shown.size() == 1 ? shown.get(0).pace.of(machine) : null;
         if (row == null) return Optional.empty();
         return Optional.of(Component.empty().append(row.time().copy().withStyle(ChatFormatting.WHITE)).append("   ").append(row.takes().copy().withStyle(ChatFormatting.GRAY)));
     }
@@ -914,7 +923,7 @@ final class RecipeScreen extends Screen {
         paint(g, s, (painter, page) -> painter.behind(g, page), mx, my);
         for (Page.Part part : p.extra().parts()) {
             Draw.part(g, font, part, s.x, s.y, now);
-            if (part instanceof Page.Part.Hover(var area, var tip) && area.has(mx - s.x, my - s.y)) Draw.tip(g, font, tip, mx, my);   // a slot on it says its own after this
+            if (part instanceof Page.Part.Hover h && h.area().has(mx - s.x, my - s.y)) Draw.tip(g, font, h.tip(), mx, my);   // a slot on it says its own after this
         }
         if (p.arrowX() >= 0) {
             int x = s.x + p.arrowX(), y = s.y + p.arrowY();
@@ -997,7 +1006,7 @@ final class RecipeScreen extends Screen {
         if (s.kept.isEmpty()) return;
         Draw.next(g);
         if (s.live != null) Draw.star(g, s.plusX() + 3, (s.offer != null || s.way == null ? s.plusY() : s.treeY()) - 10);
-        else for (Slot slot : s.page.slots()) if (slot.role() == Slot.Role.OUT && slot.items().stream().anyMatch(o -> s.kept.stream().anyMatch(k -> ItemStack.isSameItemSameComponents(o, k)))) Draw.star(g, s.x + slot.x() + 1, s.y + slot.y() + 1);
+        else for (Slot slot : s.page.slots()) if (slot.role() == Slot.Role.OUT && slot.items().stream().anyMatch(o -> s.kept.stream().anyMatch(k -> Same.thing(o, k)))) Draw.star(g, s.x + slot.x() + 1, s.y + slot.y() + 1);
     }
 
     /** Another mod draws here: what goes wrong stays here. */
@@ -1090,7 +1099,7 @@ final class RecipeScreen extends Screen {
         }
         List<Page.Row> rows = p.extra().rows();
         if (p.isListed()) {
-            Page.Row r = rows.getFirst();
+            Page.Row r = rows.get(0);
             int right = s.x + p.width() - 4, count = right - 31;
             Component text = r.name();
             int room = count - (r.count() == null ? 0 : font.width(r.count()) + 4) - s.x - 4;
@@ -1129,10 +1138,10 @@ final class RecipeScreen extends Screen {
         if (slot.role() == Slot.Role.KEPT && slot.note() == null) extra.add(Component.translatable("vexi.kept").withStyle(ChatFormatting.GRAY));
         if (slot.note() != null) extra.add(slot.note().copy().withStyle(ChatFormatting.GRAY));
         if (item != null && slot.role() == Slot.Role.OUT && ViewerClient.OVERLAY.saved().hints && !ViewerClient.FAVOURITE.isUnbound() && of.page.extra().from() == null)
-            extra.add(Component.translatable(of.kept.stream().anyMatch(k -> ItemStack.isSameItemSameComponents(k, item.stack)) ? "vexi.recipe.forget" : "vexi.recipe.keep", ViewerClient.FAVOURITE.getTranslatedKeyMessage()).withStyle(ChatFormatting.GRAY));
+            extra.add(Component.translatable(of.kept.stream().anyMatch(k -> Same.thing(k, item.stack)) ? "vexi.recipe.forget" : "vexi.recipe.keep", ViewerClient.FAVOURITE.getTranslatedKeyMessage()).withStyle(ChatFormatting.GRAY));
         ResourceLocation id = slot.role() == Slot.Role.OUT && ViewerClient.OVERLAY.saved().ids ? tabs.get(look.tab).key(look.first + shown.indexOf(of)) : null;
         if (id != null) extra.add(Component.literal(id.toString()).withStyle(ChatFormatting.DARK_GRAY));
-        if (item == null) Draw.tip(g, font, Draw.tooltip(Ask.of(slot, ItemStack.EMPTY), slot.stuff() != null ? slot.stuff().name() : slot.fluid().getHoverName(), extra), mx, my);
+        if (item == null) Draw.tip(g, font, Draw.tooltip(Ask.of(slot, ItemStack.EMPTY), slot.stuff() != null ? slot.stuff().name() : slot.fluid().getDisplayName(), extra), mx, my);
         else Draw.show(g, font, item.stack, Draw.tooltip(item.stack, extra.toArray(Component[]::new)), mx, my);
     }
 
@@ -1164,7 +1173,7 @@ final class RecipeScreen extends Screen {
         for (int s = 0; s < missing.length; s++) {
             Slot slot = p.slots().get(s);
             if (slot.role() != Slot.Role.IN || slot.items().isEmpty()) continue;
-            int need = slot.items().getFirst().getCount();
+            int need = slot.items().get(0).getCount();
             for (int i = 0; i < rest.length && need > 0; i++) {
                 ItemStack in = inventory.getItem(i);
                 if (rest[i] == 0 || slot.items().stream().noneMatch(c -> c.is(in.getItem()))) continue;
@@ -1263,7 +1272,7 @@ final class RecipeScreen extends Screen {
         int machine = mx < left ? side.at(mx - left + side.width(), my - top - SIDE) : -1;
         if (machine >= 0) return machine < side.shown() ? Ask.of(stations[machine].stack) : null;
         int t = tabAt(mx, my);
-        if (t >= 0 && !tabs.get(t).stations.isEmpty()) return Ask.of(tabs.get(t).stations.getFirst());
+        if (t >= 0 && !tabs.get(t).stations.isEmpty()) return Ask.of(tabs.get(t).stations.get(0));
         return head == NAMED && over(mx, my, left + 8, top + 7, 16) && look.kind == null && look.topic == null ? look.ask : null;
     }
 
@@ -1278,7 +1287,7 @@ final class RecipeScreen extends Screen {
             return true;
         }
         if (arrow != 0) {
-            firstTab = Math.clamp(firstTab + arrow * TABS, 0, Math.max(0, tabs.size() - TABS));
+            firstTab = Nums.clamp(firstTab + arrow * TABS, 0, Math.max(0, tabs.size() - TABS));
             click();
             return true;
         }
@@ -1367,18 +1376,18 @@ final class RecipeScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-        if (dy == 0 || mx < left - 13 || mx >= left + wide + 13) return super.mouseScrolled(mx, my, dx, dy);
+    public boolean mouseScrolled(double mx, double my, double dy) {
+        if (dy == 0 || mx < left - 13 || mx >= left + wide + 13) return super.mouseScrolled(mx, my, dy);
         Source.Live live = liveAt(mx, my);
-        if (live != null && live.scroll(mx, my, dx, dy)) return true;   // a long text on the page
+        if (live != null && live.scroll(mx, my, 0, dy)) return true;   // a long text on the page
         int way = dy > 0 ? -1 : 1;
         if (my >= top && over > 0 && (way < 0 ? slid > 0 : slid < over)) {   // first the rest of this recipe
-            slid = Math.clamp(slid + way * 20, 0, over);
+            slid = Nums.clamp(slid + way * 20, 0, over);
             lay();
             return true;
         }
         if (my >= top) return turn(way);
-        if (!tabs.isEmpty()) choose(Math.clamp(look.tab + way, 0, tabs.size() - 1));
+        if (!tabs.isEmpty()) choose(Nums.clamp(look.tab + way, 0, tabs.size() - 1));
         return true;
     }
 
@@ -1420,11 +1429,6 @@ final class RecipeScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
-    }
-
-    @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float a) {
-        renderTransparentBackground(g);
     }
 
     @Override

@@ -1,38 +1,50 @@
 package com.ak.vexi.net;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.Viewer;
 import net.minecraft.core.Holder;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.NonNullList;
 import net.minecraft.recipebook.PlaceRecipe;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** What to lay in the open crafting grid for a recipe, of what the player carries and what lies there. Unlike the game's recipe book it takes a worn hammer, one for a whole stack. */
 public final class Grid {
     /** cells: one of what lies in each slot, or empty. */
     record Laid(ItemStack[] cells, int times) {}
 
-    private final RecipeBookMenu<?, ?> menu;
+    private final RecipeBookMenu<?> menu;
     private final Player player;
     final List<Slot> slots;
 
-    public Grid(RecipeBookMenu<?, ?> menu, Player player) {
+    public Grid(RecipeBookMenu<?> menu, Player player) {
         this.menu = menu;
         this.player = player;
         slots = FillGrid.inputs(menu);
+    }
+
+    /** These things in a crafting grid as large as the menu's, to ask a recipe about. */
+    static CraftingContainer grid(RecipeBookMenu<?> menu, Stream<ItemStack> cells) {
+        NonNullList<ItemStack> all = NonNullList.withSize(menu.getGridWidth() * menu.getGridHeight(), ItemStack.EMPTY);
+        int i = 0;
+        for (ItemStack s : cells.toList()) all.set(i++, s);
+        return new TransientCraftingContainer(menu, menu.getGridWidth(), menu.getGridHeight(), all);
     }
 
     /** Whether something in it stays in the grid whatever is used for it: a hammer, a mold. */
@@ -75,10 +87,11 @@ public final class Grid {
         List<Integer> parts = new ArrayList<>();   // which of them each of the recipe's places takes, -1 for an empty one
         int n = 0;
         for (Ingredient i : recipe.getIngredients()) parts.add(i.isEmpty() ? -1 : n++);
-        PlaceRecipe<Integer> place = (i, slot, count, x, y) -> {
+        PlaceRecipe<Integer> place = (from, slot, count, x, y) -> {
+            int i = from.next();
             if (i >= 0) cells[slots.indexOf(menu.getSlot(slot))] = used[i];
         };
-        place.placeRecipe(menu.getGridWidth(), menu.getGridHeight(), menu.getResultSlotIndex(), new RecipeHolder<>(Viewer.id("grid"), recipe), parts.iterator(), 1);
+        place.placeRecipe(menu.getGridWidth(), menu.getGridHeight(), menu.getResultSlotIndex(), recipe, parts.iterator(), 1);
         return new Laid(cells, times);
     }
 
@@ -95,7 +108,7 @@ public final class Grid {
                 if (!want.get(i).test(p.stack)) continue;
                 boolean stays = stays(p.stack);
                 // a tool may be worn; what is used up must be plain, as the recipe book has it, so nobody loses their best sword
-                if (p.count < (stays ? 1 : times) || !stays && (times > p.stack.getMaxStackSize() || p.stack.isDamaged() || p.stack.isEnchanted() || p.stack.has(DataComponents.CUSTOM_NAME))) continue;
+                if (p.count < (stays ? 1 : times) || !stays && (times > p.stack.getMaxStackSize() || p.stack.isDamaged() || p.stack.isEnchanted() || p.stack.hasCustomHoverName())) continue;
                 if (best == null || better(p, best, likes)) best = p;
             }
             if (best == null) return null;
@@ -133,7 +146,7 @@ public final class Grid {
         for (FillSlots.Put p : puts) {
             int need = p.count();
             for (List<ItemStack> from : List.of(loose, carried))
-                for (ItemStack s : from) if (need > 0 && ItemStack.isSameItemSameComponents(s, p.what())) {
+                for (ItemStack s : from) if (need > 0 && Same.thing(s, p.what())) {
                     int n = Math.min(need, s.getCount());
                     s.shrink(n);
                     need -= n;
@@ -146,7 +159,7 @@ public final class Grid {
     private static boolean insert(List<ItemStack> to, ItemStack what, int count) {
         for (int i = 0; i < to.size() && count > 0; i++) {
             ItemStack s = to.get(i);
-            if (s.isEmpty() || !ItemStack.isSameItemSameComponents(s, what)) continue;
+            if (s.isEmpty() || !Same.thing(s, what)) continue;
             int n = Math.min(count, s.getMaxStackSize() - s.getCount());
             if (n <= 0) continue;
             s.grow(n);

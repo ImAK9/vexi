@@ -1,19 +1,20 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.Nums;
 import com.ak.vexi.tree.Pin;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
-import net.minecraft.client.Minecraft;
+import com.ak.vexi.Viewer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.Util;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -97,7 +98,7 @@ final class Pinned {
         try {
             Pin made = Pin.of(MyTrees.plan(on, owned), owned);
             if (!made.done()) done = 0;
-            Trees.Tree tree = MyTrees.trees.isPinned(null) ? null : on.getFirst();
+            Trees.Tree tree = MyTrees.trees.isPinned(null) ? null : on.get(0);
             head = tree == null ? new Line(null, TreeScreen.BOOK, Component.translatable("vexi.tree.all"), Component.empty())
                     : line(tree.thing, !tree.name.isEmpty() ? Component.literal(tree.name) : tree.count == 1 && !tree.thing.isFluid() ? tree.thing.name() : TreeScreen.count(tree.thing, tree.count, true), Component.empty());
             rows = new ArrayList<>();
@@ -124,10 +125,10 @@ final class Pinned {
 
     static void draw(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        if (pin == null || hidden || mc.screen != null || mc.options.hideGui || mc.player == null || mc.getDebugOverlay().showDebugScreen()) return;
+        if (pin == null || hidden || mc.screen != null || mc.options.hideGui || mc.player == null || mc.options.renderDebug) return;
         boolean right = MyTrees.trees.pinRight;
         int top = 4;
-        if (right) for (MobEffectInstance e : mc.player.getActiveEffects()) if (e.showIcon()) top = Math.max(top, e.getEffect().value().isBeneficial() ? 28 : 54);
+        if (right) for (MobEffectInstance e : mc.player.getActiveEffects()) if (e.showIcon()) top = Math.max(top, e.getEffect().isBeneficial() ? 28 : 54);
         try {
             draw(g, mc.font, right, top, g.guiWidth(), g.guiHeight(), Util.getMillis());
         } catch (RuntimeException | LinkageError e) {   // it is drawn on every frame, and still pinned after a crash
@@ -140,7 +141,7 @@ final class Pinned {
         Saved saved = ViewerClient.OVERLAY.saved();
         Line last = pin.done() || !saved.pinNext ? null : next;
         // room for the hotbar and what stands above it
-        int fit = Math.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - (fetch.isEmpty() ? 0 : 28) - 50) / ROW, 1, saved.pinLines);
+        int fit = Nums.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - (fetch.isEmpty() ? 0 : 28) - 50) / ROW, 1, saved.pinLines);
         List<Line> rows = Pinned.rows.subList(0, Math.min(Math.max(1, fit - Math.min(2, fetch.size())), Pinned.rows.size()));   // two are kept for the chests
         List<Line> fetch = Pinned.fetch.subList(0, Math.min(fit - rows.size(), Pinned.fetch.size()));
         Component chests = fetch.isEmpty() ? null : Component.translatable("vexi.pin.chests");

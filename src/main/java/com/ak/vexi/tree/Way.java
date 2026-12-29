@@ -1,9 +1,11 @@
 package com.ak.vexi.tree;
 
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.Nums;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -29,7 +31,7 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
     /** chance: below 1 if it does not always come. */
     public record Gives(Thing thing, long count, float chance) {}
 
-    private static final ResourceLocation CRAFTING = ResourceLocation.withDefaultNamespace("crafting");
+    private static final ResourceLocation CRAFTING = new ResourceLocation("crafting");
 
     /** null for a page that is no making: where a thing is found, what burns, or a machine that takes nothing. key: the recipe's own name, or null. */
     static @Nullable Way read(ResourceLocation kind, Component title, ItemStack station, @Nullable ResourceLocation key, Page page, List<Work> works) {
@@ -47,16 +49,16 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
             List<Thing> any = things(s);
             long count = Math.max(1, s.count());
             if (s.role() == Slot.Role.OUT) {
-                out.add(new Gives(any.getFirst(), count, chance(s)));
+                out.add(new Gives(any.get(0), count, chance(s)));
                 continue;
             }
             boolean kept = s.role() == Slot.Role.KEPT;
-            if (!kept && kind.equals(CRAFTING) && !any.getFirst().isFluid()) {
+            if (!kept && kind.equals(CRAFTING) && !any.get(0).isFluid()) {
                 kept = any.stream().allMatch(t -> {   // a hammer that only wears, of whatever it is
                     ItemStack stays = remains(t);
                     return !stays.isEmpty() && stays.is(t.stack.getItem());
                 });
-                if (!kept && any.size() == 1 && !remains(any.getFirst()).isEmpty()) left.add(new Gives(Thing.of(remains(any.getFirst())), count, 1));
+                if (!kept && any.size() == 1 && !remains(any.get(0)).isEmpty()) left.add(new Gives(Thing.of(remains(any.get(0))), count, 1));
             }
             add(in, any, count, kept);
         }
@@ -93,7 +95,7 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
         String mark = s.mark() == null ? "" : s.mark().getString().strip();
         if (!mark.endsWith("%") || mark.startsWith("+")) return 1;
         try {
-            return Math.clamp(Float.parseFloat(mark.substring(0, mark.length() - 1).replace(',', '.').replaceAll("[^0-9.]", "")) / 100, 0.0001F, 1);
+            return Nums.clamp(Float.parseFloat(mark.substring(0, mark.length() - 1).replace(',', '.').replaceAll("[^0-9.]", "")) / 100, 0.0001F, 1);
         } catch (NumberFormatException e) {
             return 1;
         }
@@ -102,14 +104,14 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
     /** For a recipe without a name: what goes in and comes out. */
     private static String sign(List<Part> in, List<Gives> out) {
         StringBuilder s = new StringBuilder();
-        for (Part p : in) s.append(name(p.any.getFirst())).append('*').append(p.count).append(' ');
+        for (Part p : in) s.append(name(p.any.get(0))).append('*').append(p.count).append(' ');
         s.append('>');
         for (Gives g : out) s.append(' ').append(name(g.thing)).append('*').append(g.count);
         return s.toString();
     }
 
     private static String name(Thing t) {
-        return t.isFluid() || t.stack.getComponentsPatch().isEmpty() ? t.toString() : t + "#" + Integer.toHexString(t.stack.getComponentsPatch().toString().hashCode());
+        return t.isFluid() || Same.plain(t.stack) ? t.toString() : t + "#" + Integer.toHexString(String.valueOf(Same.data(t.stack)).hashCode());
     }
 
     Way named(String id) {

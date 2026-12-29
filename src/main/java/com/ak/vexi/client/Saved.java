@@ -1,7 +1,12 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.Viewer;
+import com.ak.vexi.api.Same;
+import com.ak.vexi.book.Hidden;
+import com.ak.vexi.book.Own;
 import com.ak.vexi.book.Places;
+import com.ak.vexi.loader.Loader;
+import com.ak.vexi.Nums;
+import com.ak.vexi.Viewer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -9,13 +14,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
-import com.ak.vexi.book.Hidden;
-import com.ak.vexi.book.Own;
-import com.ak.vexi.loader.Loader;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -23,10 +25,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Consumer;
 
 /**
  * What a player set, in config/vexi.json: the favourites, what was looked up last, what is hidden, and what is in {@link SettingsScreen}. What is of a mod that is gone, or
@@ -79,7 +81,7 @@ final class Saved {
         }
 
         boolean same(Favourite other) {
-            return ItemStack.isSameItemSameComponents(stack, other.stack) && java.util.Objects.equals(recipe, other.recipe);
+            return Same.thing(stack, other.stack) && java.util.Objects.equals(recipe, other.recipe);
         }
     }
 
@@ -109,12 +111,12 @@ final class Saved {
     Saved() {
         read(FILE, j -> {
             for (Flag f : FLAGS) if (j.has(f.name)) f.set.accept(this, j.get(f.name).getAsBoolean());
-            if (j.has("columns")) columns = Math.clamp(j.get("columns").getAsInt(), Places.FEWEST, Places.MOST_COLUMNS);
-            if (j.has("list_height")) part = Math.clamp(j.get("list_height").getAsInt(), 2, 4);
-            if (j.has("search_bar")) searchBar = Math.clamp(j.get("search_bar").getAsInt(), 0, 2);
-            if (j.has("favourite_columns")) favouriteColumns = Math.clamp(j.get("favourite_columns").getAsInt(), 1, 9);
-            if (j.has("pin_lines")) pinLines = Math.clamp(j.get("pin_lines").getAsInt(), 1, 12);
-            if (j.has("pin_background")) pinBack = Math.clamp(j.get("pin_background").getAsInt(), 0, 2);
+            if (j.has("columns")) columns = Nums.clamp(j.get("columns").getAsInt(), Places.FEWEST, Places.MOST_COLUMNS);
+            if (j.has("list_height")) part = Nums.clamp(j.get("list_height").getAsInt(), 2, 4);
+            if (j.has("search_bar")) searchBar = Nums.clamp(j.get("search_bar").getAsInt(), 0, 2);
+            if (j.has("favourite_columns")) favouriteColumns = Nums.clamp(j.get("favourite_columns").getAsInt(), 1, 9);
+            if (j.has("pin_lines")) pinLines = Nums.clamp(j.get("pin_lines").getAsInt(), 1, 12);
+            if (j.has("pin_background")) pinBack = Nums.clamp(j.get("pin_background").getAsInt(), 0, 2);
             if (j.has("favourites")) written = j.getAsJsonArray("favourites");
             if (j.has("recent")) writtenRecent = j.getAsJsonArray("recent");
             if (j.has("hidden")) writtenHidden = j.getAsJsonArray("hidden");
@@ -143,7 +145,7 @@ final class Saved {
         unread.clear();
         recent.clear();
         looked = false;
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         for (JsonElement e : written) {
             Favourite f = read(e, ops);
             if (f != null) favourites.add(f);
@@ -185,9 +187,12 @@ final class Saved {
     /** Adds it, or takes it away if it is there. */
     void toggle(Favourite f, HolderLookup.Provider registries) {
         if (!favourites.removeIf(f::same)) favourites.add(f);
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         JsonArray all = new JsonArray();
-        for (Favourite one : favourites) if (write(one, ops) instanceof JsonElement e) all.add(e);
+        for (Favourite one : favourites) {
+            JsonElement e = write(one, ops);
+            if (e != null) all.add(e);
+        }
         unread.forEach(all::add);
         written = all;
         save();
@@ -195,10 +200,10 @@ final class Saved {
 
     /** This was looked up. */
     void looked(ItemStack stack) {
-        if (stack.isEmpty() || !recent.isEmpty() && ItemStack.isSameItemSameComponents(recent.getFirst(), stack)) return;
-        recent.removeIf(s -> ItemStack.isSameItemSameComponents(s, stack));
-        recent.addFirst(stack.copyWithCount(1));
-        if (recent.size() > RECENT) recent.removeLast();
+        if (stack.isEmpty() || !recent.isEmpty() && Same.thing(recent.get(0), stack)) return;
+        recent.removeIf(s -> Same.thing(s, stack));
+        recent.add(0, stack.copyWithCount(1));
+        if (recent.size() > RECENT) recent.remove(recent.size() - 1);
         looked = true;
     }
 
@@ -206,7 +211,7 @@ final class Saved {
     void closed(HolderLookup.Provider registries) {
         if (!looked) return;
         looked = false;
-        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         JsonArray all = new JsonArray();
         for (ItemStack s : recent) ItemStack.CODEC.encodeStart(ops, s).result().ifPresent(all::add);
         writtenRecent = all;
@@ -215,13 +220,13 @@ final class Saved {
 
     /** Something was hidden or shown again. */
     void hid(HolderLookup.Provider registries) {
-        writtenHidden = hidden.write(registries.createSerializationContext(JsonOps.INSTANCE));
+        writtenHidden = hidden.write(RegistryOps.create(JsonOps.INSTANCE, registries));
         save();
     }
 
     /** A group of the player was changed. */
     void grouped(HolderLookup.Provider registries) {
-        write(GROUPS, own.write(registries.createSerializationContext(JsonOps.INSTANCE)));
+        write(GROUPS, own.write(RegistryOps.create(JsonOps.INSTANCE, registries)));
     }
 
     /** Opens a group of the list, or closes it. */

@@ -1,5 +1,6 @@
 package com.ak.vexi.find;
 
+import com.ak.vexi.Nums;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
@@ -98,7 +99,7 @@ record Dist(int min, double[] p) {
             }
             case "binomial" -> {
                 Double n = constant(o.get("n")), p = constant(o.get("p"));
-                return n == null || p == null ? null : binomial((int) Math.floor(n + 0.5), Math.clamp(p, 0, 1));
+                return n == null || p == null ? null : binomial((int) Math.floor(n + 0.5), Nums.clamp(p, 0, 1));
             }
             default -> {
                 return null;

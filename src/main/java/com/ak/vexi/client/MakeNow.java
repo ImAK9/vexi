@@ -1,11 +1,11 @@
 package com.ak.vexi.client;
 
-import com.ak.vexi.api.Page;
 import com.ak.vexi.api.client.Filler;
+import com.ak.vexi.api.Page;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Makeable;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.StackedContents;
@@ -45,7 +45,7 @@ final class MakeNow {
         List<ItemStack> all = new ArrayList<>();
         for (int i = 0; i < carried.getContainerSize(); i++) if (!carried.getItem(i).isEmpty()) all.add(carried.getItem(i));
         if (machine || menu instanceof RecipeBookMenu)
-            for (Slot s : menu.slots) if (s.container != carried && !s.isFake() && !(s.container instanceof ResultContainer) && s.hasItem()) all.add(s.getItem());
+            for (Slot s : menu.slots) if (s.container != carried && !(s.container instanceof ResultContainer) && s.hasItem()) all.add(s.getItem());
         return all;
     }
 

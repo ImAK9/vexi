@@ -1,5 +1,6 @@
 package com.ak.vexi.find;
 
+import com.ak.vexi.api.Same;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
@@ -7,28 +8,30 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.IntProvider;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.dimension.LevelStem;
-import net.minecraft.world.level.levelgen.WorldGenerationContext;
-import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
+import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+import net.minecraft.world.level.levelgen.WorldGenerationContext;
+import net.minecraft.world.level.LevelHeightAccessor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.function.Function;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -36,7 +39,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Works out how much of each ore lies at which height, from what each biome places in the ground after mods changed it. The
@@ -55,7 +57,7 @@ public final class OreReader {
     private final Map<Integer, Double> sizes = new HashMap<>();
 
     public OreReader(HolderLookup.Provider registries, Function<Block, List<ItemStack>> drops) {
-        ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         this.drops = drops;
     }
 
@@ -98,7 +100,7 @@ public final class OreReader {
             List<Item> items = blocks.stream().map(Block::asItem).filter(i -> i != Items.AIR).distinct().toList();
             if (items.isEmpty()) return;
             List<ItemStack> gives = new ArrayList<>();
-            for (Block b : blocks) for (ItemStack s : drops.apply(b)) if (gives.stream().noneMatch(o -> ItemStack.isSameItemSameComponents(o, s))) gives.add(s);
+            for (Block b : blocks) for (ItemStack s : drops.apply(b)) if (gives.stream().noneMatch(o -> Same.thing(o, s))) gives.add(s);
             ways.entrySet().stream().sorted(Comparator.comparingInt(e -> -e.getValue().size())).limit(MOST).forEach(e -> {
                 boolean most = e.getValue().size() * 2 > biomes.size();
                 Finds.Ore ore = ore(id, items, gives, bottom, top, type.hasSkyLight() ? stem.generator().getSeaLevel() : top, e.getKey(), most ? List.of() : List.copyOf(e.getValue()));
@@ -118,7 +120,7 @@ public final class OreReader {
             boolean sure = true;
             Dist y = null;
             for (PlacementModifier m : feature.placement()) {
-                JsonObject o = PlacementModifier.CODEC.encodeStart(ops, m).getOrThrow().getAsJsonObject();
+                JsonObject o = PlacementModifier.CODEC.encodeStart(ops, m).getOrThrow(false, problem -> {}).getAsJsonObject();
                 switch (Dist.type(o, "")) {
                     case "count" -> veins *= mean(o.get("count"));
                     case "rarity_filter" -> veins /= o.get("chance").getAsInt();
@@ -161,7 +163,7 @@ public final class OreReader {
     }
 
     private double mean(JsonElement count) {
-        IntProvider n = IntProvider.CODEC.parse(ops, count).getOrThrow();
+        IntProvider n = IntProvider.CODEC.parse(ops, count).getOrThrow(false, problem -> {});
         if (n.getMinValue() == n.getMaxValue()) return n.getMinValue();
         if (count.isJsonObject() && Dist.type(count.getAsJsonObject(), "").equals("uniform")) return (n.getMinValue() + n.getMaxValue()) / 2.0;
         RandomSource random = RandomSource.create(1);
@@ -211,7 +213,7 @@ public final class OreReader {
                 return all == null ? Dist.of(context.getMinGenY()) : all;
             }
             default -> {
-                return tried(HeightProvider.CODEC.parse(ops, e).getOrThrow(), context);
+                return tried(HeightProvider.CODEC.parse(ops, e).getOrThrow(false, problem -> {}), context);
             }
         }
     }
@@ -282,11 +284,11 @@ public final class OreReader {
         int[] seen = {0};
         registries.lookupOrThrow(Registries.PLACED_FEATURE).listElements().forEach(f -> {
             for (PlacementModifier m : f.value().placement()) {
-                JsonObject o = PlacementModifier.CODEC.encodeStart(reader.ops, m).getOrThrow().getAsJsonObject();
+                JsonObject o = PlacementModifier.CODEC.encodeStart(reader.ops, m).getOrThrow(false, problem -> {}).getAsJsonObject();
                 if (!Dist.type(o, "").equals("height_range")) continue;
                 seen[0]++;
                 Dist ours = reader.heights(o.get("height"), context);
-                HeightProvider theirs = HeightProvider.CODEC.parse(reader.ops, o.get("height")).getOrThrow();
+                HeightProvider theirs = HeightProvider.CODEC.parse(reader.ops, o.get("height")).getOrThrow(false, problem -> {});
                 RandomSource random = RandomSource.create(3);
                 Map<Integer, Integer> counts = new java.util.TreeMap<>();
                 for (int i = 0; i < times; i++) counts.merge(theirs.sample(random, context), 1, Integer::sum);

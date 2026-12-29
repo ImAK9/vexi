@@ -1,18 +1,17 @@
 package com.ak.vexi.find;
 
+import com.ak.vexi.net.codec.ByteBufCodecs;
+import com.ak.vexi.net.codec.CustomPacketPayload;
+import com.ak.vexi.net.codec.StreamCodec;
 import com.ak.vexi.Viewer;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.List;
 import java.util.function.Consumer;
+import java.util.List;
 
 /**
  * Where things are found: ores in the ground, what blocks and mobs drop, what lies in chests. Only the server knows it; it sends
@@ -33,11 +32,11 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
      * @param biomes the only biomes it is in, none if it is in most of the dimension
      */
     public record Ore(ResourceLocation dimension, List<Item> blocks, List<ItemStack> gives, int bottom, int top, int from, List<Integer> amounts, float veins, float size, List<ResourceLocation> biomes) {
-        private static final StreamCodec<RegistryFriendlyByteBuf, List<Item>> ITEMS = ByteBufCodecs.registry(Registries.ITEM).apply(ByteBufCodecs.list());
-        private static final StreamCodec<RegistryFriendlyByteBuf, List<ItemStack>> GIVES = ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list());
-        private static final StreamCodec<io.netty.buffer.ByteBuf, List<Integer>> AMOUNTS = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list());
-        private static final StreamCodec<io.netty.buffer.ByteBuf, List<ResourceLocation>> BIOMES = ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list());
-        static final StreamCodec<RegistryFriendlyByteBuf, Ore> CODEC = StreamCodec.of((buf, o) -> {
+        private static final StreamCodec<FriendlyByteBuf, List<Item>> ITEMS = ByteBufCodecs.registry(Registries.ITEM).apply(ByteBufCodecs.list());
+        private static final StreamCodec<FriendlyByteBuf, List<ItemStack>> GIVES = ByteBufCodecs.STACK.apply(ByteBufCodecs.list());
+        private static final StreamCodec<FriendlyByteBuf, List<Integer>> AMOUNTS = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list());
+        private static final StreamCodec<FriendlyByteBuf, List<ResourceLocation>> BIOMES = ByteBufCodecs.ID.apply(ByteBufCodecs.list());
+        static final StreamCodec<FriendlyByteBuf, Ore> CODEC = StreamCodec.of((buf, o) -> {
             buf.writeResourceLocation(o.dimension);
             ITEMS.encode(buf, o.blocks);
             GIVES.encode(buf, o.gives);
@@ -55,8 +54,8 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
 
     /** A block, a mob or a chest and all it gives. id: the block's, the mob's or the loot table's. */
     public record Source(Where where, ResourceLocation id, List<Loot> loot) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Source> CODEC = StreamCodec.composite(
-                ByteBufCodecs.idMapper(i -> Where.values()[i], Where::ordinal), Source::where, ResourceLocation.STREAM_CODEC, Source::id, Loot.CODEC.apply(ByteBufCodecs.list()), Source::loot, Source::new);
+        static final StreamCodec<FriendlyByteBuf, Source> CODEC = StreamCodec.composite(
+                ByteBufCodecs.idMapper(i -> Where.values()[i], Where::ordinal), Source::where, ByteBufCodecs.ID, Source::id, Loot.CODEC.apply(ByteBufCodecs.list()), Source::loot, Source::new);
     }
 
     /**
@@ -67,8 +66,8 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
      * @param only   when it is given at all, the flags below together
      */
     public record Loot(ItemStack item, List<Level> levels, float any, int only) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Loot> CODEC = StreamCodec.composite(
-                ItemStack.STREAM_CODEC, Loot::item, Level.CODEC.apply(ByteBufCodecs.list()), Loot::levels, ByteBufCodecs.FLOAT, Loot::any, ByteBufCodecs.VAR_INT, Loot::only, Loot::new);
+        static final StreamCodec<FriendlyByteBuf, Loot> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STACK, Loot::item, Level.CODEC.apply(ByteBufCodecs.list()), Loot::levels, ByteBufCodecs.FLOAT, Loot::any, ByteBufCodecs.VAR_INT, Loot::only, Loot::new);
 
         public boolean is(int flag) {
             return (only & flag) != 0;
@@ -77,14 +76,14 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
 
     /** The chance to be picked, and how many there are then: in one stack for a chest, in all for a block or a mob. */
     public record Level(float chance, int low, int high) {
-        static final StreamCodec<ByteBuf, Level> CODEC = StreamCodec.composite(ByteBufCodecs.FLOAT, Level::chance, ByteBufCodecs.VAR_INT, Level::low, ByteBufCodecs.VAR_INT, Level::high, Level::new);
+        static final StreamCodec<FriendlyByteBuf, Level> CODEC = StreamCodec.composite(ByteBufCodecs.FLOAT, Level::chance, ByteBufCodecs.VAR_INT, Level::low, ByteBufCodecs.VAR_INT, Level::high, Level::new);
     }
 
     /** PLAYER: a player must kill it. TOOL: a tool other than these. GROWN: a crop must be ripe. STATE: not in every state of the block. UNSURE: it hangs on something we do not know, so its chance is not shown. */
     public static final int PLAYER = 1, SILK = 2, SHEARS = 4, TOOL = 8, GROWN = 16, STATE = 32, UNSURE = 64;
 
     public static final Type<Finds> TYPE = new Type<>(Viewer.id("finds"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, Finds> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<FriendlyByteBuf, Finds> STREAM_CODEC = StreamCodec.composite(
             Ore.CODEC.apply(ByteBufCodecs.list()), Finds::ores, Source.CODEC.apply(ByteBufCodecs.list()), Finds::sources, Finds::new);
 
     /** Who wants it when it comes in; set by the client's side, so a server loads none of that. */

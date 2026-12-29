@@ -1,12 +1,14 @@
 package com.ak.vexi.book;
 
-import com.ak.vexi.api.Ask;
-import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddItems;
+import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.Nums;
+import com.ak.vexi.Viewer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
@@ -19,13 +21,13 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.function.UnaryOperator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.UnaryOperator;
 
 /**
  * Every recipe, found by what it makes and what it takes. Made once, away from the game's thread, and never changed after, so
@@ -156,9 +158,9 @@ public final class Book implements Known {
                     else if (!s.fluid().isEmpty()) to.add(s.fluid().getFluid());
                     Item last = null;
                     for (ItemStack stack : s.items()) if (stack.getItem() != last) to.add(last = stack.getItem());
-                    if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().getFirst().getItem());
+                    if (s.role() == Slot.Role.OUT && order == Integer.MAX_VALUE && last != null) order = place.getInt(s.items().get(0).getItem());
                 }
-                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Math.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17 | Math.min(Places.empty(page), 127) << 24, slots.add(page), new ArrayList<>(0)));
+                entries.add(new Entry(recipe, in.toArray(), out.toArray(), order, Nums.clamp(page.height(), 0, 0xFFFF) | (page.isListed() ? 1 << 16 : 0) | Math.min(page.lines().size(), 99) << 17 | Math.min(Places.empty(page), 127) << 24, slots.add(page), new ArrayList<>(0)));
             } catch (NoPage e) {
                 unknown.merge(e.getMessage(), 1, Integer::sum);
             } catch (RuntimeException | LinkageError e) {
@@ -177,7 +179,8 @@ public final class Book implements Known {
         IntArrayList alike = looks.computeIfAbsent(Twins.hash(page), h -> new IntArrayList(1));
         for (int i : alike) {
             Entry e = entries.get(i);
-            if (!(page(kind, e.recipe) instanceof Page there) || !Twins.same(page, there)) continue;
+            Page there = page(kind, e.recipe);
+            if (there == null || !Twins.same(page, there)) continue;
             ResourceLocation old = key(kind, e.recipe);
             boolean first = Twins.FIRST.compare(key, old) < 0;
             if (!key.equals(old)) e.twins.add(first ? old : key);
@@ -285,7 +288,8 @@ public final class Book implements Known {
 
     /** Whether it and all that are the same are among these. */
     public boolean isGone(int recipe, Set<ResourceLocation> gone) {
-        return key(recipe) instanceof ResourceLocation key && gone.contains(key) && gone.containsAll(twins.getOrDefault(recipe, List.of()));
+        ResourceLocation key = key(recipe);
+        return key != null && gone.contains(key) && gone.containsAll(twins.getOrDefault(recipe, List.of()));
     }
 
     /** What a recipe is kept by, in favourites and trees: if it is left out as another is the same, then that one's. */
@@ -366,7 +370,7 @@ public final class Book implements Known {
     private int[] find(Reference2ObjectOpenHashMap<Object, int[]> map, Ask ask, boolean out) {
         if (ask.stuff() != null) return map.getOrDefault(Stuffs.key(ask.stuff().id()), new int[0]);
         int[] byItem = ask.stack().isEmpty() ? null : map.get(ask.stack().getItem());
-        if (byItem != null && (ask.strict() || !ask.stack().getComponentsPatch().isEmpty())) {   // many different things of one item: look inside
+        if (byItem != null && (ask.strict() || !Same.plain(ask.stack()))) {   // many different things of one item: look inside
             IntArrayList exact = new IntArrayList();
             for (int r : byItem) {
                 Page p = page(r);
