@@ -779,7 +779,7 @@ final class FactoryTests {
         same(h, ours(h, "ae2", "ae2:inscriber", "ae2:inscriber", card + 1, card + 2, card + 3, card + 4).replaceAll(" \\d+(?=,| AE)", ""), "117, 83.002, 57.001, 37, 21 AE", "an inscriber");
         same(h, ours(h, "ae2", "ae2:inscriber", "extendedae:ex_inscriber").split(" ")[0], "29.25", "an extended inscriber");
         same(h, ours(h, "extendedae", "extendedae:circuit_cutter", "extendedae:circuit_cutter", card + 1, card + 2, card + 3, card + 4), "101 ENERGY, 68 ENERGY, 41 ENERGY, 21 ENERGY, 5 ENERGY AE".replace("ENERGY", "2000"), "a circuit cutter");
-        same(h, ours(h, "advanced_ae", "advanced_ae:reaction", "advanced_ae:reaction_chamber", card + 1, card + 2, card + 3, card + 4), "100 1600, 67 1600, 40 1600, 20 1600, 4 1600 AE", "a reaction chamber");
+        same(h, ours(h, "advanced_ae", "advanced_ae:react", "advanced_ae:reaction_chamber", card + 1, card + 2, card + 3, card + 4), "100 1600, 67 1600, 40 1600, 20 1600, 4 1600 AE", "a reaction chamber");
         same(h, ours(h, "farmersdelight", "farmersdelight:cooking", "farmersdelight:cooking_pot"), "200 0 ", "a cooking pot");
         List<String> rods = new ArrayList<>();
         for (String rod : List.of("starter", "basic", "hardened", "blazing", "niotic", "spirited", "nitro")) rods.add(ours(h, "powah", "powah:energizing", "powah:energizing_rod_" + rod).split(" ")[0]);

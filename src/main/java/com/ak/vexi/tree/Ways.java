@@ -58,7 +58,8 @@ public final class Ways {
             "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, ResourceLocation.parse(id))).toList();
 
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
-    private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
+    private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about",
+            "industrialforegoing:machine_produce", "industrialforegoing:fluid_extractor");   // the machine stays, and a log gives latex many times
     /** Machines nobody means unless they say so, as they make what the world gives as well, or take finished things apart. */
     private static final Set<String> SELDOM = Set.of("minecraft:compostable", "hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging");
     /** Recipes few mean, though what goes in is only gathered: most have wood, not bamboo. */
