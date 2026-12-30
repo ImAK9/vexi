@@ -323,6 +323,7 @@
   "vexi.only_mountains": "이 높이는 산에만 있음",
   "vexi.height": "Y %s",
   "vexi.veins": "청크당 최대 %s개 광맥",
+  "vexi.vein": "청크당 최대 1개 광맥",
   "vexi.vein_in": "%s청크마다 광맥 1개",
   "vexi.vein_size": "%s, 각각 약 %s블록",
   "vexi.size": "광맥당 약 %s블록",

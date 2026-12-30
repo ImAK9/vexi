@@ -199,6 +199,7 @@ final class FindTests {
     }
 
     static void ores(GameTestHelper h) {
+        dimensions(h);
         List<Finds.Ore> iron = ores(h, Items.IRON_ORE);
         same(h, iron.size(), 1, "pages for iron ore");
         same(h, caption(h, Items.RAW_IRON), "Most at Y 16", "raw iron");
@@ -221,6 +222,12 @@ final class FindTests {
 
     private static List<Finds.Ore> ores(GameTestHelper h, Item block) {
         return finds(h).ores().stream().filter(o -> o.blocks().contains(block)).toList();
+    }
+
+    private static void dimensions(GameTestHelper h) {
+        List<String> all = new java.util.ArrayList<>(List.of("twilightforest:twilight_forest", "minecraft:the_end", "aether:the_aether", "minecraft:overworld", "minecraft:the_nether"));
+        all.sort(java.util.Comparator.comparing(net.minecraft.resources.Identifier::parse, OreReader.ORDER));
+        same(h, all, List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end", "aether:the_aether", "twilightforest:twilight_forest"), "the order of dimensions");
     }
 
     private static String caption(GameTestHelper h, Item item) {
@@ -297,7 +304,7 @@ final class FindTests {
         same(h, wheat.slots().getFirst().stuff().name().getString(), "Wheat Crops", "what wheat is from");
         same(h, b.using(com.ak.vexi.api.Ask.of(wheat.slots().getFirst().stuff())).size(), 2, "what wheat crops drop");
         check(h, b.using(com.ak.vexi.api.Ask.of(Items.WHEAT_SEEDS)).size() >= 2, "seeds do not find what they grow into");
-        same(h, page(h, Items.WHITE_WOOL, "gifts"), "Sheep: 1-3 |  | ", "white wool");
+        same(h, page(h, Items.WOOL.white(), "gifts"), "Sheep: 1-3 |  | ", "white wool");
         same(h, pages(h, Items.EGG, "gifts").getFirst().lines().stream().map(net.minecraft.network.chat.Component::getString).toList(), List.of("Lays one now and then", "Depends on its kind"), "an egg");
         same(h, page(h, Items.SLIME_BALL, "gifts"), "Panda: 0.1% | When a baby sneezes | ", "a panda's slime");
         same(h, page(h, Items.ARCHER_POTTERY_SHERD, "brushing").replaceAll(":.*", ""), "Desert Pyramid", "where an archer's sherd is");
@@ -381,7 +388,7 @@ final class FindTests {
                 List<Finds.Trade> can = ours.stream().filter(t -> t.who().equals(who) && t.level() == now && (t.origins().isEmpty() || t.origins().contains(origin))).toList();
                 Map<Finds.Trade, Integer> seen = new HashMap<>();
                 for (int i = 0; i < times; i++) {
-                    var v = new net.minecraft.world.entity.npc.villager.Villager(EntityType.VILLAGER, h.getLevel());
+                    var v = new net.minecraft.world.entity.npc.villager.Villager(net.minecraft.world.entity.EntityTypes.VILLAGER, h.getLevel());
                     v.setVillagerData(v.getVillagerData().withType(type).withProfession(job).withLevel(level));
                     java.util.Set<Finds.Trade> here = new java.util.HashSet<>();
                     for (var o : v.getOffers()) {
@@ -402,7 +409,7 @@ final class FindTests {
         check(h, offers > 20_000, "only " + offers + " offers");
         var trader = ours.stream().filter(t -> t.who().equals(Finds.Trade.WANDERER)).toList();
         check(h, trader.size() > 60, "only " + trader.size() + " offers of the wandering trader");
-        for (int i = 0; i < 200; i++) for (var o : new net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader(EntityType.WANDERING_TRADER, h.getLevel()).getOffers())
+        for (int i = 0; i < 200; i++) for (var o : new net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader(net.minecraft.world.entity.EntityTypes.WANDERING_TRADER, h.getLevel()).getOffers())
             check(h, trader.stream().anyMatch(t -> fits(t, o)), "the wandering trader offers " + o.getResult() + " for " + o.getBaseCostA());
     }
 
@@ -422,8 +429,8 @@ final class FindTests {
         LootReader r = new LootReader(h.getLevel().getServer().reloadableRegistries().lookup(), all);
         Finds.Loot seeds = one(h, r.block(Blocks.BUSH), Items.BEETROOT_SEEDS);
         same(h, percents(seeds).getFirst() + " " + seeds.levels().getFirst().high(), "20 2", "seeds a mod adds to bushes, in thousandths");
-        check(h, r.mob(EntityType.BAT).stream().anyMatch(l -> l.item().is(Items.GOLDEN_APPLE)), "a table a mod adds to bats");
-        check(h, r.mob(EntityType.COW).stream().noneMatch(l -> l.item().is(Items.DIRT)), "a change nobody knows is shown");
+        check(h, r.mob(net.minecraft.world.entity.EntityTypes.BAT).stream().anyMatch(l -> l.item().is(Items.GOLDEN_APPLE)), "a table a mod adds to bats");
+        check(h, r.mob(net.minecraft.world.entity.EntityTypes.COW).stream().noneMatch(l -> l.item().is(Items.DIRT)), "a change nobody knows is shown");
         same(h, r.unread(), 1, "changes that can not be read");
     }
 

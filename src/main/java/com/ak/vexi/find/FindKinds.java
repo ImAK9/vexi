@@ -102,7 +102,9 @@ public final class FindKinds {
             }
         }
         if (o.veins() > 0) {
-            Component veins = o.veins() < 0.95F ? Component.translatable("vexi.vein_in", String.valueOf(Math.round(1 / o.veins()))) : Component.translatable("vexi.veins", o.veins() < 10 ? number(o.veins()) : String.valueOf(Math.round(o.veins())));
+            int apart = Math.round(1 / o.veins());
+            String many = o.veins() < 10 ? number(o.veins()) : String.valueOf(Math.round(o.veins()));
+            Component veins = apart > 1 ? Component.translatable("vexi.vein_in", String.valueOf(apart)) : o.veins() < 1 || many.equals("1") ? Component.translatable("vexi.vein") : Component.translatable("vexi.veins", many);
             lines.add(o.size() < 1 ? veins : Component.translatable("vexi.vein_size", veins, String.valueOf(Math.round(o.size()))));
         } else if (o.size() >= 1) lines.add(Component.translatable("vexi.size", String.valueOf(Math.round(o.size()))));
         List<Component> biomes = o.biomes().stream().map(FindKinds::biome).toList();
@@ -200,10 +202,10 @@ public final class FindKinds {
                 in.add(Slot.item(Slot.Role.KEPT, new ItemStack(Items.FISHING_ROD)));
             }
             case BARTER -> {
-                name = g.source.id().equals(BARTER) ? EntityType.PIGLIN.getDescription() : chest(g.source.id());
+                name = g.source.id().equals(BARTER) ? net.minecraft.world.entity.EntityTypes.PIGLIN.getDescription() : chest(g.source.id());
                 title = name;
                 in.add(Slot.item(Slot.Role.IN, new ItemStack(Items.GOLD_INGOT)));
-                SpawnEggItem.byId(EntityType.PIGLIN).ifPresent(e -> unseen.add(Slot.item(Slot.Role.IN, new ItemStack(e))));
+                SpawnEggItem.byId(net.minecraft.world.entity.EntityTypes.PIGLIN).ifPresent(e -> unseen.add(Slot.item(Slot.Role.IN, new ItemStack(e))));
             }
             case BRUSH -> {
                 name = part("vexi.brush.", g.source.id());
@@ -294,8 +296,8 @@ public final class FindKinds {
         String last = parts[parts.length - 1];
         if (parts.length > 2 && parts[1].equals("hero_of_the_village")) {
             String job = last.replaceAll("_gifts?$", "");
-            Component name = job.equals("baby") ? Component.translatable("vexi.baby_villager") : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(table.withPath(job)).map(VillagerProfession::name).orElse(EntityType.VILLAGER.getDescription());
-            return new Giver(EntityType.VILLAGER, name, null, Component.translatable("vexi.gift.raid"));
+            Component name = job.equals("baby") ? Component.translatable("vexi.baby_villager") : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(table.withPath(job)).map(VillagerProfession::name).orElse(net.minecraft.world.entity.EntityTypes.VILLAGER.getDescription());
+            return new Giver(net.minecraft.world.entity.EntityTypes.VILLAGER, name, null, Component.translatable("vexi.gift.raid"));
         }
         Item tool = parts[0].equals("shearing") ? Items.SHEARS : parts[0].equals("brush") ? Items.BRUSH : null;
         String name = parts.length > 1 ? parts[1] : last;
@@ -358,7 +360,7 @@ public final class FindKinds {
     }
 
     private static Component trader(Finds.Trade t) {
-        return wanders(t) ? EntityType.WANDERING_TRADER.getDescription() : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(t.who()).map(VillagerProfession::name).orElse(Component.literal(words(t.who().getPath())));
+        return wanders(t) ? net.minecraft.world.entity.EntityTypes.WANDERING_TRADER.getDescription() : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(t.who()).map(VillagerProfession::name).orElse(Component.literal(words(t.who().getPath())));
     }
 
     private static Component level(Finds.Trade t) {
@@ -407,7 +409,7 @@ public final class FindKinds {
         } else if (!wanders(t)) lines.add(some == null ? level(t) : Component.translatable("vexi.trade.offered_at", level(t), some));
         else if (some != null) lines.add(Component.translatable("vexi.trade.offered", some));
         List<Slot> unseen = new ArrayList<>();
-        egg(wanders(t) ? EntityType.WANDERING_TRADER : EntityType.VILLAGER, new ArrayList<>(), unseen);   // the egg finds all they offer
+        egg(wanders(t) ? net.minecraft.world.entity.EntityTypes.WANDERING_TRADER : net.minecraft.world.entity.EntityTypes.VILLAGER, new ArrayList<>(), unseen);   // the egg finds all they offer
         return Page.flow(wants(t), List.of(Slot.item(Slot.Role.OUT, t.gives())), 0, lines).with(new Page.From(who, who), unseen, rows);
     }
 
