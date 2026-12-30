@@ -711,46 +711,135 @@ final class FactoryTests {
         same(h, w.in().stream().map(p -> p.count() + " " + n(p.average()) + " " + p.times(1) + " " + p.times(100)).toList(), List.of("1 0.04 1 4", "2 2 2 200"), "what goes in");
     }
 
-    static void ours(GameTestHelper h) {
-        for (String mod : List.of("mekanism", "ae2")) {
-            String text;
-            try (var in = FactoryTests.class.getResourceAsStream("/assets/vexi/vexi_machines/" + mod + ".json")) {
-                text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
-            }
-            var json = JsonParser.parseString(text).getAsJsonObject();
-            java.util.Set<String> ids = new java.util.TreeSet<>(json.getAsJsonObject("upgrades").keySet());
-            json.getAsJsonArray("machines").forEach(m -> ids.add(m.getAsJsonObject().get("item").getAsString()));
-            var game = BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).iterator();
-            Map<String, Item> as = new HashMap<>();
-            for (String id : ids) {
-                as.put(id, game.next());
-                String machine = text.contains("\"item\": \"" + id + "\"") ? "\"item\": " : "";   // tabs are named like machines
-                text = text.replace(machine + "\"" + id + "\"", machine + "\"" + BuiltInRegistries.ITEM.getKey(as.get(id)) + "\"");
-            }
-            Machines.Files file = file(text);
-            var workers = Machines.workers(Map.of(), Map.of(), file, new Machines.Files(), Map.of());
-            var upgrades = Machines.upgrades(Map.of(), file, new Machines.Files());
-            same(h, upgrades.size(), json.getAsJsonArray("machines").size(), "every machine of " + mod + " is read");
-            boolean mek = mod.equals("mekanism");
-            ResourceLocation kind = new ResourceLocation(mek ? "mekanism:enrichment_chamber" : "ae2:inscriber");
-            List<Work> works = Ways.ask(workers.get(kind), kind, 0, page(0, List.of(in(SHELL, 1)), out(TRIDENT, 1)));
-            Work first = works.get(0);
-            List<Upgrade> fit = upgrades.get(first.machine().getItem()).upgrades();
-            if (mek) {
-                same(h, works.stream().map(w -> n(w.ticks()) + " " + n(w.energy())).toList(), List.of("200 10000", "66.667 10000", "40 10000", "28.571 10000", "22.222 10000"), "an enrichment chamber and its factories");
-                Work fast = fit.get(0).effect().with(first, 8), both = fit.get(1).effect().with(fast, 8);
-                same(h, n(fast.ticks()) + " " + n(fast.energy() / fast.ticks()) + " " + n(both.energy() / both.ticks()), "20 5000 500", "with all upgrades");
-            } else {
-                // 200 to go at 2, 3, 5, 10 and 50 a tick, and 16 ticks for the press
-                List<String> all = new ArrayList<>(List.of(n(first.ticks()) + " " + Math.round(first.energy())));
-                for (int i = 1; i <= 4; i++) {
-                    Work w = fit.get(0).effect().with(first, i);
-                    all.add(Math.round(w.ticks()) + " " + Math.round(w.energy() / 10) * 10);
-                }
-                same(h, all, List.of("117 2020", "83 2010", "57 2050", "37 2100", "21 2500"), "an inscriber");
+    /** Recipes of other mods, as far as our files ask for their numbers. */
+    private record Asked(long energy, int cookTime, int getTotalProcessTime, int getTotalProcessEnergy, int time) {}
+
+    /** What a file of ours says of one machine: its time and energy, then those with upgrades in it. In: "speed_card 4, other". */
+    private static String ours(GameTestHelper h, String mod, String tab, String machine, String... in) {
+        String text;
+        try (var stream = FactoryTests.class.getResourceAsStream("/assets/vexi/vexi_machines/" + mod + ".json")) {
+            text = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        var json = JsonParser.parseString(text).getAsJsonObject();
+        // the mods are not here, so things of the game stand in for theirs
+        var game = BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).iterator();
+        Map<String, String> as = new HashMap<>();
+        java.util.function.UnaryOperator<String> name = id -> as.computeIfAbsent(id, k -> BuiltInRegistries.ITEM.getKey(game.next()).toString());
+        var ups = new com.google.gson.JsonObject();
+        if (json.has("upgrades")) json.getAsJsonObject("upgrades").entrySet().forEach(e -> ups.add(name.apply(e.getKey()), e.getValue()));
+        json.add("upgrades", ups);
+        for (var e : json.getAsJsonArray("machines")) {
+            var m = e.getAsJsonObject();
+            m.addProperty("item", name.apply(m.get("item").getAsString()));
+            for (String list : List.of("upgrades", "keeps")) if (m.has(list)) {
+                var all = new com.google.gson.JsonArray();
+                m.getAsJsonArray(list).forEach(u -> all.add(name.apply(u.getAsString())));
+                m.add(list, all);
             }
         }
+        Machines.Files file = file(json.toString());
+        var upgrades = Machines.upgrades(Map.of(), file, new Machines.Files());
+        long some = json.getAsJsonArray("machines").asList().stream().filter(m -> m.getAsJsonObject().has("upgrades")).count();
+        same(h, (long) upgrades.size(), some, "every machine of " + mod + " is read");
+        ResourceLocation kind = new ResourceLocation(tab);
+        var works = Ways.ask(Machines.workers(Map.of(), Map.of(), file, new Machines.Files(), Map.of()).get(kind), kind, new Asked(300000, 200, 60, 2400, 1200), page(0, List.of(in(SHELL, 1)), out(TRIDENT, 1)));
+        String is = as.get(machine);
+        Work work = works.stream().filter(w -> BuiltInRegistries.ITEM.getKey(w.machine().getItem()).toString().equals(is)).findFirst().orElseThrow(() -> new IllegalStateException(machine + " makes nothing"));
+        List<String> said = new ArrayList<>(List.of(n(work.ticks()) + " " + Math.round(work.energy())));
+        for (String with : in) {
+            Map<String, Integer> put = new HashMap<>();
+            for (String one : with.split(", ")) put.put(as.get(one.split(" ")[0]), one.contains(" ") ? Integer.parseInt(one.split(" ")[1]) : 1);
+            Work w = Machines.with(work, Machines.in(put, upgrades.get(work.machine().getItem())));
+            said.add(n(w.ticks()) + " " + Math.round(w.energy()));
+        }
+        return String.join(", ", said) + " " + work.unit();
+    }
+
+    /** The files for other mods that lie in VEXI, against what their real machines did. */
+    static void ours(GameTestHelper h) {
+        String speed = "mekanism:upgrade_speed 8", card = "ae2:speed_card ";
+        same(h, ours(h, "mekanism", "mekanism:enrichment_chamber", "mekanism:enrichment_chamber", speed, speed + ", mekanism:upgrade_energy 8"), "200 10000, 20 100000, 20 10000 J", "an enrichment chamber");
+        same(h, ours(h, "mekanism", "mekanism:enrichment_chamber", "mekanism:ultimate_enriching_factory"), "22.222 10000 J", "a factory");
+        same(h, ours(h, "ae2", "ae2:inscriber", "ae2:inscriber", card + 1, card + 2, card + 3, card + 4).replaceAll(" \\d+(?=,| AE)", ""), "117, 83.002, 57.001, 37, 21 AE", "an inscriber");
+        same(h, ours(h, "farmersdelight", "farmersdelight:cooking", "farmersdelight:cooking_pot"), "200 0 ", "a cooking pot");
+        List<String> rods = new ArrayList<>();
+        for (String rod : List.of("starter", "basic", "hardened", "blazing", "niotic", "spirited", "nitro")) rods.add(ours(h, "powah", "powah:energizing", "powah:energizing_rod_" + rod).split(" ")[0]);
+        same(h, rods, List.of("3000", "750", "300", "75", "30", "8", "2"), "energizing rods");
+        List<String> all = new ArrayList<>();
+        for (String m : List.of("crusher", "metal_press", "bottling_machine", "squeezer", "fermenter", "sawmill", "arc_furnace", "coke_oven", "refinery")) all.add(ours(h, "immersiveengineering", "immersiveengineering:" + m, "immersiveengineering:" + m));
+        same(h, all, List.of("12 2400 FE", "37 2400 FE", "37 2400 FE", "7.5 2400 FE", "7.5 2400 FE", "10 2400 FE", "5 2400 FE", "1200 0 ", "60 2400 FE"), "Immersive Engineering, for 60 ticks");
+    }
+
+    /** Another mod's recipe after an update: a number is called something else, is no number any more, or its method fails. */
+    private static final class Changed {
+        public double endless() {
+            return Double.POSITIVE_INFINITY;
+        }
+
+        public String word() {
+            return "40";
+        }
+
+        public int fails() {
+            throw new NoSuchMethodError("on purpose, for the test");
+        }
+
+        public int time() {
+            return 40;
+        }
+    }
+
+    /** Whatever another mod changed: a machine without a count at worst, and all others as before. */
+    static void changed(GameTestHelper h) {
+        ResourceLocation press = new ResourceLocation("t:press");
+        Page page = page(40, List.of(in(SHELL, 1)), out(TRIDENT, 1));
+        for (String ticks : List.of("gone", "endless", "word", "fails", "time.deeper")) {
+            for (String of : List.of("\"ticks\": \"" + ticks + "\"", "\"power\": \"" + ticks + "\"", "\"energy\": \"" + ticks + "\"", "\"whole\": true, \"ticks\": \"" + ticks + "\"")) {
+                Work.Worker worker = Machines.workers(Map.of(), Map.of(), new Machines.Files(), file("{\"machines\": [{\"item\": \"minecraft:loom\", \"tabs\": \"t:press\", " + of + "}]}"), Map.of()).get(press);
+                same(h, Ways.ask(worker, press, new Changed(), page).size(), 0, of);
+            }
+        }
+        same(h, Ways.ask((r, p) -> {
+            throw new NoClassDefFoundError("on purpose, for the test");
+        }, press, new Changed(), page).size(), 0, "a class that is gone");
+        // upgrades that fail or say nonsense do nothing, the others still count
+        Work loom = work(Items.LOOM, 1, 60, 600, 0);
+        Upgrade good = Upgrade.of(Items.SUGAR, 2, 4, 1);
+        List<Upgrade.Effect> bad = List.of((w, n) -> {
+            throw new NoSuchMethodError("on purpose, for the test");
+        }, (w, n) -> {
+            throw new ClassCastException("on purpose, for the test");
+        }, (w, n) -> null, (w, n) -> w.with(Double.NaN, 1), (w, n) -> w.with(0, 1), (w, n) -> w.with(1, Double.POSITIVE_INFINITY), (w, n) -> w.with(-1, -1));
+        for (int i = 0; i < bad.size(); i++) {
+            Upgrade broken = Upgrade.of(Items.GUNPOWDER, 1, bad.get(i));
+            Map<Upgrade, Integer> in = new java.util.LinkedHashMap<>();
+            in.put(broken, 1);
+            in.put(good, 2);
+            Work w = Machines.with(loom, in);
+            same(h, n(w.ticks()) + " " + n(w.energy()), "15 150", "beside broken upgrade " + i);
+            Upgrade.Effect effect = bad.get(i);
+            w = Machines.with(loom.upgraded(all -> effect.with(loom, 1)), in);
+            same(h, n(w.ticks()) + " " + n(w.energy()), "60 600", "a machine that works it out itself, " + i);
+        }
+        // a file about an upgrade that is gone, or that says too little
+        Machines.Files file = file("""
+                {"upgrades": {"minecraft:sugar": {"speed": 2}, "minecraft:gone": {"speed": 2}, "minecraft:stick": {"most": 3, "at_once": [2, 3]}, "minecraft:clay_ball": {"at_once": [2, 3]}},
+                 "machines": [
+                  {"item": "minecraft:loom", "tabs": "t:press", "whole": true, "ticks": 25, "power": 10, "at_once": 2, "upgrades": ["minecraft:sugar", "minecraft:gone", "minecraft:clay_ball"]},
+                  {"item": "minecraft:anvil", "tabs": "t:press", "upgrades": ["minecraft:stick"]}]}""");
+        Upgrade.Slots slots = Machines.upgrades(Map.of(), new Machines.Files(), file).get(Items.LOOM);
+        same(h, slots.upgrades().stream().map(Machines::id).toList(), List.of("minecraft:sugar", "minecraft:clay_ball"), "the rest is there");
+        List<Work> works = Ways.ask(Machines.workers(Map.of(), Map.of(), new Machines.Files(), file, Map.of()).get(press), press, new Changed(), page);
+        same(h, works.size(), 1, "the machine that says too little is left out");
+        // 25 ticks, twice as fast 12.5, so 13, for two at once; then twice and three times as many
+        Work w = Machines.with(works.get(0), Machines.in(Map.of("minecraft:sugar", 1), slots)), more = Machines.with(works.get(0), Machines.in(Map.of("minecraft:sugar", 1, "minecraft:clay_ball", 2), slots));
+        same(h, n(w.ticks()) + " " + n(w.energy()) + ", " + n(more.ticks()) + " " + n(more.energy()), "6.5 65, 2.167 21.667", "whole ticks, then shared by all it makes");
+        // and all of it in a factory
+        Ways ways = ways(h, "").upgrading(Map.of(Items.LOOM, new Upgrade.Slots(0, List.of(Upgrade.of(Items.GUNPOWDER, 1, bad.get(0))))));
+        Trees trees = trees(ELYTRA, 240);
+        trees.upgrade("t:loom", Map.of("minecraft:gunpowder", 1));
+        same(h, lines(factory(trees, ways)), lines(factory(trees(ELYTRA, 240), ways(h, ""))), "a factory with a broken upgrade");
     }
 }
