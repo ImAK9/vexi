@@ -7,6 +7,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Known;
+import com.ak.vexi.api.Stuff;
 import com.ak.vexi.book.Places;
 import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.client.Source;
@@ -20,6 +21,7 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.IFocus;
@@ -42,6 +44,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
@@ -55,9 +58,11 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -91,6 +96,7 @@ final class JeiSource implements Source {
         this.jei = jei;
         screens = jei == null ? null : new JeiScreens(jei.screens, jei.ingredients);
         brewed = null;
+        stuffs = null;
         astray = false;
         forget();
     }
@@ -154,9 +160,33 @@ final class JeiSource implements Source {
         List<IFocus<?>> focuses = new ArrayList<>();
         for (RecipeIngredientRole role : roles(uses)) {
             if (!ask.stack().isEmpty()) focuses.add(jei.focuses.createFocus(role, VanillaTypes.ITEM_STACK, ask.stack()));
+            if (ask.stuff() != null && stuff(ask.stuff()) instanceof JeiStuff<?> own) focuses.add(focus(role, own));
             if (ask.fluid() != Fluids.EMPTY) focuses.add(jei.focuses.createFocus(role, Liquids.TYPE, Liquids.theirs(new FluidStack(ask.fluid(), Liquids.BUCKET))));
         }
         return focuses.isEmpty() ? List.of() : find(focuses, book);
+    }
+
+    private <T> IFocus<T> focus(RecipeIngredientRole role, JeiStuff<T> stuff) {
+        return jei.focuses.createFocus(role, stuff.type, stuff.thing);
+    }
+
+    /** All that JEI knows and that is neither item nor liquid, once a tree from a file asks for one. */
+    private @Nullable Map<Identifier, JeiStuff<?>> stuffs;
+
+    private @Nullable JeiStuff<?> stuff(Stuff asked) {
+        if (asked instanceof JeiStuff<?> own) return own;
+        if (stuffs == null) {
+            stuffs = new HashMap<>();
+            for (IIngredientType<?> type : jei.ingredients.getRegisteredIngredientTypes()) if (type != VanillaTypes.ITEM_STACK && type != Liquids.TYPE) all(type);
+        }
+        return stuffs.get(asked.id());
+    }
+
+    private <T> void all(IIngredientType<T> type) {
+        for (T thing : jei.ingredients.getAllIngredients(type)) {
+            JeiStuff<T> s = JeiStuff.of(jei.ingredients, type, thing);
+            if (s != null) stuffs.put(s.id(), s);
+        }
     }
 
     /** VEXI has its own pages for the composter, JEI's say the same. */
@@ -236,16 +266,17 @@ final class JeiSource implements Source {
 
     private <R> @Nullable Made live(IRecipeCategory<R> category, R recipe, IFocusGroup group) {
         return jei.recipes.createRecipeLayoutDrawable(category, recipe, group, (g, x, y, w, h) -> {}, 0).map(l -> Made.of(new JeiPage(l, this), l.getRect().getWidth(), l.getRect().getHeight()).with(s -> plus(l, l.getRecipeSlotsView(), s))
-                .holding(() -> holds(l, stations(category)))).orElse(null);
+                .holding(() -> holds(l, stations(category), jei.ingredients)).showing(recipe)).orElse(null);
     }
 
     private static final Pattern CHANCE = Pattern.compile("(\\d{1,3}(?:[.,]\\d+)?) ?%");
     /** Asking for a slot's tooltip failed once: JEI marked it to go away. */
     private static boolean mute, said;
 
-    /** What a page that draws itself takes and makes, or null if it takes something that is neither item nor liquid: a tree could not count it. */
-    static @Nullable Page holds(IRecipeLayoutDrawable<?> layout, List<ItemStack> stations) {
-        List<Slot> all = new ArrayList<>();
+    /** What a page that draws itself takes and makes, or null if it takes something nobody can name: a tree could not count it. */
+    static @Nullable Page holds(IRecipeLayoutDrawable<?> layout, List<ItemStack> stations, @Nullable IIngredientManager ingredients) {
+        List<Slot> all = new ArrayList<>(), beside = new ArrayList<>();
+        boolean gas = false;
         for (IRecipeSlotView s : layout.getRecipeSlotsView().getSlotViews()) {
             Slot.Role role = switch (s.getRole()) {
                 case INPUT -> Slot.Role.IN;
@@ -257,18 +288,27 @@ final class JeiSource implements Source {
             List<ItemStack> items = s.getItemStacks().filter(i -> !i.isEmpty()).toList();
             FluidStack fluid = s.getIngredients(Liquids.TYPE).map(Liquids::ours).filter(f -> !f.isEmpty()).findFirst().orElse(FluidStack.EMPTY);
             if (items.isEmpty() && fluid.isEmpty()) {
-                if (role == Slot.Role.IN) return null;
+                JeiStuff<?> stuff = ingredients == null ? null : s.getAllIngredients().findFirst().map(i -> JeiStuff.of(ingredients, i)).orElse(null);
+                if (stuff != null) {
+                    all.add(Slot.stuff(role, stuff, stuff.amount < 0 ? 1 : stuff.amount));
+                    gas |= role == Slot.Role.IN;
+                } else if (role == Slot.Role.IN) return null;
                 continue;
             }
             if (role == Slot.Role.KEPT && !items.isEmpty() && stations.stream().anyMatch(i -> i.is(items.getFirst().getItem()))) continue;   // the machine itself
             Slot slot = items.isEmpty() ? Slot.fluid(role, fluid) : Slot.items(role, items);
-            String chance = role == Slot.Role.OUT && s instanceof IRecipeSlotDrawable d ? chance(d, items) : null;
-            all.add(chance == null ? slot : slot.marked(Component.literal(chance), null));
+            String chance = role != Slot.Role.KEPT && s instanceof IRecipeSlotDrawable d ? chance(d, items) : null;
+            if (role == Slot.Role.IN && chance != null && Float.parseFloat(chance.substring(0, chance.length() - 1).replace(',', '.')) == 0) {   // never used up
+                slot = items.isEmpty() ? Slot.fluid(Slot.Role.KEPT, fluid) : Slot.items(Slot.Role.KEPT, items);
+                chance = null;
+            }
+            (s.getRole() == RecipeIngredientRole.CRAFTING_STATION ? beside : all).add(chance == null ? slot : slot.marked(Component.literal(chance), null));
         }
+        if (!gas) all.addAll(beside);   // else they are what the gas can be made of, which has pages of its own
         return new Page(0, 0, all, -1, 0, 0, null, List.of());
     }
 
-    /** "25%", if the mod says so in the slot's tooltip. */
+    /** "25%", if the mod says so in the slot's tooltip; "0%" for what goes in and is not used up. */
     @SuppressWarnings("removal")
     private static @Nullable String chance(IRecipeSlotDrawable slot, List<ItemStack> items) {
         if (mute || Minecraft.getInstance() == null) return null;
@@ -288,6 +328,7 @@ final class JeiSource implements Source {
         own.forEach(c -> known.add(c.getString()));
         for (Component line : lines) {
             if (known.contains(line.getString())) continue;
+            if (line.getContents() instanceof TranslatableContents t && t.getKey().toLowerCase(Locale.ROOT).replace("_", "").endsWith("notconsumed")) return "0%";
             Matcher m = CHANCE.matcher(line.getString());
             if (m.find() && Float.parseFloat(m.group(1).replace(',', '.')) <= 100) return m.group(1) + "%";
         }
@@ -324,7 +365,7 @@ final class JeiSource implements Source {
         Page page = layout == null ? null : page(category.getRecipeType(), layout.getRecipeSlotsView());
         if (page == null) return live(category, recipe, group);
         IRecipeSlotsView slots = JeiPlus.on(layout.getRecipeSlotsView(), page);
-        return Made.of(page).with(s -> plus(layout, slots, s));
+        return Made.of(page).with(s -> plus(layout, slots, s)).showing(recipe);
     }
 
     // ---- opening VEXI's window for JEI ----
