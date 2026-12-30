@@ -160,6 +160,11 @@ final class JeiSource implements Source {
         return focuses.isEmpty() ? List.of() : find(focuses, book);
     }
 
+    /** VEXI has its own pages for the composter, JEI's say the same. */
+    private static boolean composts(IRecipeType<?> type, Set<Identifier> ours) {
+        return type.equals(RecipeTypes.COMPOSTING) && ours.contains(type.getUid());
+    }
+
     private static List<RecipeIngredientRole> roles(boolean uses) {
         return uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CRAFTING_STATION) : List.of(RecipeIngredientRole.OUTPUT);
     }
@@ -172,7 +177,7 @@ final class JeiSource implements Source {
         List<Found> all = new ArrayList<>(), last = new ArrayList<>();
         Set<IRecipeCategory<?>> visible = Set.copyOf(tabs(focuses, false));
         tabs(focuses, true).forEach(c -> {
-            if (FUEL.contains(c.getRecipeType())) return;
+            if (FUEL.contains(c.getRecipeType()) || composts(c.getRecipeType(), ours)) return;
             try {
                 boolean known = ours.contains(c.getRecipeType().getUid());
                 if (!known && !visible.contains(c)) return;
@@ -377,7 +382,7 @@ final class JeiSource implements Source {
         IFocusGroup none = jei.focuses.getEmptyFocusGroup();
         List<Found> all = new ArrayList<>();
         for (IRecipeType<?> type : types) {
-            if (FUEL.contains(type)) continue;
+            if (FUEL.contains(type) || composts(type, ours)) continue;
             jei.recipes.createRecipeCategoryLookup().limitTypes(List.of(type)).includeHidden().get().forEach(c -> {
                 boolean known = ours.contains(type.getUid());
                 if (known) all.add(joined(c, visible.contains(c), book, List.of(), none));
