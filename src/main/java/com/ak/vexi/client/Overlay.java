@@ -17,6 +17,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -275,6 +276,10 @@ final class Overlay implements ScreenListener {
             w = at.w();
             bottom = at.y() + at.h() + (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? 28 : 0);   // with its tabs
             to = x;
+            for (var child : s.children()) if (child instanceof AbstractWidget b && b.visible) {
+                Area button = new Area(b.getX(), b.getY(), b.getWidth(), b.getHeight());
+                if (Places.aside(button, at, s.width, s.height)) taken.add(button);
+            }
             if (s instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener && x != (s.width - w) / 2) to = (s.width - 147) / 2 - 86 - 32;   // the recipe book is open, with its tabs
             var player = Minecraft.getInstance().player;
             if (s instanceof net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen<?> e && e.canSeeEffects() && player != null && !player.getActiveEffects().isEmpty()) {
