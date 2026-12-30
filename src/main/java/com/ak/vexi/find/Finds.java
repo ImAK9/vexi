@@ -15,11 +15,11 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Where things are found: ores in the ground, what blocks and mobs drop, what lies in chests. Only the server knows it; it sends
- * this summary to each player who has the viewer too.
+ * Where things are found: ores in the ground, what blocks and mobs drop or give, what lies in chests, what is fished, bartered,
+ * brushed out and traded. Only the server knows it; it sends this summary to each player who has the viewer too.
  */
-public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacketPayload {
-    public static final Finds NONE = new Finds(List.of(), List.of());
+public record Finds(List<Ore> ores, List<Source> sources, List<Trade> trades) implements CustomPacketPayload {
+    public static final Finds NONE = new Finds(List.of(), List.of(), List.of());
 
     /**
      * One ore in one dimension, or in some of its biomes.
@@ -39,9 +39,10 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
                 ByteBufCodecs.FLOAT, Ore::veins, ByteBufCodecs.FLOAT, Ore::size, Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), Ore::biomes, Ore::new);
     }
 
-    public enum Where { BLOCK, MOB, CHEST }
+    /** GIFT: what a mob gives without being killed. BRUSH: what lies in suspicious sand and gravel. */
+    public enum Where { BLOCK, MOB, GIFT, FISHING, BARTER, BRUSH, CHEST }
 
-    /** A block, a mob or a chest and all it gives. id: the block's, the mob's or the loot table's. */
+    /** A block, a mob or a chest and all it gives. id: the block's or the mob's, else the loot table's. */
     public record Source(Where where, Identifier id, List<Loot> loot) {
         static final StreamCodec<RegistryFriendlyByteBuf, Source> CODEC = StreamCodec.composite(
                 ByteBufCodecs.idMapper(i -> Where.values()[i], Where::ordinal), Source::where, Identifier.STREAM_CODEC, Source::id, Loot.CODEC.apply(ByteBufCodecs.list()), Source::loot, Source::new);
@@ -53,13 +54,19 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
      * @param levels without Fortune or Looting first, then with levels 1 to 3 if they change anything
      * @param any    the chance that there is at least one: lower than the chance to be picked if zero of it can be picked
      * @param only   when it is given at all, the flags below together
+     * @param biomes the only biomes it is given in, none for all
      */
-    public record Loot(ItemStack item, List<Level> levels, float any, int only) {
+    public record Loot(ItemStack item, List<Level> levels, float any, int only, List<Identifier> biomes) {
         static final StreamCodec<RegistryFriendlyByteBuf, Loot> CODEC = StreamCodec.composite(
-                ItemStack.STREAM_CODEC, Loot::item, Level.CODEC.apply(ByteBufCodecs.list()), Loot::levels, ByteBufCodecs.FLOAT, Loot::any, ByteBufCodecs.VAR_INT, Loot::only, Loot::new);
+                ItemStack.STREAM_CODEC, Loot::item, Level.CODEC.apply(ByteBufCodecs.list()), Loot::levels, ByteBufCodecs.FLOAT, Loot::any, ByteBufCodecs.VAR_INT, Loot::only,
+                Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), Loot::biomes, Loot::new);
 
         public boolean is(int flag) {
             return (only & flag) != 0;
+        }
+
+        Loot but(int only) {
+            return new Loot(item, levels, any, only, biomes);
         }
     }
 
@@ -68,12 +75,34 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
         static final StreamCodec<ByteBuf, Level> CODEC = StreamCodec.composite(ByteBufCodecs.FLOAT, Level::chance, ByteBufCodecs.VAR_INT, Level::low, ByteBufCodecs.VAR_INT, Level::high, Level::new);
     }
 
-    /** PLAYER: a player must kill it. TOOL: a tool other than these. GROWN: a crop must be ripe. STATE: not in every state of the block. UNSURE: it hangs on something we do not know, so its chance is not shown. */
-    public static final int PLAYER = 1, SILK = 2, SHEARS = 4, TOOL = 8, GROWN = 16, STATE = 32, UNSURE = 64;
+    /** PLAYER: a player must kill it, or for fishing the water must be open. TOOL: a tool other than these. GROWN: a crop must be ripe. STATE: not in every state of the block. UNSURE: it hangs on something we do not know, so its chance is not shown. */
+    public static final int PLAYER = 1, SILK = 2, SHEARS = 4, TOOL = 8, GROWN = 16, STATE = 32, UNSURE = 64, KIND = 128;
 
-    public static final Type<Finds> TYPE = new Type<>(Viewer.id("finds"));
+    /**
+     * What a villager or the wandering trader offers.
+     *
+     * @param who     the profession, or {@link #WANDERER}
+     * @param level   1 to 5, 0 for the wandering trader
+     * @param low     how many of the first thing it wants, at least and (high) at most
+     * @param from    how many of these villagers offer it, 0 to 1, up to (to) if that hangs on where they are from; both 0 if it is not known
+     * @param uses    how often it can be traded before it is sold out, 0 if that is not known
+     * @param with    the flags below together
+     * @param origins the only kinds of villagers that offer it, none for all
+     */
+    public record Trade(Identifier who, int level, List<ItemStack> wants, int low, int high, ItemStack gives, float from, float to, int uses, int with, List<Identifier> origins) {
+        static final StreamCodec<RegistryFriendlyByteBuf, Trade> CODEC = StreamCodec.composite(
+                Identifier.STREAM_CODEC, Trade::who, ByteBufCodecs.VAR_INT, Trade::level, ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), Trade::wants, ByteBufCodecs.VAR_INT, Trade::low,
+                ByteBufCodecs.VAR_INT, Trade::high, ItemStack.STREAM_CODEC, Trade::gives, ByteBufCodecs.FLOAT, Trade::from, ByteBufCodecs.FLOAT, Trade::to, ByteBufCodecs.VAR_INT, Trade::uses, ByteBufCodecs.VAR_INT, Trade::with,
+                Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), Trade::origins, Trade::new);
+        /** ENCHANTED: with enchantments nobody knows before. RANDOM: its colour, potion or effect is not known before. */
+        public static final int ENCHANTED = 1, RANDOM = 2;
+        public static final Identifier WANDERER = Identifier.withDefaultNamespace("wandering_trader");
+    }
+
+    /** The number goes up when what is sent changes: a game with another number is sent nothing instead of something it can not read. */
+    public static final Type<Finds> TYPE = new Type<>(Viewer.id("finds_2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, Finds> STREAM_CODEC = StreamCodec.composite(
-            Ore.CODEC.apply(ByteBufCodecs.list()), Finds::ores, Source.CODEC.apply(ByteBufCodecs.list()), Finds::sources, Finds::new);
+            Ore.CODEC.apply(ByteBufCodecs.list()), Finds::ores, Source.CODEC.apply(ByteBufCodecs.list()), Finds::sources, Trade.CODEC.apply(ByteBufCodecs.list()), Finds::trades, Finds::new);
 
     /** Who wants it when it comes in; set by the client's side, so a server loads none of that. */
     public static Consumer<Finds> listener = f -> {};
@@ -85,7 +114,7 @@ public record Finds(List<Ore> ores, List<Source> sources) implements CustomPacke
 
     /** How many facts are in it, for the log. */
     public int size() {
-        int n = ores.size();
+        int n = ores.size() + trades.size();
         for (Source s : sources) n += s.loot.size();
         return n;
     }
