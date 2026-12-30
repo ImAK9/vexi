@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s, примерно по %s блоков",
   "vexi.size": "Примерно %s блоков в жиле",
   "vexi.in_a_stack": "%s в стопке, их может быть несколько",
+  "vexi.click_inside": "Нажмите, чтобы увидеть всё содержимое",
   "vexi.only_in": "Только в: %s",
   "vexi.only_in_biomes": "Только в биомах: %s",
   "vexi.chance": "Шанс %s",

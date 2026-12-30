@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s、各約%sブロック",
   "vexi.size": "1鉱脈に約%sブロック",
   "vexi.in_a_stack": "1スタックに%s個、複数の場合あり",
+  "vexi.click_inside": "クリックで中身をすべて表示",
   "vexi.only_in": "%sのみ",
   "vexi.only_in_biomes": "%s種のバイオームのみ",
   "vexi.chance": "確率 %s",

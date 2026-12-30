@@ -63,7 +63,7 @@ final class FindTests {
     static Finds finds(GameTestHelper h) {
         if (finds == null) {
             long from = System.nanoTime();
-            finds = Finder.read(h.getLevel().getServer().reloadableRegistries().lookup(), WorldPresets.createNormalWorldDimensions(h.getLevel().registryAccess()).dimensions(), java.util.Map.of());
+            finds = Finder.read(h.getLevel().getServer().reloadableRegistries().lookup(), WorldPresets.createNormalWorldDimensions(h.getLevel().registryAccess()).dimensions(), List.of(), java.util.Map.of(), java.util.Map.of());
             Viewer.LOG.info("Finds: {} ores, {} in all, in {} ms", finds.ores().size(), finds.size(), (System.nanoTime() - from) / 1_000_000);
         }
         return finds;
@@ -281,6 +281,9 @@ final class FindTests {
         check(h, ingot.size() > 15, "few chests with iron");
         same(h, ingot.getFirst().extra().rows().getFirst().name().getString(), "Buried Treasure", "the best chest for iron");
         same(h, ingot.getFirst().extra().rows().getFirst().value().getString(), "99%", "iron in a buried treasure");
+        FindKinds.Inside treasure = java.util.stream.IntStream.range(0, b.size()).mapToObj(i -> FindKinds.inside(b.recipe(i))).filter(i -> i != null && i.id().getPath().equals("chests/buried_treasure")).findFirst().orElseThrow();
+        same(h, treasure.things().getFirst().item().getItem(), Items.HEART_OF_THE_SEA, "the surest thing in a buried treasure");
+        check(h, treasure.things().size() > 8 && treasure.things().stream().anyMatch(t -> t.item().is(Items.IRON_INGOT) && t.chance().equals("99%")), "all of a buried treasure");
         Page rod = pages(h, Items.BLAZE_ROD, "mobs").getFirst();
         same(h, rod.extra().from().title().getString(), "Dropped by Blaze", "where a blaze rod is from");
         same(h, rod.slots().getLast().mark().getString(), "0-1", "how many blaze rods");
@@ -290,6 +293,107 @@ final class FindTests {
         // the other way round: what does a blaze give, what comes of gravel
         check(h, !b.uses(Ask.of(new ItemStack(Items.BLAZE_SPAWN_EGG))).isEmpty(), "a blaze's egg finds no drops");
         check(h, !b.uses(Ask.of(new ItemStack(Items.GRAVEL))).isEmpty(), "gravel finds no flint");
+    }
+
+    /** What a click on a name shows. */
+    private static FindKinds.Inside list(Book b, String id) {
+        return IntStream.range(0, b.size()).mapToObj(i -> FindKinds.inside(b.recipe(i))).filter(i -> i != null && i.id().getPath().equals(id)).findFirst().orElseThrow();
+    }
+
+    /** "Piglin: 2-4 | lines | rows", for the first page. */
+    private static String page(GameTestHelper h, Item item, String kind) {
+        List<Page> all = pages(h, item, kind);
+        check(h, !all.isEmpty(), "nothing about " + item + " in " + kind);
+        Page p = all.getFirst();
+        var mark = p.slots().getLast().mark();
+        return p.extra().from().name().getString() + ": " + (mark == null ? "" : mark.getString()) + " | " + String.join(", ", p.lines().stream().map(net.minecraft.network.chat.Component::getString).toList())
+                + " | " + String.join(", ", p.extra().rows().stream().map(r -> r.name().getString() + " " + r.value().getString()).toList());
+    }
+
+    /** Fishing with and without luck, piglins, brushing and gifts. */
+    static void others(GameTestHelper h) {
+        LootReader r = loot(h);
+        var level = h.getLevel();
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        var hook = new net.minecraft.world.entity.projectile.FishingHook(player, level, 0, 0);
+        check(h, hook.isOpenWaterFishing(), "a new hook is not in open water");
+        Identifier fishing = Identifier.withDefaultNamespace("gameplay/fishing");
+        for (int luck : new int[]{0, 1, 3}) rolled(h, fishing, r.expect(fishing, null, "luck", luck), List.of(), 0, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).withParameter(LootContextParams.TOOL, new ItemStack(Items.FISHING_ROD))
+                .withParameter(LootContextParams.THIS_ENTITY, hook).withLuck(luck).create(LootContextParamSets.FISHING), 20_000);
+        int n = 0;
+        for (Finds.Where w : List.of(Finds.Where.BARTER, Finds.Where.BRUSH, Finds.Where.GIFT)) for (Identifier id : r.tables(w)) {
+            if (r.mentions(id, "/variant")) continue;   // these ask the mob
+            var set = level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id)).getParamSet();
+            var params = new LootParams.Builder(level);
+            if (set.allowed().contains(LootContextParams.THIS_ENTITY)) params.withParameter(LootContextParams.THIS_ENTITY, player);
+            for (var p : set.required()) {
+                if (p == LootContextParams.ORIGIN) params.withParameter(LootContextParams.ORIGIN, Vec3.ZERO);
+                if (p == LootContextParams.TOOL) params.withParameter(LootContextParams.TOOL, new ItemStack(Items.SHEARS));
+                if (p == LootContextParams.TARGET_ENTITY) params.withParameter(LootContextParams.TARGET_ENTITY, player);
+                if (p == LootContextParams.INTERACTING_ENTITY) params.withParameter(LootContextParams.INTERACTING_ENTITY, player);
+            }
+            rolled(h, id, r.expect(id, null, "", 0), List.of(), 0, params.create(set), 4000);
+            n++;
+        }
+        check(h, n > 45, "only " + n + " tables rolled");
+    }
+
+    /** Lets real villagers of every kind make up their offers and compares. */
+    static void trades(GameTestHelper h) {
+        List<Finds.Trade> ours = finds(h).trades();
+        int offers = 0;
+        for (var job : BuiltInRegistries.VILLAGER_PROFESSION.listElements().toList()) {
+            if (job.is(net.minecraft.world.entity.npc.villager.VillagerProfession.CARTOGRAPHER)) continue;   // looks for the place each map leads to
+            for (var type : BuiltInRegistries.VILLAGER_TYPE.listElements().toList()) for (int level = 1; level <= 5; level++) {
+                Identifier who = job.key().identifier(), origin = type.key().identifier();
+                int now = level, times = 60;
+                List<Finds.Trade> can = ours.stream().filter(t -> t.who().equals(who) && t.level() == now && (t.origins().isEmpty() || t.origins().contains(origin))).toList();
+                Map<Finds.Trade, Integer> seen = new HashMap<>();
+                for (int i = 0; i < times; i++) {
+                    var v = new net.minecraft.world.entity.npc.villager.Villager(net.minecraft.world.entity.EntityTypes.VILLAGER, h.getLevel());
+                    v.setVillagerData(v.getVillagerData().withType(type).withProfession(job).withLevel(level));
+                    java.util.Set<Finds.Trade> here = new java.util.HashSet<>();
+                    for (var o : v.getOffers()) {
+                        Finds.Trade t = can.stream().filter(x -> !here.contains(x) && fits(x, o)).findFirst().orElse(null);
+                        check(h, t != null, origin.getPath() + " " + who.getPath() + " " + level + " offers " + o.getResult() + " for " + o.getBaseCostA() + ", which we do not know of: " + can.stream().filter(x -> x.gives().is(o.getResult().getItem())).toList());
+                        here.add(t);
+                        offers++;
+                    }
+                    here.forEach(t -> seen.merge(t, 1, Integer::sum));
+                }
+                for (Finds.Trade t : can) {
+                    double real = seen.getOrDefault(t, 0) / (double) times, spread = Math.sqrt(0.25 / times);
+                    long alike = can.stream().filter(x -> x.gives().getItem() == t.gives().getItem()).count();
+                    if (alike == 1) check(h, real >= t.from() - 5.5 * spread && real <= t.to() + 5.5 * spread, who.getPath() + " " + level + ": " + t.gives() + " from " + real + " of them, we say " + t.from() + " to " + t.to());
+                }
+            }
+        }
+        check(h, offers > 20_000, "only " + offers + " offers");
+        var trader = ours.stream().filter(t -> t.who().equals(Finds.Trade.WANDERER)).toList();
+        check(h, trader.size() > 60, "only " + trader.size() + " offers of the wandering trader");
+        for (int i = 0; i < 200; i++) for (var o : new net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader(net.minecraft.world.entity.EntityTypes.WANDERING_TRADER, h.getLevel()).getOffers())
+            check(h, trader.stream().anyMatch(t -> fits(t, o)), "the wandering trader offers " + o.getResult() + " for " + o.getBaseCostA());
+    }
+
+    private static boolean fits(Finds.Trade t, net.minecraft.world.item.trading.MerchantOffer o) {
+        return o.getResult().is(t.gives().getItem()) && o.getResult().getCount() == t.gives().getCount() && o.getBaseCostA().is(t.wants().getFirst().getItem()) && o.getBaseCostA().getCount() >= t.low() && o.getBaseCostA().getCount() <= t.high()
+                && (t.wants().size() > 1 ? o.getCostB().is(t.wants().get(1).getItem()) && o.getCostB().getCount() == t.wants().get(1).getCount() : o.getCostB().isEmpty());
+    }
+
+    /** What mods add while a table is rolled, in the forms their files have. */
+    static void changes(GameTestHelper h) {
+        List<com.google.gson.JsonObject> all = java.util.stream.Stream.of(
+                "{'type':'occultism:add_item','item':'minecraft:beetroot_seeds','count':2,'condition':{'type':'minecraft:all_of','terms':[{'type':'minecraft:random_chance','chance':0.02},{'type':'minecraft:match_block','blocks':'minecraft:bush'},{'type':'minecraft:inverted','term':{'type':'minecraft:match_tool','predicate':{'items':'#c:tools/shear'}}}]}}",
+                "{'type':'neoforge:add_table','table':'minecraft:chests/igloo_chest','condition':{'type':'neoforge:loot_table_id','loot_table_id':'minecraft:entities/bat'}}",
+                "{'type':'some:swap','item':'minecraft:dirt','condition':{'type':'neoforge:loot_table_id','loot_table_id':'minecraft:entities/cow'}}",
+                "{'type':'some:add_item','item':'minecraft:dirt'}", "{'type':'some:add_item','item':'minecraft:dirt','condition':{'type':'neoforge:loot_table_id'}}"
+        ).map(s -> com.google.gson.JsonParser.parseString(s.replace('\'', '"')).getAsJsonObject()).toList();
+        LootReader r = new LootReader(h.getLevel().getServer().reloadableRegistries().lookup(), all);
+        Finds.Loot seeds = one(h, r.block(Blocks.BUSH), Items.BEETROOT_SEEDS);
+        same(h, percents(seeds).getFirst() + " " + seeds.levels().getFirst().high(), "20 2", "seeds a mod adds to bushes, in thousandths");
+        check(h, r.mob(net.minecraft.world.entity.EntityTypes.BAT).stream().anyMatch(l -> l.item().is(Items.GOLDEN_APPLE)), "a table a mod adds to bats");
+        check(h, r.mob(net.minecraft.world.entity.EntityTypes.COW).stream().noneMatch(l -> l.item().is(Items.DIRT)), "a change nobody knows is shown");
+        same(h, r.unread(), 1, "changes that can not be read");
     }
 
     static void sent(GameTestHelper h) {

@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s, environ %s blocs chacun",
   "vexi.size": "Environ %s blocs par filon",
   "vexi.in_a_stack": "%s dans une pile, il peut y en avoir plusieurs",
+  "vexi.click_inside": "Cliquer pour voir tout le contenu",
   "vexi.only_in": "Seulement dans : %s",
   "vexi.only_in_biomes": "Seulement dans %s biomes",
   "vexi.chance": "%s de chance",
