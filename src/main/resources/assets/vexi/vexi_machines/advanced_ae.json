@@ -3,6 +3,6 @@
     "ae2:speed_card": {"speed": [1.492537, 2.5, 5.0, 25.0], "power": [1.492537, 2.5, 5.0, 25.0]}
   },
   "machines": [
-    {"item": "advanced_ae:reaction_chamber", "tabs": ["advanced_ae:reaction"], "tier": 1, "ticks": 100, "energy": "energy", "unit": "AE", "upgrades": ["ae2:speed_card"]}
+    {"item": "advanced_ae:reaction_chamber", "tabs": ["advanced_ae:react", "advanced_ae:reaction_chamber"], "tier": 1, "ticks": 100, "energy": "energy", "unit": "AE", "upgrades": ["ae2:speed_card"]}
   ]
 }
