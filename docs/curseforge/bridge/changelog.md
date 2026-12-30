@@ -1,16 +1,5 @@
-## 0.2.0
+## 0.2.2
 
-**Added**
-- Fabric version
+First version for Minecraft 1.20.1. Needs Forge and VEXI 0.4.0 or newer.
 
-**Changed**
-- Needs VEXI 0.3.0 or newer
-
-## 0.1.1
-
-**Fixed**
-- Sponge had two pages
-
-## 0.1.0
-
-First version for Minecraft 1.21.1. Needs VEXI and NeoForge 21.1.238 or newer.
+Take JEI out of your pack. With a version older than 15.75 the game does not start.
