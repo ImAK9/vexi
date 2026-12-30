@@ -33,7 +33,8 @@ import java.util.Map;
  */
 public final class ModernIndustrialization {
     public static final String MOD = "modern_industrialization", TWEAKS = "mi_tweaks";
-    private static final String CODE = "aztech.modern_industrialization.", EU = "EU", SMELTING = "minecraft:smelting";
+    private static final String CODE = "aztech.modern_industrialization.", BATCH = "net.swedz.tesseract.neoforge.compat.mi.machine.blockentity.multiblock.multiplied.", EU = "EU", SMELTING = "minecraft:smelting";
+    private static final int LARGE = 20;
     /** What stands before a machine's name in the tabs of its recipes. */
     private static final List<String> TABS = List.of("", "bronze_", "steel_", "steam_", "electric_");
     /** One of these in a steam multiblock makes it as strong as steel. */
@@ -46,8 +47,36 @@ public final class ModernIndustrialization {
      *
      * @param base the power it starts with
      * @param most the most power it can take
+     * @param once how many recipes it does at the same time, each with "cost" of its power: one of Extended Industrialization's large machines
+     * @param tier 0 for the usual one. A large one's is so high that it is only taken if the player picks it
+     * @param build what has to be made for one, or nothing if that is just the machine
      */
-    public record Machine(Item item, @Nullable Component name, long base, long most, boolean steam, boolean multi) {}
+    public record Machine(Item item, @Nullable Component name, long base, long most, boolean steam, boolean multi, int once, float cost, int tier, List<ItemStack> build) {
+        public Machine(Item item, @Nullable Component name, long base, long most, boolean steam, boolean multi) {
+            this(item, name, base, most, steam, multi, 1, 1, 0, List.of());
+        }
+
+        Machine named(Component name) {
+            return new Machine(item, name, base, most, steam, multi, once, cost, tier, build);
+        }
+
+        Machine with(long eu) {
+            return new Machine(item, name, eu, eu, steam, multi, once, cost, tier, build);
+        }
+
+        Machine at(int tier) {
+            return new Machine(item, name, base, most, steam, multi, once, cost, tier, build);
+        }
+
+        boolean large() {
+            return tier > 0;
+        }
+
+        /** What so much power is for all that it does at once. add: what comes on top of it once. */
+        long all(long eu, long add) {
+            return (long) ((float) (eu * once) * cost + (float) add);   // rounded as the mod does it
+        }
+    }
 
     /**
      * What a pack changed.
@@ -85,8 +114,27 @@ public final class ModernIndustrialization {
         return after(m.base, most, eu, total, time);
     }
 
-    /** tier: 1 bronze, 2 steel, 3 with power. */
+    /** The same for a large machine, for all it does at once. No casing changes its power. */
+    static long large(Machine m, Rules rules, long eu, long total, long add) {
+        long all = m.all(total, 0), most = m.all(Math.max(eu - add, m.most), add);
+        if (!rules.steady) return Math.min(all, most);
+        // MI Tweaks looks for the time as if it did just one, and forgets that the upgrades come on top
+        long free = m.most - add, wanted = Math.min(eu > free ? m.most : Math.max(eu, m.base) + add, total), last = -1;
+        long time = 0;
+        for (; time < 600; time++) {
+            long now = after(m.base, m.most, eu, total, time);
+            if (now == wanted || wanted > last && wanted < now) break;
+            last = now;
+        }
+        return Math.min(all, Math.min(Math.max(m.all(m.base, 0), m.all(eu, 0)) + time * all / 600, most));
+    }
+
+    /** tier: 1 bronze, 2 steel, 3 with power, then large ones. */
     public static Work work(Machine m, Rules rules, long eu, long ticks, long add) {
+        if (m.large()) {
+            long all = Math.max(1, m.all(Math.max(1, eu * ticks), 0)), power = Math.max(1, large(m, rules, eu, Math.max(1, eu * ticks), add));
+            return new Work(new ItemStack(m.item), m.name, m.tier, (double) Math.ceilDiv(all, power) / m.once, m.steam ? 0 : (double) all / m.once, m.steam ? "" : EU, m.steam ? steam(Math.max(1, Math.round((double) all / m.once))) : FluidStack.EMPTY, m.build);
+        }
         long total = Math.max(1, eu * ticks), power = Math.max(1, power(m, rules, eu, total, add));
         return new Work(new ItemStack(m.item), m.name, !m.steam ? 3 : m.most > 2 ? 2 : 1, Math.ceilDiv(total, power), m.steam ? 0 : total, m.steam ? "" : EU, m.steam ? steam(total) : FluidStack.EMPTY, List.of());
     }
@@ -135,6 +183,8 @@ public final class ModernIndustrialization {
         private final List<Coil> coils = new ArrayList<>();
         private final List<Voltage> hulls = new ArrayList<>(), hatches = new ArrayList<>();
         private final Rules rules;
+        /** Extended Industrialization's large machines, and those of other mods made the same way. Null without them. */
+        private @Nullable Class<?> large, largeSteam, array;
 
         Mod() throws ReflectiveOperationException {
             Map<Item, Long> found = new LinkedHashMap<>();
@@ -156,6 +206,15 @@ public final class ModernIndustrialization {
             }
             coils.sort(Comparator.comparingLong(Coil::most));
             rules = rules();
+            try {
+                large = code(BATCH + "AbstractMultipliedCraftingMultiblockBlockEntity");
+                largeSteam = code(BATCH + "AbstractSteamMultipliedCraftingMultiblockBlockEntity");
+            } catch (ReflectiveOperationException | LinkageError none) {
+                large = null;   // nobody has such machines, or they are made in another way now
+            }
+            try {
+                array = code("net.swedz.extended_industrialization.machines.blockentity.multiblock.ProcessingArrayBlockEntity");
+            } catch (ReflectiveOperationException | LinkageError none) { /* the same */ }
         }
 
         private Rules rules() {
@@ -195,7 +254,12 @@ public final class ModernIndustrialization {
             for (Block b : BuiltInRegistries.BLOCK) {
                 if (!block.isInstance(b)) continue;
                 try {
-                    Object machine = Look.get(b, "getBlockEntityInstance"), parts = holder.isInstance(machine) ? Look.get(machine, "getCrafterComponent") : null;
+                    Object machine = Look.get(b, "getBlockEntityInstance");
+                    if (large != null && large.isInstance(machine)) {
+                        large(b.asItem(), machine, all, to);
+                        continue;
+                    }
+                    Object parts = holder.isInstance(machine) ? Look.get(machine, "getCrafterComponent") : null;
                     if (!crafter.isInstance(parts)) continue;
                     Object does = Look.get(parts, "getBehavior");
                     if (!(Look.get(does, "recipeType.getId") instanceof ResourceLocation type)) continue;
@@ -209,11 +273,62 @@ public final class ModernIndustrialization {
                 }
             }
             all.forEach((type, machines) -> {
+                if (machines.stream().allMatch(Machine::large)) machines.replaceAll(m -> m.at(m.tier - LARGE + 2));   // there is no smaller one
+                else arrays(machines, to);
+            });
+            all.forEach((type, machines) -> {
                 Work.Worker worker = (recipe, page) -> works(machines, recipe, page);
                 for (String before : TABS) to.add(type.withPrefix(before), worker);
                 if (type.getPath().equals("furnace")) to.add(ResourceLocation.parse(SMELTING), worker);
                 if (type.getPath().equals("blast_furnace")) coilTabs(to, type, worker);
             });
+        }
+
+        /** One that does the same recipe many times at once. With coils there is one for each of them. */
+        private void large(Item item, Object machine, Map<ResourceLocation, List<Machine>> all, Machines.Files to) {
+            if (array != null && array.isInstance(machine)) {
+                if (Look.get(machine, "getRecipeType") == null) arrays.add(new Large(item, machine));
+                return;
+            }
+            if (!(Look.get(machine, "getRecipeType.getId") instanceof ResourceLocation type)) return;
+            boolean steam = largeSteam.isInstance(machine);
+            long base = number(machine, "getBaseRecipeEu"), most = number(machine, "getBaseMaxRecipeEu");
+            List<Machine> made = new ArrayList<>();
+            if (Look.get(machine, "getTiers") instanceof List<?> tiers) for (Object t : tiers) {
+                Component name = new ItemStack(item).getHoverName().copy().append(" (").append(Look.get(t, "getDisplayName") instanceof Component c ? c : Component.empty()).append(")");
+                made.add(new Machine(item, name, base, most, steam, true, (int) number(t, "batchSize"), part(Look.number(t, "euCostMultiplier")), LARGE + 1 + made.size(), List.of()));
+            } else made.add(new Machine(item, null, base, most, steam, true, (int) number(machine, "getMaxMultiplier"), part(Look.number(machine, "getEuCostTransformer.percentage.get")), steam ? LARGE : LARGE + 1, List.of()));
+            if (made.isEmpty()) return;   // no coils
+            if (made.stream().anyMatch(m -> m.once < 1)) throw new IllegalStateException("it does nothing at once");
+            all.computeIfAbsent(type, k -> new ArrayList<>()).addAll(made);
+            List<Upgrade> fit = fit(made.getFirst(), machine);
+            if (!fit.isEmpty()) to.fit(item, new Upgrade.Slots(0, fit));
+        }
+
+        private static float part(double cost) {
+            if (!(cost > 0) || Double.isInfinite(cost)) throw new IllegalStateException("it does not say what it costs");
+            return (float) cost;
+        }
+
+        private record Large(Item item, Object machine) {}
+
+        private final List<Large> arrays = new ArrayList<>();
+
+        /** A processing array holds up to 64 of an electric machine and does what they do. */
+        private void arrays(List<Machine> machines, Machines.Files to) {
+            Machine one = machines.stream().filter(m -> !m.steam && !m.multi && !m.large()).findFirst().orElse(null);
+            if (one != null) for (Large a : arrays) try {
+                long base = number(a.machine, "getBaseRecipeEu"), most = number(a.machine, "getBaseMaxRecipeEu");
+                float cost = part(Look.number(a.machine, "getEuCostTransformer.percentage.get"));
+                int sizes = Look.get(a.machine, "activeShape.shapeTemplates") instanceof Object[] shapes ? shapes.length : 0, n = 8;
+                for (int i = 0; i < sizes; i++, n *= 2)
+                    machines.add(new Machine(a.item, new ItemStack(a.item).getHoverName().copy().append(" (" + n + "x)"), base, most, false, true, n, cost, LARGE + 10 + i, List.of(new ItemStack(a.item), new ItemStack(one.item, n))));
+                if (!(Look.get(code("net.swedz.extended_industrialization.EI").getMethod("config").invoke(null), "allowUpgradesInProcessingArray") instanceof Boolean may) || may)
+                    to.fit(a.item, new Upgrade.Slots(0, fit(machines.getLast(), a.machine)));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                machines.removeIf(m -> m.item == a.item);
+                Viewer.LOG.warn("{} can not say how fast it is", BuiltInRegistries.ITEM.getKey(a.item), e);
+            }
         }
 
         private void coilTabs(Machines.Files to, ResourceLocation type, Work.Worker worker) {
@@ -231,7 +346,7 @@ public final class ModernIndustrialization {
                 if (m.multi && m.most == 2) BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(STEEL)).ifPresent(i -> all.add(Upgrade.of(i, 1).in("hatch")));
                 return all;
             }
-            for (Voltage v : m.multi ? hatches : hulls) all.add(Upgrade.of(v.item, 1).in("casing"));
+            if (!m.large()) for (Voltage v : m.multi ? hatches : hulls) all.add(Upgrade.of(v.item, 1).in("casing"));
             if (has(machine.getClass())) adds.forEach((item, n) -> all.add(Upgrade.of(item, n > 1_000_000 ? 1 : new ItemStack(item).getMaxStackSize()).in("upgrade")));
             return all;
         }
@@ -260,7 +375,7 @@ public final class ModernIndustrialization {
         /** The electric blast furnace needs a coil that is good enough. */
         private Machine named(Machine m, double eu) {
             if (!BuiltInRegistries.ITEM.getKey(m.item).getPath().equals("electric_blast_furnace")) return m;
-            for (Coil c : coils) if (eu <= c.most) return new Machine(m.item, new ItemStack(m.item).getHoverName().copy().append(" (").append(c.name).append(")"), m.base, m.most, m.steam, m.multi);
+            for (Coil c : coils) if (eu <= c.most) return m.named(new ItemStack(m.item).getHoverName().copy().append(" (").append(c.name).append(")"));
             return m;
         }
 
@@ -273,7 +388,7 @@ public final class ModernIndustrialization {
                     Item i = e.getKey().item().getItem();
                     add += adds.getOrDefault(i, 0L) * e.getValue();
                     for (Voltage v : m.multi ? hatches : hulls) if (v.item == i) by = new Rules(rules.steady, v.most);
-                    if (m.steam) now = new Machine(m.item, m.name, 4, 4, true, m.multi);
+                    if (m.steam) now = m.with(4);
                 }
                 return ModernIndustrialization.work(now, by, eu, ticks, add);
             });

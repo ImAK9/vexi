@@ -732,6 +732,16 @@ final class FactoryTests {
         same(h, ModernIndustrialization.power(electric, plain, 64, 12800, 0) + " " + ModernIndustrialization.power(electric, steady, 64, 12800, 0) + " " + ModernIndustrialization.power(electric, steady, 64, 12800, 64), "64 64 96", "more than it can take without upgrades");
         Work w = ModernIndustrialization.work(bronze, plain, 2, 200, 0), e = ModernIndustrialization.work(electric, plain, 2, 200, 0);
         same(h, w.tier() + " " + n(w.ticks()) + " " + n(w.energy()) + w.unit() + ", " + e.tier() + " " + n(e.ticks()) + " " + n(e.energy()) + e.unit(), "1 200 0, 3 13 400EU", "with steam and with power");
+        // Extended Industrialization's large ones, with the numbers its real machines gave
+        var array = new ModernIndustrialization.Machine(Items.LOOM, null, 8, 32, false, true, 64, 1, 13, List.of());
+        var furnace = new ModernIndustrialization.Machine(Items.LOOM, null, 8, 32, false, true, 16, 0.75F, 5, List.of());
+        all.clear();
+        for (long add : new long[]{0, 6, 160, 999_999_999}) for (var rules : List.of(plain, steady)) {
+            Work many = ModernIndustrialization.work(array, rules, 8, 200, add), smelt = ModernIndustrialization.work(furnace, rules, 2, 200, add);
+            all.add(n(many.ticks() * 64) + "/" + n(smelt.ticks() * 16));
+            same(h, n(many.energy()) + " " + n(smelt.energy()), "1600 300", "the power for each");
+        }
+        same(h, all, List.of("50/13", "200/50", "50/13", "100/29", "47/9", "50/13", "1/1", "50/13"), "many at once: warm, and always at its base, with more and more upgrades");
     }
 
     /** Recipes of other mods, as far as our files ask for their numbers. */

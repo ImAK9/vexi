@@ -130,6 +130,7 @@ VEXI knows these machines, with the upgrades that fit into them:
 
 - **Mekanism**: machines and factories up to the crystallizer
 - **Modern Industrialization**: all machines, and the efficiency settings of MI Tweaks
+- **Extended Industrialization**: all machines with recipes, the large furnaces and macerators and the processing array too
 - **Applied Energistics**: inscriber
 - **ExtendedAE**: circuit cutter, crystal assembler, extended inscriber
 - **Advanced AE**: reaction chamber
