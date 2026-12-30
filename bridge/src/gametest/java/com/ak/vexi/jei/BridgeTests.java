@@ -31,7 +31,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -267,8 +266,8 @@ public final class BridgeTests {
         Source.Found anvil = jei.source.find(Ask.of(items.get(0)), false, book).stream().filter(f -> f.id().getPath().equals("anvil")).findFirst().orElse(null);
         check(h, anvil != null && anvil.count() > 0 && anvil.stations().getFirst().is(Items.ANVIL), "an iron pickaxe is mended in an anvil: " + anvil);
         Source.Found compost = jei.source.find(Ask.of(items.get(2)), true, book).stream().filter(f -> f.id().getPath().equals("compostable") || f.id().getPath().equals("composting")).findFirst().orElse(null);
-        check(h, compost != null && compost.count() == 1 && compost.stations().getFirst().is(Items.COMPOSTER), "bread goes into a composter: " + compost);
-        check(h, compost.recipe().apply(0) != null, "its page can be laid out");
+        check(h, compost == null, "JEI's composter beside VEXI's own: " + compost);
+        check(h, book.uses(Ask.of(items.get(2))).stream().anyMatch(t -> t.kind().id().getPath().equals("compostable")), "bread goes into no composter");
     }
 
     /** The stand-in does not work out the anvil's recipes before someone looks one up; every item of the game must still give what it gave. */
@@ -373,6 +372,7 @@ public final class BridgeTests {
         List<RecipeHolder<CraftingRecipe>> game = crafting(h).stream().filter(r -> r.value() instanceof ShapedRecipe).toList(), many = new ArrayList<>(game);
         for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
+        jei.sorted();
         for (int round = 0; round < 3; round++) {
             long a = System.nanoTime();
             var one = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");

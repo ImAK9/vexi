@@ -7,7 +7,6 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Known;
-import com.ak.vexi.book.Places;
 import com.ak.vexi.api.client.Filler;
 import com.ak.vexi.api.client.Source;
 import com.ak.vexi.api.client.Vexi;
@@ -44,7 +43,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -156,6 +154,11 @@ final class JeiSource implements Source {
         return focuses.isEmpty() ? List.of() : find(focuses, book);
     }
 
+    /** VEXI has its own pages for the composter, JEI's say the same. */
+    private static boolean composts(RecipeType<?> type, Set<ResourceLocation> ours) {
+        return type.equals(RecipeTypes.COMPOSTING) && ours.contains(type.getUid());
+    }
+
     private static List<RecipeIngredientRole> roles(boolean uses) {
         return uses ? List.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.CATALYST) : List.of(RecipeIngredientRole.OUTPUT);
     }
@@ -168,7 +171,7 @@ final class JeiSource implements Source {
         List<Found> all = new ArrayList<>(), last = new ArrayList<>();
         Set<IRecipeCategory<?>> visible = Set.copyOf(tabs(focuses, false));
         tabs(focuses, true).forEach(c -> {
-            if (c.getRecipeType().equals(RecipeTypes.FUELING)) return;   // VEXI has all of it
+            if (c.getRecipeType().equals(RecipeTypes.FUELING) || composts(c.getRecipeType(), ours)) return;   // VEXI has all of it
             try {
                 boolean known = ours.contains(c.getRecipeType().getUid());
                 if (!known && !visible.contains(c)) return;
@@ -376,7 +379,7 @@ final class JeiSource implements Source {
         IFocusGroup none = jei.focuses.getEmptyFocusGroup();
         List<Found> all = new ArrayList<>();
         for (RecipeType<?> type : types) {
-            if (type.equals(RecipeTypes.FUELING)) continue;
+            if (type.equals(RecipeTypes.FUELING) || composts(type, ours)) continue;
             jei.recipes.createRecipeCategoryLookup().limitTypes(List.of(type)).includeHidden().get().forEach(c -> {
                 boolean known = ours.contains(type.getUid());
                 if (known) all.add(joined(c, visible.contains(c), book, List.of(), none));
