@@ -1,0 +1,16 @@
+{
+  "machines": [
+    {"item": "immersiveengineering:crusher", "tabs": ["immersiveengineering:crusher"], "ticks": "getTotalProcessTime", "speed": 5, "whole": true, "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:metal_press", "tabs": ["immersiveengineering:metal_press"], "ticks": 37, "energy": "getTotalProcessEnergy",
+     "keeps": ["immersiveengineering:mold_plate", "immersiveengineering:mold_gear", "immersiveengineering:mold_rod", "immersiveengineering:mold_bullet_casing", "immersiveengineering:mold_wire", "immersiveengineering:mold_packing_4", "immersiveengineering:mold_packing_9", "immersiveengineering:mold_unpacking"]},
+    {"item": "immersiveengineering:bottling_machine", "tabs": ["immersiveengineering:bottling_machine"], "ticks": 37, "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:squeezer", "tabs": ["immersiveengineering:squeezer"], "ticks": "getTotalProcessTime", "at_once": 8, "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:fermenter", "tabs": ["immersiveengineering:fermenter"], "ticks": "getTotalProcessTime", "at_once": 8, "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:sawmill", "tabs": ["immersiveengineering:sawmill"], "ticks": "getTotalProcessTime", "at_once": 6, "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:arc_furnace", "tabs": ["immersiveengineering:arc_furnace", "immersiveengineering:arc_recycling"], "ticks": "getTotalProcessTime", "at_once": 12, "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:refinery", "tabs": ["immersiveengineering:refinery"], "ticks": "getTotalProcessTime", "energy": "getTotalProcessEnergy"},
+    {"item": "immersiveengineering:alloy_smelter", "tabs": ["immersiveengineering:alloy"], "ticks": "time", "power": 0},
+    {"item": "immersiveengineering:coke_oven", "tabs": ["immersiveengineering:coke_oven"], "ticks": "time", "power": 0},
+    {"item": "immersiveengineering:blast_furnace", "tabs": ["immersiveengineering:blast_furnace"], "ticks": "time", "power": 0}
+  ]
+}

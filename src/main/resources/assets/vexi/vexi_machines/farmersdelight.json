@@ -1,0 +1,5 @@
+{
+  "machines": [
+    {"item": "farmersdelight:cooking_pot", "tabs": ["farmersdelight:cooking"], "ticks": "cookTime", "power": 0}
+  ]
+}

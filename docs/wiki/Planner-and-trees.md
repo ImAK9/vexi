@@ -93,6 +93,7 @@ For a machine:
 | `ticks` | Time for one recipe. Leave it out to use the time on the page. |
 | `speed` | How many times as fast it is, 1 if you leave it out |
 | `at_once` | How many recipes it does at the same time |
+| `whole` | `true` if the time is rounded up to whole ticks, upgrades included |
 | `power`, `unit` | What the whole machine uses each tick. Use 0 if it needs none, and leave it out if you don't know. |
 | `energy` | What one recipe uses in total, instead of `power` |
 | `fluid`, `amount` | A fluid it runs on, and how much each tick in mB |
@@ -107,6 +108,7 @@ For an upgrade:
 |---|---|
 | `most` | How many fit into one machine |
 | `speed`, `power` | How many times as fast it is, and how many times the power it uses each tick, with all of them in |
+| `at_once` | How many times as many recipes it does at the same time, for the same power |
 | `even` | `true` if every one adds the same amount |
 | `place` | Any name. Only one kind of upgrade with the same name fits into a machine. |
 
@@ -124,7 +126,17 @@ Items of mods that aren't installed are skipped, so one file can cover several m
 
 ## What VEXI already knows
 
-VEXI knows Mekanism's machines and factories up to the crystallizer, and the inscriber of Applied Energistics. If you support VEXI yourself, your numbers are used instead of ours. A resource pack beats both, so packs that change a mod's config can fix the numbers. For each machine the order is:
+VEXI knows these machines, with the upgrades that fit into them:
+
+- **Mekanism**: machines and factories up to the crystallizer
+- **Applied Energistics**: inscriber
+- **Powah**: energizing rods
+- **Immersive Engineering**: crusher, metal press, bottling machine, squeezer, fermenter, sawmill, arc furnace, refinery, kiln, coke oven, blast furnace
+- **Farmer's Delight**: cooking pot
+
+If a mod changes and VEXI can't find a number any more, that machine is shown without a count.
+
+If you support VEXI yourself, your numbers are used instead of ours. A resource pack beats both, so packs that change a mod's config can fix the numbers. For each machine the order is:
 
 1. a resource pack's file
 2. a mod's file
