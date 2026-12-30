@@ -19,6 +19,7 @@ final class Tests {
 
     static {
         add("loads_before_a_world", EarlyTests::classes);
+        add("saves_the_newest", EarlyTests::saves);
         add("long_lines_fit", FitTests::fits);
         add("text_apart", FitTests::apart);
         add("long_lines_are_caught", FitTests::caught);
