@@ -404,6 +404,7 @@ final class FactoryTests {
                 if (a != b) edges.add(new int[]{Math.min(a, b), Math.max(a, b)});
             }
             if (k % 3 == 0 && n > 2) edges.add(new int[]{n - 1, 0});
+            var told = nodes.stream().filter(i -> i % 5 == 0 && edges.stream().noneMatch(e -> nodes.get(e[0]).equals(i))).toList();   // with words behind them
             Flow<Integer, int[]> flow = new Flow<>(nodes, edges, e -> nodes.get(e[0]), e -> nodes.get(e[1]), new Flow.Look<>() {
                 @Override
                 public int width(Integer i) {
@@ -422,15 +423,22 @@ final class FactoryTests {
 
                 @Override
                 public int column(Integer i) {
-                    return 0;
+                    return told.contains(i) ? 1 : 0;
                 }
 
                 @Override
                 public int band(Integer i) {
                     return i % 5 == 0 ? 1 : 0;
                 }
+
+                @Override
+                public int words(Integer i) {
+                    return told.contains(i) ? 20 : 0;
+                }
             });
             clear(h, flow, "random " + k, n);
+            for (var a : flow.boxes) if (told.contains(a.of)) for (var b : flow.boxes)
+                check(h, b.column >= a.column || b.column < a.column - 2 || b.y >= a.y + a.h / 2 + 10 || b.y + b.h <= a.y + a.h / 2 - 10, "the words behind " + a.of + " lie on " + b.of + " in " + k);
             same(h, flow.wires.size() + flow.back.size(), edges.size(), "lines of " + k);
             check(h, k % 3 == 0 || flow.back.isEmpty(), "a line back without a circle");
         }

@@ -101,6 +101,11 @@ final class FactoryView {
                 public int band(Factory.Line l) {
                     return l.support ? 1 : 0;
                 }
+
+                @Override
+                public int words(Factory.Line l) {
+                    return runs(l) ? 10 * behind(l).size() : 0;
+                }
             });
             if (made.back.isEmpty() || round > 0) {
                 flow = made;
