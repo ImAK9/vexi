@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s, każda ok. %s bloków",
   "vexi.size": "Ok. %s bloków w żyle",
   "vexi.in_a_stack": "%s w stosie, może być ich kilka",
+  "vexi.click_inside": "Kliknij, aby zobaczyć całą zawartość",
   "vexi.only_in": "Tylko w: %s",
   "vexi.only_in_biomes": "Tylko w biomach: %s",
   "vexi.chance": "Szansa: %s",

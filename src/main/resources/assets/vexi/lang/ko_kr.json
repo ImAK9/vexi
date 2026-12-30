@@ -282,6 +282,7 @@
   "vexi.vein_size": "%s, 각각 약 %s블록",
   "vexi.size": "광맥당 약 %s블록",
   "vexi.in_a_stack": "한 묶음에 %s개, 여러 묶음일 수 있음",
+  "vexi.click_inside": "클릭하면 내용물 전체 보기",
   "vexi.only_in": "%s에서만",
   "vexi.only_in_biomes": "%s종 생물 군계에서만",
   "vexi.chance": "확률 %s",
