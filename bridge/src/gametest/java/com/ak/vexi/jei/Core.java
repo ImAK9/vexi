@@ -66,7 +66,6 @@ import net.mezzdev.config.api.sorting.ISortingConfig;
 import net.mezzdev.config.api.sorting.ISortingSnapshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -75,7 +74,6 @@ import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.FireworkRocketRecipe;
 import net.minecraft.world.item.crafting.FireworkStarFadeRecipe;
@@ -307,6 +305,13 @@ final class Core {
         transfers = new RecipeTransferRegistration(stacks, new RecipeTransferHandlerHelper(stacks, ingredients, crafting, server), helpers, server);
         screens = new GuiHandlerRegistration(helpers, ingredients);
         ready();
+    }
+
+    /** Waits until all recipes are sorted in, which the game does in small pieces after a world is joined. */
+    void sorted() {
+        long from = System.nanoTime();
+        recipes.createRecipeCategoryLookup().limitFocus(List.of(focuses.createFocus(RecipeIngredientRole.OUTPUT, VanillaTypes.ITEM_STACK, new ItemStack(Items.PISTON)))).get().findAny();
+        com.ak.vexi.Viewer.LOG.info("Sorted in after {} ms", (System.nanoTime() - from) / 1e6);
     }
 
     void ready() {

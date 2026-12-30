@@ -1,6 +1,7 @@
 package mezz.jei.neoforge;
 
 import com.ak.vexi.standin.Keys;
+import com.ak.vexi.standin.Tabs;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.constants.ModIds;
 import mezz.jei.common.Internal;
@@ -25,7 +26,11 @@ import mezz.jei.neoforge.startup.ForgePluginFinder;
 import mezz.jei.neoforge.startup.StartEventObserver;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.neoforged.neoforge.client.CreativeModeTabSearchRegistry;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
@@ -54,6 +59,14 @@ public class JustEnoughItemsClient {
 
     public void register() {
         Internal.setKeyMappings(Keys.make());
+        Tabs.search = (trees, registries) -> {
+            for (CreativeModeTab tab : CreativeModeTabs.allTabs()) {
+                if (!tab.hasSearchBar()) continue;
+                List<ItemStack> in = List.copyOf(tab.getDisplayItems());
+                trees.updateCreativeTooltips(registries, in, CreativeModeTabSearchRegistry.getNameSearchKey(tab));
+                trees.updateCreativeTags(in, CreativeModeTabSearchRegistry.getTagSearchKey(tab));
+            }
+        };
         events.register(RegisterClientReloadListenersEvent.class, e -> e.registerReloadListener((ResourceManagerReloadListener) JeiGuiColors::onResourceManagerReload));
         events.register(RegisterClientTooltipComponentFactoriesEvent.class, e -> {
             e.register(IngredientTooltipComponent.class, Function.identity());
