@@ -102,7 +102,9 @@ public final class FindKinds {
             }
         }
         if (o.veins() > 0) {
-            Component veins = o.veins() < 0.95F ? Component.translatable("vexi.vein_in", String.valueOf(Math.round(1 / o.veins()))) : Component.translatable("vexi.veins", o.veins() < 10 ? number(o.veins()) : String.valueOf(Math.round(o.veins())));
+            int apart = Math.round(1 / o.veins());
+            String many = o.veins() < 10 ? number(o.veins()) : String.valueOf(Math.round(o.veins()));
+            Component veins = apart > 1 ? Component.translatable("vexi.vein_in", String.valueOf(apart)) : o.veins() < 1 || many.equals("1") ? Component.translatable("vexi.vein") : Component.translatable("vexi.veins", many);
             lines.add(o.size() < 1 ? veins : Component.translatable("vexi.vein_size", veins, String.valueOf(Math.round(o.size()))));
         } else if (o.size() >= 1) lines.add(Component.translatable("vexi.size", String.valueOf(Math.round(o.size()))));
         List<Component> biomes = o.biomes().stream().map(FindKinds::biome).toList();

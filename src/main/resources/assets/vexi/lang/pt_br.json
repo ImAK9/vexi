@@ -323,6 +323,7 @@
   "vexi.only_mountains": "Só as montanhas são tão altas",
   "vexi.height": "Y %s",
   "vexi.veins": "Até %s veios por chunk",
+  "vexi.vein": "Até 1 veio por chunk",
   "vexi.vein_in": "1 veio a cada %s chunks",
   "vexi.vein_size": "%s, cerca de %s blocos cada",
   "vexi.size": "Cerca de %s blocos por veio",

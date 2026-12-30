@@ -323,6 +323,7 @@
   "vexi.only_mountains": "Так высоко только в горах",
   "vexi.height": "Y %s",
   "vexi.veins": "До %s жил на чанк",
+  "vexi.vein": "До 1 жилы на чанк",
   "vexi.vein_in": "1 жила на %s чанков",
   "vexi.vein_size": "%s, примерно по %s блоков",
   "vexi.size": "Примерно %s блоков в жиле",

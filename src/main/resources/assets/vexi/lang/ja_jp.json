@@ -323,6 +323,7 @@
   "vexi.only_mountains": "この高さは山だけ",
   "vexi.height": "Y %s",
   "vexi.veins": "1チャンクに最大%s鉱脈",
+  "vexi.vein": "1チャンクに最大1鉱脈",
   "vexi.vein_in": "%sチャンクに1鉱脈",
   "vexi.vein_size": "%s、各約%sブロック",
   "vexi.size": "1鉱脈に約%sブロック",
