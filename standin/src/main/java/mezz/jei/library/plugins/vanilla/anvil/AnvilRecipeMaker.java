@@ -109,7 +109,10 @@ public final class AnvilRecipeMaker {
 
 		private Known known(AnvilRecipeMaker maker) {
 			if (known == null) {
-				List<ItemStack> items = maker.ingredientManager.getAllItemStacks().stream().filter(ItemStack::isEnchantable).toList();
+				// some mods list a tool twice, empty and charged: one for the anvil
+				Map<Object, ItemStack> once = new LinkedHashMap<>();
+				maker.ingredientManager.getAllItemStacks().stream().filter(ItemStack::isEnchantable).forEach(i -> once.putIfAbsent(uid(i), i));
+				List<ItemStack> items = List.copyOf(once.values());
 				List<IJeiAnvilRecipe> repairs = maker.getRepairRecipes().toList();
 				List<EnchantmentData> enchantments = enchantments();
 				known = new Known(

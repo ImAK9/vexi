@@ -840,7 +840,7 @@ final class RecipeScreen extends Screen {
 
     /** Where a recipe's name begins and how wide it is, with the block of its job before it. */
     private int[] nameAt(Shown s) {
-        int job = s.job == null ? 0 : 19, w = Math.min(font.width(plain(s.name)), wide - 24 - job);
+        int job = s.job == null ? 0 : 19, w = Math.min(font.width(Thing.plain(s.name)), wide - 24 - job);
         return new int[]{left + (wide - w + job) / 2, w};
     }
 
@@ -857,7 +857,7 @@ final class RecipeScreen extends Screen {
     private void name(GuiGraphicsExtractor g, Shown s, int mx, int my) {
         int[] at = nameAt(s);
         boolean on = onName(s, mx, my);
-        Draw.line(g, font, plain(s.name), at[0], s.from(), at[1], on ? 0xFF000000 : Draw.TEXT);
+        Draw.line(g, font, Thing.plain(s.name), at[0], s.from(), at[1], on ? 0xFF000000 : Draw.TEXT);
         if (s.opens()) g.fill(at[0], s.from() + 9, at[0] + at[1], s.from() + 10, on ? 0xFF000000 : Draw.MID);
         if (on && ViewerClient.OVERLAY.saved().hints) g.setTooltipForNextFrame(font, Component.translatable("vexi.click_inside"), mx, my);
         if (s.job == null) return;
@@ -887,7 +887,7 @@ final class RecipeScreen extends Screen {
             Tab on = tabs.get(look.tab);
             Component name = look.kind != null ? look.kind.title() : look.topic != null && !look.topic.both() && look.topic.title() != null ? look.topic.title() : tabFrom[look.tab] != null ? tabFrom[look.tab]
                     : on.kind != null || on.stations.isEmpty() ? on.title : on.stations.getFirst().getHoverName();
-            line(g, name, Math.max(left + 8, left + (wide - font.width(plain(name))) / 2), top + 7, Draw.TEXT);
+            line(g, name, Math.max(left + 8, left + (wide - font.width(Thing.plain(name))) / 2), top + 7, Draw.TEXT);
             return;
         }
         g.fill(left + 7, top + NAMED - 3, left + wide - 7, top + NAMED - 2, Draw.LINE);   // sets the thing apart from its recipes
@@ -955,17 +955,7 @@ final class RecipeScreen extends Screen {
     }
 
     private void line(GuiGraphicsExtractor g, Component text, int x, int y, int colour) {
-        Draw.line(g, font, plain(text), x, y, left + wide - 8 - x, colour);
-    }
-
-    /** Without colours of its own: names are often bright, made for dark tooltips, and can not be read on the light window. */
-    private static Component plain(Component text) {
-        net.minecraft.network.chat.MutableComponent out = Component.empty();
-        text.visitUnbounded((style, part) -> {
-            out.append(Component.literal(part.replaceAll("\u00a7[0-9a-fA-F]", "")).withStyle(style.withColor((net.minecraft.network.chat.TextColor) null)));
-            return java.util.Optional.empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
-        return out;
+        Draw.line(g, font, Thing.plain(text), x, y, left + wide - 8 - x, colour);
     }
 
     private void recipe(GuiGraphicsExtractor g, Shown s, int mx, int my, long now) {
@@ -1048,7 +1038,8 @@ final class RecipeScreen extends Screen {
             if (first) g.nextStratum();   // over the items
             first = false;
             int in = slot.big() ? 5 : 1;
-            Draw.many(g, s.x + slot.x() + in, s.y + slot.y() + in - (slot.mark() != null || slot.count() > 1 ? 10 : 0));   // a number has the lower corner
+            int off = slot.mark() != null || slot.count() > 1 ? 12 : 1;   // a number has the lower corner: as far from it as can be
+            Draw.many(g, s.x + slot.x() + in - off, s.y + slot.y() + in - off);
         }
     }
 

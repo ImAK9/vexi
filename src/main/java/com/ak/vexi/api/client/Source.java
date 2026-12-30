@@ -69,9 +69,13 @@ public interface Source {
 
     /**
      * One recipe. page is a normal page. If live is set it draws itself, and the page only gives the size. plus is its + button, or null. holds gives the
-     * slots of a live recipe so recipe trees can use it, their positions don't matter.
+     * slots of a live recipe so recipe trees can use it, their positions don't matter. recipe is the recipe itself, for whoever knows its machines.
      */
-    record Made(Page page, @Nullable Live live, @Nullable Plus plus, @Nullable Supplier<@Nullable Page> holds) {
+    record Made(Page page, @Nullable Live live, @Nullable Plus plus, @Nullable Supplier<@Nullable Page> holds, @Nullable Object recipe) {
+        public Made(Page page, @Nullable Live live, @Nullable Plus plus, @Nullable Supplier<@Nullable Page> holds) {
+            this(page, live, plus, holds, null);
+        }
+
         public static Made of(Page page) {
             return new Made(page, null, null, null);
         }
@@ -81,11 +85,15 @@ public interface Source {
         }
 
         public Made with(Plus plus) {
-            return new Made(page, live, plus, holds);
+            return new Made(page, live, plus, holds, recipe);
         }
 
         public Made holding(Supplier<@Nullable Page> holds) {
-            return new Made(page, live, plus, holds);
+            return new Made(page, live, plus, holds, recipe);
+        }
+
+        public Made showing(Object recipe) {
+            return new Made(page, live, plus, holds, recipe);
         }
 
         /** What goes in and out, or null if it's not known. */

@@ -29,6 +29,108 @@ Players see this in the recipe window too. The power goes under the time if ever
 
 You can also set this for vanilla tabs and other mods. If two plugins do it, the last one wins.
 
+If your machine does recipes of vanilla or another mod, like a powered furnace, use `addMachines` instead. It adds your machine and keeps the ones that are already there:
+
+<!-- code: machines -->
+```java
+recipes.addMachines(Identifier.withDefaultNamespace("smelting"), (recipe, page) -> List.of(
+        new Work(new ItemStack(Items.MAGMA_BLOCK), null, 1, page.ticks() / 2.0, 1000, "FE", FluidStack.EMPTY, List.of())));
+```
+
+## Upgrades
+
+If your machines take upgrades, tell VEXI which ones fit. Players then get + and - buttons where they pick the machine, and the planner counts the speed, the power and what the upgrades cost.
+
+<!-- code: upgrades -->
+```java
+recipes.addUpgrades(Items.PISTON,
+        Upgrade.of(Items.SUGAR, 8, 10, 100),            // 8 fit in: 10 times as fast, for 100 times the power
+        Upgrade.even(Items.SLIME_BALL, 4, 1, 0.5));     // 4 fit in: half the power, a bit less with each
+```
+
+The numbers are for all of them together. With `of`, every upgrade helps by the same factor. With `even`, every one adds the same amount.
+
+If your upgrades work differently, use your own formula. `work.with(speed, power)` takes how many times as fast it is and how many times the power it uses each tick:
+
+<!-- code: formula -->
+```java
+recipes.addUpgrades(Items.STICKY_PISTON, 4,             // 4 slots for all upgrades together
+        Upgrade.of(Items.SUGAR, 4, (work, count) -> work.with(1 + count, 1 + count * count)));
+```
+
+You only need this once for each machine, it counts in all its tabs. Upgrades that give more items aren't supported yet.
+
+## Without code
+
+All of this works with a file too, in a mod or a resource pack: `assets/<your mod>/vexi_machines/<any name>.json`
+
+```json
+{
+  "upgrades": {
+    "example:speed_upgrade": {"most": 8, "speed": 10, "power": 100},
+    "example:energy_upgrade": {"most": 8, "power": 0.1}
+  },
+  "machines": [
+    {
+      "item": "example:crusher",
+      "tabs": ["example:crushing"],
+      "tier": 1,
+      "ticks": 200,
+      "power": 50,
+      "unit": "FE",
+      "upgrades": ["example:speed_upgrade", "example:energy_upgrade"]
+    }
+  ]
+}
+```
+
+For a machine:
+
+| Value | What it is |
+|---|---|
+| `item` | The machine |
+| `tabs` | The ids of the tabs it works in |
+| `ticks` | Time for one recipe. Leave it out to use the time on the page. |
+| `speed` | How many times as fast it is, 1 if you leave it out |
+| `at_once` | How many recipes it does at the same time |
+| `power`, `unit` | What the whole machine uses each tick. Use 0 if it needs none, and leave it out if you don't know. |
+| `energy` | What one recipe uses in total, instead of `power` |
+| `fluid`, `amount` | A fluid it runs on, and how much each tick in mB |
+| `tier` | Same as in `Work` |
+| `name` | A different name for the machine |
+| `keeps` | Items it doesn't use up, like molds, if your JEI page doesn't say so |
+| `upgrades`, `slots` | What fits in, and how many in total if they share the slots |
+
+For an upgrade:
+
+| Value | What it is |
+|---|---|
+| `most` | How many fit into one machine |
+| `speed`, `power` | How many times as fast it is, and how many times the power it uses each tick, with all of them in |
+| `even` | `true` if every one adds the same amount |
+| `place` | Any name. Only one kind of upgrade with the same name fits into a machine. |
+
+If your upgrades don't follow a formula, write a list with one number for each: `"speed": [1.5, 2.5, 5, 10]`.
+
+If the time or power is different for each recipe, write the name of the field or method in your recipe class instead of a number. Dots go deeper:
+
+```json
+{"item": "example:crusher", "tabs": ["example:crushing"], "ticks": "duration", "energy": "cost.energy"}
+```
+
+This works for recipes the game loads and for JEI pages.
+
+Items of mods that aren't installed are skipped, so one file can cover several mods.
+
+## What VEXI already knows
+
+VEXI knows Mekanism's machines and factories up to the crystallizer, the inscriber of Applied Energistics, and the machines of Modern Industrialization with their upgrades. It also follows the efficiency settings of MI Tweaks. If you support VEXI yourself, your numbers are used instead of ours. A resource pack beats both, so packs that change a mod's config can fix the numbers. For each machine the order is:
+
+1. a resource pack's file
+2. a mod's file
+3. a mod's plugin
+4. what VEXI knows itself
+
 ## Things without a recipe
 
 Tree taps, turbines, cobblestone generators and so on don't have a recipe, but the planner can still use them:
