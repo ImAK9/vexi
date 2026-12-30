@@ -199,6 +199,7 @@ final class FindTests {
     }
 
     static void ores(GameTestHelper h) {
+        dimensions(h);
         List<Finds.Ore> iron = ores(h, Items.IRON_ORE);
         same(h, iron.size(), 1, "pages for iron ore");
         same(h, caption(h, Items.RAW_IRON), "Most at Y 16", "raw iron");
@@ -221,6 +222,12 @@ final class FindTests {
 
     private static List<Finds.Ore> ores(GameTestHelper h, Item block) {
         return finds(h).ores().stream().filter(o -> o.blocks().contains(block)).toList();
+    }
+
+    private static void dimensions(GameTestHelper h) {
+        List<String> all = new java.util.ArrayList<>(List.of("twilightforest:twilight_forest", "minecraft:the_end", "aether:the_aether", "minecraft:overworld", "minecraft:the_nether"));
+        all.sort(java.util.Comparator.comparing(net.minecraft.resources.Identifier::parse, OreReader.ORDER));
+        same(h, all, List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end", "aether:the_aether", "twilightforest:twilight_forest"), "the order of dimensions");
     }
 
     private static String caption(GameTestHelper h, Item item) {

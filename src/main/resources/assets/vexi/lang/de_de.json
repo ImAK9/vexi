@@ -323,6 +323,7 @@
   "vexi.only_mountains": "So hoch sind nur Berge",
   "vexi.height": "Y %s",
   "vexi.veins": "Bis zu %s Adern pro Chunk",
+  "vexi.vein": "Bis zu 1 Ader pro Chunk",
   "vexi.vein_in": "1 Ader in %s Chunks",
   "vexi.vein_size": "%s, je etwa %s Blöcke",
   "vexi.size": "Etwa %s Blöcke je Ader",
