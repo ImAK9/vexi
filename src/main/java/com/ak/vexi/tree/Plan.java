@@ -29,6 +29,11 @@ public final class Plan {
         default List<Goal> build(int goal, Thing thing) {
             return List.of();
         }
+
+        /** Whether a goal is needed before the others, so nothing they leave over counts for it. */
+        default boolean isBefore(int goal) {
+            return false;
+        }
     }
 
     /** One place in a tree. */
@@ -74,6 +79,8 @@ public final class Plan {
         public final Thing thing;
         public final boolean kept;
         public long need, left, carried;
+        /** Not to gather: the tree was too large to go on with it. */
+        public boolean isCut;
         public final Map<Integer, Long> by = new LinkedHashMap<>();
         /** How many go into what is made of it, from nothing. */
         public final Map<Thing, Long> into = new LinkedHashMap<>();
@@ -150,6 +157,7 @@ public final class Plan {
         this.owned = new Pool(owned);
         for (Goal g : goals) {
             places = 0;
+            if (choices.isBefore(goal)) spare = new Pool();
             Node root = node(g.thing, null, null, List.of(g.thing));
             roots.add(root);
             build(root, g.count);
@@ -182,8 +190,12 @@ public final class Plan {
     }
 
     private Node node(Thing thing, @Nullable Node up, Way.@Nullable Part part, List<Thing> any) {
-        boolean ends = part != null && part.kept() || path.contains(thing) || path.size() >= DEEPEST || places++ >= MOST;
+        boolean ends = part != null && part.kept() || path.contains(thing), cut = !ends && (path.size() >= DEEPEST || places++ >= MOST);
         Way way = ends ? null : choices.way(goal, thing);
+        if (cut && way != null) {
+            cut(thing).isCut = true;
+            way = null;
+        }
         return new Node(thing, up, part, any, way != null && way.makes(thing) > 0 ? way : null);
     }
 
@@ -249,6 +261,7 @@ public final class Plan {
     private void settle(List<Goal> goals) {
         spare = new Pool();
         for (int i = 0; i < goals.size(); i++) {
+            if (choices.isBefore(i)) spare = new Pool();
             settle(roots.get(i), goals.get(i).count);
             for (Node group : roots.get(i).kids) if (group.isBuild) {
                 group.left = 0;
@@ -290,6 +303,10 @@ public final class Plan {
 
     private Cost cost(Node n) {
         return cost.computeIfAbsent(new Key(n.thing, n.isKept()), k -> new Cost(n.thing, n.isKept()));
+    }
+
+    private Cost cut(Thing thing) {
+        return cost.computeIfAbsent(new Key(thing, false), k -> new Cost(thing, false));
     }
 
     private Make make(Node n) {

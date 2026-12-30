@@ -939,11 +939,33 @@ final class TreeScreen extends Screen {
 
     /** What the button says: short if there is no room beside the tabs. */
     private Component pin() {
-        if (MyTrees.trees.isPinned(MyTrees.shown)) return Component.translatable("vexi.tree.unpin");
+        if (MyTrees.trees.isPinned(MyTrees.shown) && !MyTrees.trees.isGuiding()) return Component.translatable("vexi.tree.unpin");
         Component name = Component.translatable("vexi.tree.pin");
+        return font.width(name) + font.width(guide()) + 31 <= beside() ? name : Component.translatable("vexi.tree.pin_short");
+    }
+
+    /** The room beside the tabs. */
+    private int beside() {
         int tabs = left() + 10;
         for (View v : views()) tabs += font.width(word(v)) + 17;
-        return tabs + font.width(name) + 14 <= right() - 10 ? name : Component.translatable("vexi.tree.pin_short");
+        return right() - 10 - tabs;
+    }
+
+    private Component guide() {
+        return Component.translatable(MyTrees.trees.isPinned(MyTrees.shown) && MyTrees.trees.isGuiding() ? "vexi.tree.unguide" : "vexi.tree.guide");
+    }
+
+    private int guideWidth() {
+        return font.width(guide()) + 14;
+    }
+
+    /** In a very small window only the pin is there. */
+    private boolean hasGuide() {
+        return guideWidth() + 3 + pinWidth() <= beside();
+    }
+
+    private boolean onGuide(double mx, double my) {
+        return hasGuide() && over(mx, my, right() - 13 - pinWidth() - guideWidth(), 35, guideWidth(), 15);
     }
 
     private int pinWidth() {
@@ -1190,6 +1212,14 @@ final class TreeScreen extends Screen {
         g.fill(pin, 35, end, 50, onPin ? Draw.LIGHT : CHOSEN);
         g.outline(pin, 35, pinWidth(), 15, Draw.MID);
         g.text(font, pin(), pin + 7, 39, Draw.TEXT, false);
+        if (hasGuide()) {
+            pin -= guideWidth() + 3;
+            boolean onGuide = popup == null && onGuide(mx, my);
+            g.fill(pin, 35, pin + guideWidth(), 50, onGuide ? Draw.LIGHT : CHOSEN);
+            g.outline(pin, 35, guideWidth(), 15, Draw.MID);
+            g.text(font, guide(), pin + 7, 39, Draw.TEXT, false);
+            if (onGuide) lines(g, List.of(Component.translatable("vexi.tree.guide_tip"), Component.translatable("vexi.tree.pin_side")), mx, 66);
+        }
         if (onPin) lines(g, List.of(Component.translatable("vexi.tree.pin_tip"), Component.translatable("vexi.tree.pin_side")), mx, 66);   // below it
         if (factory != null && factory.factory.held != null) {
             Component held = Component.translatable("vexi.factory.held", FactoryView.machine(factory.factory.held));
@@ -2014,11 +2044,13 @@ final class TreeScreen extends Screen {
             }
             tab += w + 3;
         }
-        if (onPin(mx, my)) {
+        if (onPin(mx, my) || onGuide(mx, my)) {
             Trees trees = MyTrees.trees;
             if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 sound();
-                trees.pin(MyTrees.shown, !trees.isPinned(MyTrees.shown));
+                boolean guide = onGuide(mx, my), on = !trees.isPinned(MyTrees.shown) || trees.isGuiding() != guide;
+                if (guide) trees.guide(MyTrees.shown, on);
+                else trees.pin(MyTrees.shown, on);
                 Pinned.show();
                 MyTrees.save();
             } else {

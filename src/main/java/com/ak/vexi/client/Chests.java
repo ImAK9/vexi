@@ -14,12 +14,14 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +51,9 @@ final class Chests {
     private static long saved, order, written;
 
     private static @Nullable Where clicked;
+    /** The block that was clicked, if it is a chest or not. */
+    private static @Nullable Where clickedBlock;
+    private static @Nullable Block block;
     private static long clickedAt;
     /** The menu that is open and where its chest is. */
     private static @Nullable AbstractContainerMenu menu;
@@ -61,13 +66,13 @@ final class Chests {
         ClientLoader.clicks(new ClientLoader.Clicks() {
             @Override
             public void block(Player player, Level level, BlockPos pos) {
-                if (player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) clicked = null;   // sneaking with something in the hand opens nothing
+                if (player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) clicked = clickedBlock = null;   // sneaking with something in the hand opens nothing
                 else guarded(() -> click(level, pos));
             }
 
             @Override
             public void other() {   // a chest that moves, a backpack
-                clicked = null;
+                clicked = clickedBlock = null;
             }
         });
         ClientLoader.screens(new ScreenListener() {
@@ -96,6 +101,8 @@ final class Chests {
 
     private static void click(Level level, BlockPos pos) {
         clicked = Stores.where(level, pos);
+        clickedBlock = new Where(level.dimension().identifier().toString(), pos.immutable());
+        block = level.getBlockState(pos).getBlock();
         BlockPos other = Stores.half(pos, level.getBlockState(pos));
         if (other != null && clicked != null) {   // before they were joined each half may have been a chest of its own
             Where whole = clicked;
@@ -109,11 +116,29 @@ final class Chests {
         menu = c.getMenu();
         name = c.getTitle().getString();
         where = Terminals.isOne(menu) ? Where.TERMINAL : Util.getMillis() - clickedAt < OPENS ? clicked : null;
-        clicked = null;
+        if (clickedBlock != null && block != null && Util.getMillis() - clickedAt < OPENS) {
+            stores.use(BuiltInRegistries.BLOCK.getKey(block), clickedBlock);
+            unsaved = true;
+        }
+        clicked = clickedBlock = null;
     }
 
     private static void closes(Screen screen) {
-        if (screen instanceof AbstractContainerScreen<?> c && c.getMenu() == menu && look() && Util.getMillis() - saved > WRITES) save(true);
+        if (!(screen instanceof AbstractContainerScreen<?> c) || c.getMenu() != menu) return;
+        open(menu);
+        if (unsaved && Util.getMillis() - saved > WRITES) save(true);
+    }
+
+    /** What lies now in the chest or machine of this menu; null if it is neither, or empty. */
+    static @Nullable Store open(AbstractContainerMenu open) {
+        var player = Minecraft.getInstance().player;
+        if (open != menu || where == null || player == null) return null;
+        if (look()) return stores.all().stream().filter(s -> s.where().equals(where)).findFirst().orElse(null);
+        if (where == Where.TERMINAL || menu.getStateId() == 0) return null;
+        Store machine = new Store(where, name, System.currentTimeMillis(), Stores.inside(menu, player));
+        stores.putMachine(machine);
+        unsaved = true;
+        return machine.things().isEmpty() ? null : machine;
     }
 
     /** Whether something new was seen. */
@@ -132,6 +157,55 @@ final class Chests {
     }
 
     // ---- what is asked ----
+
+    static Collection<Store> all() {
+        pool();   // without those that are gone
+        return stores.all();
+    }
+
+    static Collection<Store> machines() {
+        for (Store s : stores.machines()) if (isHere(s.where()) && Minecraft.getInstance().level.getBlockEntity(s.where().pos()) == null) {
+            stores.putMachine(new Store(s.where(), s.name(), 0, Map.of()));
+            unsaved = true;
+        }
+        return stores.machines();
+    }
+
+    /** Goes up when anything changes. */
+    static int changes() {
+        return stores.changes;
+    }
+
+    static boolean isInDimension(Where where) {
+        var level = Minecraft.getInstance().level;
+        return level != null && where.dimension().equals(level.dimension().identifier().toString());
+    }
+
+    /** Whether the block there can be seen by the game. */
+    static boolean isHere(Where where) {
+        return isInDimension(where) && isLoaded(Minecraft.getInstance().level, where.pos());
+    }
+
+    /** The nearest of these blocks the player used, in this dimension if there is one. */
+    static @Nullable Where used(List<Block> blocks) {
+        Where best = null;
+        for (Block b : blocks) for (Where w : stores.used(BuiltInRegistries.BLOCK.getKey(b))) {
+            if (isHere(w) && !Minecraft.getInstance().level.getBlockState(w.pos()).is(b)) {
+                stores.lose(BuiltInRegistries.BLOCK.getKey(b), w);
+                unsaved = true;
+            } else if (best == null || far(w) < far(best)) best = w;
+        }
+        return best;
+    }
+
+    static double far(Store s) {
+        return far(s.where());
+    }
+
+    /** In blocks; those that are no place come after all in this dimension. */
+    private static double far(Where w) {
+        return !w.isPlace() ? 1e9 : isInDimension(w) ? Math.sqrt(w.pos().distToCenterSqr(Minecraft.getInstance().player.position())) : Double.MAX_VALUE;
+    }
 
     static boolean isEmpty() {
         return stores.isEmpty();
@@ -165,7 +239,7 @@ final class Chests {
         if (player == null) return List.of();
         String here = player.level().dimension().identifier().toString();
         List<Stores.Lies> all = new ArrayList<>(stores.of(thing));
-        all.sort(Comparator.comparingDouble(l -> !l.store().where().isPlace() ? 1e9 : l.store().where().dimension().equals(here) ? away(l.store()) : Double.MAX_VALUE));
+        all.sort(Comparator.comparingDouble(l -> far(l.store())));
         List<Lies> lines = new ArrayList<>();
         for (Stores.Lies l : all.subList(0, Math.min(NAMED, all.size()))) {
             Store s = l.store();
@@ -173,15 +247,11 @@ final class Chests {
             if (s.where().equals(Where.TERMINAL)) lines.add(new Lies(Component.translatable("vexi.chest_seen", s.name(), ago(System.currentTimeMillis() - s.seen())), n));
             else if (!s.where().isPlace()) lines.add(new Lies(Component.literal("").append(s.name()), n));
             else if (!s.where().dimension().equals(here)) lines.add(new Lies(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(Identifier.parse(s.where().dimension()), false)), n));
-            else if (away(s) < 2.5) lines.add(new Lies(Component.translatable("vexi.chest_here", s.name()), n));
-            else lines.add(new Lies(Component.translatable("vexi.chest_at", s.name(), String.valueOf(Math.round(away(s)))), n));
+            else if (far(s) < 2.5) lines.add(new Lies(Component.translatable("vexi.chest_here", s.name()), n));
+            else lines.add(new Lies(Component.translatable("vexi.chest_at", s.name(), String.valueOf(Math.round(far(s)))), n));
         }
         if (all.size() > NAMED) lines.add(new Lies(Component.translatable("vexi.chest_more", all.size() - NAMED), Component.empty()));
         return lines;
-    }
-
-    private static double away(Store s) {
-        return Math.sqrt(s.where().pos().distToCenterSqr(Minecraft.getInstance().player.position()));
     }
 
     static Component ago(long ms) {
@@ -202,7 +272,7 @@ final class Chests {
 
     static void close() {
         var player = Minecraft.getInstance().player;
-        if (menu != null && player != null && player.containerMenu == menu) guarded(Chests::look);   // it was open to the end
+        if (menu != null && player != null && player.containerMenu == menu) guarded(() -> open(menu));   // it was open to the end
         save(false);
         forget();
         stores = new Stores();
@@ -212,7 +282,7 @@ final class Chests {
 
     private static void forget() {
         menu = null;
-        where = clicked = null;
+        where = clicked = clickedBlock = null;
         unsaved = false;
         saved = Util.getMillis();
     }
@@ -234,14 +304,14 @@ final class Chests {
         unsaved = false;
         saved = Util.getMillis();
         Path to = file;
-        Collection<Store> all = stores.all();
+        Stores all = stores.copy();
         HolderLookup.Provider with = registries;
         long n = ++order;
         if (beside) Util.ioPool().execute(() -> guarded(() -> write(to, all, with, n)));
         else guarded(() -> write(to, all, with, n));
     }
 
-    private static synchronized void write(Path to, Collection<Store> all, HolderLookup.Provider with, long n) {
+    private static synchronized void write(Path to, Stores all, HolderLookup.Provider with, long n) {
         if (n < written) return;   // a newer one was quicker
         written = n;
         try {
@@ -250,6 +320,6 @@ final class Chests {
             Viewer.LOG.error("{} can not be made", to.getParent(), e);
             return;
         }
-        Saved.write(to, Stores.write(all, with));
+        Saved.write(to, all.write(with));
     }
 }
