@@ -108,6 +108,67 @@ final class Core {
     record Press(ItemStack in, FluidStack with, ItemStack out) {}
 
     static final IRecipeType<Press> PRESS = IRecipeType.create("testmod", "press", Press.class);
+
+    /** A gas as a mod has it: neither item nor liquid, and it does not tell JEI how much there is. */
+    record Gas(String name, long amount) {
+        public long getAmount() {
+            return amount;
+        }
+    }
+
+    static final mezz.jei.api.ingredients.IIngredientType<Gas> GAS = new mezz.jei.api.ingredients.IIngredientType<>() {
+        @Override
+        public Class<? extends Gas> getIngredientClass() {
+            return Gas.class;
+        }
+
+        @Override
+        public String getUid() {
+            return "testmod.GasStack";
+        }
+    };
+
+    /** One recipe of the mod with gas in or out, null for none. */
+    record Infuse(@Nullable ItemStack in, @Nullable Gas with, @Nullable ItemStack out, @Nullable Gas gas) {}
+
+    static final IRecipeType<Infuse> INFUSE = IRecipeType.create("testmod", "infuse", Infuse.class);
+
+    private static final class Gases implements mezz.jei.api.ingredients.IIngredientHelper<Gas> {
+        @Override
+        public mezz.jei.api.ingredients.IIngredientType<Gas> getIngredientType() {
+            return GAS;
+        }
+
+        @Override
+        public String getDisplayName(Gas gas) {
+            return gas.name;
+        }
+
+        @Override
+        public Object getUid(Gas gas, mezz.jei.api.ingredients.subtypes.UidContext use) {
+            return gas.name;
+        }
+
+        @Override
+        public Identifier getIdentifier(Gas gas) {
+            return Identifier.fromNamespaceAndPath("testmod", gas.name);
+        }
+
+        @Override
+        public Gas copyIngredient(Gas gas) {
+            return gas;
+        }
+
+        @Override
+        public Gas normalizeIngredient(Gas gas) {
+            return new Gas(gas.name, 1000);
+        }
+
+        @Override
+        public String getErrorInfo(@Nullable Gas gas) {
+            return String.valueOf(gas);
+        }
+    }
     /** A mod's recipe that comes with the game's others, from a file. */
     record Squash(ItemStack in, ItemStack out) implements Recipe<SingleRecipeInput> {
         @Override
@@ -263,6 +324,7 @@ final class Core {
             public void registerIngredients(IModIngredientRegistration to) {
                 to.register(VanillaTypes.ITEM_STACK, items, new ItemStackHelper(new StackHelper(subtypes), to.getColorHelper()), new NoPicture<>(), ItemStack.CODEC);
                 to.register(Liquids.TYPE, List.of(Liquids.theirs(new FluidStack(Fluids.WATER, 1000)), Liquids.theirs(new FluidStack(Fluids.LAVA, 1000))), new FluidIngredientHelper<>(subtypes, to.getColorHelper(), Here.LIQUIDS), new NoPicture<>(), Here.LIQUIDS.getCodec());
+                to.register(GAS, List.of(new Gas("redness", 1000), new Gas("blueness", 1000)), new Gases(), new NoPicture<>(), com.mojang.serialization.Codec.STRING.xmap(n -> new Gas(n, 1000), Gas::name));
             }
         });
         ingredients = builder.build();
@@ -301,6 +363,13 @@ final class Core {
                     b.addSlot(RecipeIngredientRole.INPUT, 21, 1).add(Liquids.TYPE, Liquids.theirs(r.with));
                     b.addSlot(RecipeIngredientRole.OUTPUT, 101, 1).add(r.out);
                 }),
+                new Plain<>(INFUSE, 90, 30, (b, r) -> {
+                    if (r.in != null) b.addSlot(RecipeIngredientRole.INPUT, 1, 1).add(r.in);
+                    if (r.with != null) b.addSlot(RecipeIngredientRole.INPUT, 21, 1).add(GAS, r.with);
+                    if (r.with != null) b.addSlot(RecipeIngredientRole.CRAFTING_STATION, 21, 21).add(new ItemStack(Items.REDSTONE_BLOCK));   // what the gas is made of, as Mekanism draws it
+                    if (r.out != null) b.addSlot(RecipeIngredientRole.OUTPUT, 41, 1).add(r.out);
+                    if (r.gas != null) b.addSlot(RecipeIngredientRole.OUTPUT, 61, 1).add(GAS, r.gas);
+                }),
                 new Plain<>(SQUASH, 80, 20, (b, r) -> {
                     b.addSlot(RecipeIngredientRole.INPUT, 1, 1).add(r.value().in);
                     b.addSlot(RecipeIngredientRole.OUTPUT, 41, 1).add(r.value().out);
@@ -313,6 +382,7 @@ final class Core {
         stations.put(RecipeTypes.ANVIL, a -> a.add(new ItemStack(Items.ANVIL)));
         stations.put(RecipeTypes.COMPOSTING, a -> a.add(new ItemStack(Items.COMPOSTER)));
         stations.put(PRESS, a -> a.add(new ItemStack(Items.PISTON)));
+        stations.put(INFUSE, a -> a.add(new ItemStack(Items.BLAST_FURNACE)));
         stations.put(RecipeTypes.CRAFTING, a -> a.add(new ItemStack(Items.CRAFTING_TABLE)));
         stations.put(RecipeTypes.CRAFTING, a -> a.add(new ItemStack(Items.CARTOGRAPHY_TABLE)));
         recipes = new RecipeManager(new RecipeManagerInternal(categories, stations.build(), ingredients, context, new RecipeCategorySortingConfig(new Unsorted()), visible), ingredients, ImmutableListMultimap.of(), List.of(), context);

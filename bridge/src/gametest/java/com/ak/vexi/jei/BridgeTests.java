@@ -54,6 +54,7 @@ public final class BridgeTests {
     static {
         add("other_mods_pages", BridgeTests::pages);
         add("machines_in_trees", BridgeTests::trees);
+        add("gases_in_trees", BridgeTests::gases);
         add("the_games_own_tabs", BridgeTests::joined);
         add("all_of_jeis_own_recipes", BridgeTests::everything);
         add("machines_hidden_in_jei", BridgeTests::machines);
@@ -201,6 +202,34 @@ public final class BridgeTests {
         Component own = Component.literal("+20% Speed");
         check(h, "12.5%".equals(JeiSource.chance(List.of(Component.literal("Thing"), own, Component.literal("Chance: 12.5%")), List.of(own))) && JeiSource.chance(List.of(own), List.of(own)) == null
                 && JeiSource.chance(List.of(Component.literal("Runs at 400%")), List.of()) == null, "a chance is read");
+        check(h, "0%".equals(JeiSource.chance(List.of(Component.literal("Thing"), Component.translatable("text.modern_industrialization.NotConsumed")), List.of())) && "0%".equals(JeiSource.chance(List.of(Component.translatable("create.recipe.deploying.not_consumed")), List.of())), "what is not used up");
+    }
+
+    /** What is neither item nor liquid counts too: how much, what it is made of, and after a restart. */
+    private static void gases(GameTestHelper h) {
+        Core jei = new Core(h, all(h));
+        Book book = book(h);
+        jei.recipes.addRecipes(Core.INFUSE, List.of(new Core.Infuse(new ItemStack(Items.GLASS), new Core.Gas("redness", 40), new ItemStack(Items.HEAVY_CORE), null),
+                new Core.Infuse(new ItemStack(Items.REDSTONE), null, null, new Core.Gas("redness", 10)), new Core.Infuse(null, new Core.Gas("blueness", 5), new ItemStack(Items.TRIDENT), null)));
+        Ways ways = new Ways(book, (thing, to) -> Lookups.give(jei.source.find(thing.ask(), false, book), thing, book, to));
+        Thing core = Thing.of(new ItemStack(Items.HEAVY_CORE));
+        Way way = ways.usual(core);
+        check(h, way != null && way.in().size() == 2 && way.in().get(1).count() == 40, "glass and 40 of the gas, not what the gas can be made of: " + way);
+        Thing gas = way.in().get(1).any().getFirst();
+        check(h, gas.id().toString().equals("testmod:gas/redness") && gas.name().getString().equals("redness") && gas.unit().equals("mB"), "the gas is " + gas.id() + " " + gas.name().getString() + " " + gas.unit());
+        Way from = ways.of(gas).isEmpty() ? null : ways.of(gas).getFirst();
+        check(h, from != null && from.makes(gas) == 10 && from.in().getFirst().any().getFirst().stack.is(Items.REDSTONE), "the gas is made of redstone: " + from);
+        Trees trees = new Trees();
+        Trees.Tree tree = new Trees.Tree(core);
+        trees.groups.getFirst().trees.add(tree);
+        trees.ways.put(gas, from.id());
+        Plan plan = new Plan(List.of(tree.goal()), trees.choices(List.of(tree), ways), new Pool());
+        String costs = plan.costs.stream().map(c -> c.thing.id().getPath() + " " + c.need).sorted().toList().toString();
+        check(h, costs.equals("[glass 1, redstone 4]") || costs.equals("[redstone 4, sand 1]"), "one costs " + costs);
+        // a tree from a file only knows the id
+        Thing read = Thing.of(com.ak.vexi.book.Stuffs.of(gas.id()));
+        check(h, read.equals(gas) && jei.source.find(read.ask(), false, book).size() == 1 && jei.source.find(read.ask(), true, book).getFirst().count() == 1, "it is found again by its id");
+        check(h, JeiStuff.kind("mekanism.api.chemical.ChemicalStack").equals("chemical") && JeiStuff.kind("some:aspect").equals("aspect") && JeiStuff.kind("Stack").equals("stack") && JeiStuff.amount("none") == -1, "its kind and amount");
     }
 
     /** What VEXI has is not shown again; what a mod adds is, in VEXI's look; what is hidden in JEI is named. */
