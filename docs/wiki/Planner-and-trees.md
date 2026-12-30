@@ -133,6 +133,7 @@ VEXI knows these machines, with the upgrades that fit into them:
 - **Powah**: energizing rods
 - **Immersive Engineering**: crusher, metal press, bottling machine, squeezer, fermenter, sawmill, arc furnace, refinery, kiln, coke oven, blast furnace
 - **Farmer's Delight**: cooking pot
+- **Create**: millstone, crushing wheels, press, mixer, saw, deployer and spout. You pick the speed, 16 to 256 RPM, and see how much stress it takes. Crushing wheels are counted for one item at a time.
 
 If a mod changes and VEXI can't find a number any more, that machine is shown without a count.
 
