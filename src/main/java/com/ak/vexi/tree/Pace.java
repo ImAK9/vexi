@@ -53,7 +53,12 @@ public record Pace(@Nullable Component power, List<Row> rows) {
     }
 
     private static Component power(double each, String unit) {
-        return Component.translatable("vexi.pace.power", number(each), unit);
+        return isStress(unit) ? Component.literal(number(each) + " " + unit) : Component.translatable("vexi.pace.power", number(each), unit);
+    }
+
+    /** Create's stress: a machine takes it all the time it turns, so there is none "each tick" and no average. */
+    public static boolean isStress(@Nullable String unit) {
+        return "SU".equals(unit);
     }
 
     private static String number(double n) {
