@@ -74,7 +74,7 @@ final class JeiStuff<T> implements DrawnStuff {
         }).orElse(null);
         try {
             return m == null ? -1 : ((Number) m.invoke(thing)).longValue();
-        } catch (ReflectiveOperationException e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return -1;
         }
     }
