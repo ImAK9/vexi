@@ -26,6 +26,9 @@ final class Tests {
         add("recipes_of_an_item", BookTests::recipes);
         add("uses_of_an_item", BookTests::uses);
         add("stripping_logs", BookTests::stripping);
+        add("tilling_paths_copper", BookTests::byHand);
+        add("composting", BookTests::compost);
+        add("feeding", BookTests::feeding);
         add("potions_are_told_apart", BookTests::potions);
         add("fuels", BookTests::fuels);
         add("buckets_stand_for_their_liquid", BookTests::buckets);
@@ -55,6 +58,9 @@ final class Tests {
         add("blocks_as_rolled", FindTests::blocks);
         add("mobs_as_rolled", FindTests::mobs);
         add("what_loot_needs", FindTests::words);
+        add("other_loot_as_rolled", FindTests::others);
+        add("trades_as_offered", FindTests::trades);
+        add("mods_loot_changes", FindTests::changes);
         add("where_ores_are", FindTests::ores);
         add("ore_heights", FindTests::heights);
         add("ore_veins", FindTests::veins);

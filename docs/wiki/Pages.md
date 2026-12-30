@@ -54,6 +54,7 @@ Slots still say what goes in and out, so lookups, trees and the planner work lik
 | `Image` | Part of a texture |
 | `Filling` | A texture that keeps filling up, like a flame or progress bar |
 | `Cell` | An empty slot |
+| `Item` | An item without a slot, in any size. Just a picture, so nobody can click it |
 | `Hover` | An area with a tooltip |
 
 `.text`, `.image` and `.tip` are shortcuts for the common ones, `.add` takes any part. You can also add parts to a finished page with `page.drawn(parts)`, even one made with `flow`.

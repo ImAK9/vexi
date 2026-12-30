@@ -1,5 +1,6 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.book.ByHand;
 import com.ak.vexi.book.Fuels;
 import com.ak.vexi.client.Lookups;
 import com.ak.vexi.api.AddRecipes;
@@ -139,7 +140,7 @@ final class PackRun {
         java.util.Set<String> direct = new java.util.HashSet<>();   // as in ClientBook
         kinds.finish().forEach(k -> direct.add(k.id().getNamespace()));
         direct.remove("minecraft");
-        Book book = Book.make(items, GameKinds.addTo(kinds, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items), id -> id);
+        Book book = Book.make(items, GameKinds.addTo(kinds, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, ByHand.composts(level), items), id -> id);
         Ways.More more = (t, to) -> Lookups.give(source.find(t.ask(), false, book).stream().filter(f -> !direct.contains(f.id().getNamespace())).toList(), t, book, to);
         List<String> slow = new ArrayList<>();
         List<Long> times = new ArrayList<>();

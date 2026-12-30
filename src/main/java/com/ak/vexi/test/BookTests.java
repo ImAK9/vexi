@@ -13,6 +13,21 @@ import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.loader.Loader;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Ways;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.Registries;
@@ -37,6 +52,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -90,7 +106,7 @@ final class BookTests {
     static void everyPage(GameTestHelper h) {
         Book book = game(h);
         same(h, kinds(IntStream.of(0).boxed().flatMap(i -> book.kinds().stream().map(k -> new Book.Tab(k, new int[0]))).toList()),
-                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel", "stripping"), "the game's kinds");
+                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel", "compostable", "stripping", "tilling", "paths", "copper", "feeding"), "the game's kinds");
         check(h, book.size() > 1500, "only " + book.size() + " recipes");
         for (int i = 0; i < book.size(); i++) {
             Page p = book.page(i);

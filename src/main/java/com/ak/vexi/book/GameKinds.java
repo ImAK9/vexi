@@ -13,13 +13,18 @@ import com.ak.vexi.api.Slot;
 import com.ak.vexi.loader.Loader;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
@@ -40,12 +45,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
 
 /** The game's own ways of making things, and any mod's recipes that say how they look in the game's own words (RecipeDisplay). */
 public final class GameKinds {
@@ -177,22 +185,30 @@ public final class GameKinds {
         return all;
     }
 
-    private record Strip(Item from, Item to) {}
+    private record Change(Item from, Item to) {}
 
-    /** What an axe does to logs, by hand. */
-    private static Kind<Strip> stripping(List<ItemStack> items) {
-        List<ItemStack> axes = new ArrayList<>();
+    /** What a tool does to blocks, by hand: an axe to logs, a hoe to dirt, a shovel to grass. */
+    private static Kind<Change> tool(String id, Item icon, TagKey<Item> tools, Component any, List<ItemStack> items, Function<BlockState, @Nullable Block> with) {
+        List<ItemStack> able = new ArrayList<>();
         Set<Item> seen = new HashSet<>();
-        for (ItemStack s : items) if (s.is(ItemTags.AXES) && seen.add(s.getItem())) axes.add(new ItemStack(s.getItem()));
-        if (axes.isEmpty()) axes.add(new ItemStack(Items.IRON_AXE));
-        List<Strip> all = new ArrayList<>();
+        for (ItemStack s : items) if (s.is(tools) && seen.add(s.getItem())) able.add(new ItemStack(s.getItem()));
+        if (able.isEmpty()) able.add(new ItemStack(icon));
+        List<Change> all = changes(b -> with.apply(b.defaultBlockState()));
+        for (Change c : List.copyOf(all)) if (c.from == Items.ROOTED_DIRT && c.to == Items.DIRT) all.add(new Change(c.from, Items.HANGING_ROOTS));   // these fall out as well
+        Slot tool = Slot.items(Slot.Role.KEPT, List.copyOf(able)).noted(any);
+        return new Kind<>(Viewer.id(id), Component.translatable("vexi." + id), new ItemStack(icon), List.of(), all,
+                c -> Page.row(List.of(Slot.item(Slot.Role.IN, new ItemStack(c.from)), tool), Slot.item(Slot.Role.OUT, new ItemStack(c.to))), c -> null);
+    }
+
+    private static List<Change> changes(Function<Block, @Nullable Block> what) {
+        List<Change> all = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             if (block.asItem() == Items.AIR) continue;
             try {
-                Block to = Loader.stripped(block.defaultBlockState());
-                if (to != null && to.asItem() != Items.AIR && to.asItem() != block.asItem()) all.add(new Strip(block.asItem(), to.asItem()));
+                Block to = what.apply(block);
+                if (to != null && to.asItem() != Items.AIR && to.asItem() != block.asItem()) all.add(new Change(block.asItem(), to.asItem()));
             } catch (RuntimeException | LinkageError e) {
-                Viewer.LOG.warn("What an axe makes of {} is not known", BuiltInRegistries.BLOCK.getKey(block), e);
+                Viewer.LOG.warn("What becomes of {} is not known", BuiltInRegistries.BLOCK.getKey(block), e);
             }
         }
         return all;
