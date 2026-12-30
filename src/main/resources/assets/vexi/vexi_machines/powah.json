@@ -1,0 +1,11 @@
+{
+  "machines": [
+    {"item": "powah:energizing_rod_starter", "tabs": ["powah:energizing"], "tier": 1, "ticks": "getScaledEnergy", "speed": 100, "whole": true, "energy": "getScaledEnergy"},
+    {"item": "powah:energizing_rod_basic", "tabs": ["powah:energizing"], "tier": 2, "ticks": "getScaledEnergy", "speed": 400, "whole": true, "energy": "getScaledEnergy"},
+    {"item": "powah:energizing_rod_hardened", "tabs": ["powah:energizing"], "tier": 3, "ticks": "getScaledEnergy", "speed": 1000, "whole": true, "energy": "getScaledEnergy"},
+    {"item": "powah:energizing_rod_blazing", "tabs": ["powah:energizing"], "tier": 4, "ticks": "getScaledEnergy", "speed": 4000, "whole": true, "energy": "getScaledEnergy"},
+    {"item": "powah:energizing_rod_niotic", "tabs": ["powah:energizing"], "tier": 5, "ticks": "getScaledEnergy", "speed": 10000, "whole": true, "energy": "getScaledEnergy"},
+    {"item": "powah:energizing_rod_spirited", "tabs": ["powah:energizing"], "tier": 6, "ticks": "getScaledEnergy", "speed": 40000, "whole": true, "energy": "getScaledEnergy"},
+    {"item": "powah:energizing_rod_nitro", "tabs": ["powah:energizing"], "tier": 7, "ticks": "getScaledEnergy", "speed": 200000, "whole": true, "energy": "getScaledEnergy"}
+  ]
+}

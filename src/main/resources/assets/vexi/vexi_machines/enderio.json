@@ -1,0 +1,11 @@
+{
+  "upgrades": {
+    "enderio:double_layer_capacitor": {"speed": 4, "power": 4, "place": "capacitor"},
+    "enderio:octadic_capacitor": {"speed": 9, "power": 9, "place": "capacitor"}
+  },
+  "machines": [
+    {"item": "enderio:alloy_smelter", "tabs": ["enderio:alloy_smelting"], "tier": 1, "ticks": "energy", "speed": 20, "whole": true, "energy": "energy", "upgrades": ["enderio:double_layer_capacitor", "enderio:octadic_capacitor"]},
+    {"item": "enderio:sag_mill", "tabs": ["enderio:sagmilling"], "tier": 1, "ticks": "energy", "speed": 20, "whole": true, "energy": "energy", "upgrades": ["enderio:double_layer_capacitor", "enderio:octadic_capacitor"]},
+    {"item": "enderio:slice_and_splice", "tabs": ["enderio:slicing"], "tier": 1, "ticks": "energy", "speed": 30, "whole": true, "energy": "energy", "upgrades": ["enderio:double_layer_capacitor", "enderio:octadic_capacitor"]}
+  ]
+}

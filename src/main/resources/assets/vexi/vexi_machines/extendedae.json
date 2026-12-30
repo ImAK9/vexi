@@ -1,0 +1,9 @@
+{
+  "upgrades": {
+    "ae2:speed_card": {"speed": [1.485294, 2.463415, 4.809524, 20.2], "power": [1.485294, 2.463415, 4.809524, 20.2]}
+  },
+  "machines": [
+    {"item": "extendedae:circuit_cutter", "tabs": ["extendedae:circuit_cutter"], "tier": 1, "ticks": 101, "energy": "energy", "unit": "AE", "upgrades": ["ae2:speed_card"]},
+    {"item": "extendedae:crystal_assembler", "tabs": ["extendedae:crystal_assembler"], "tier": 1, "ticks": 101, "energy": "energy", "unit": "AE", "upgrades": ["ae2:speed_card"]}
+  ]
+}
