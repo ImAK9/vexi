@@ -63,7 +63,7 @@ final class MyTrees {
     }
 
     static Ways ways() {
-        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Lookups.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds()).working(ClientBook.works(), ClientBook.planned());
+        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Lookups.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds()).working(ClientBook.works(), ClientBook.planned()).upgrading(ClientBook.upgrades()).keeping(ClientBook.keeps());
         return ways;
     }
 

@@ -1,5 +1,6 @@
 package com.ak.vexi.client;
 
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Flow;
@@ -77,7 +78,7 @@ final class FactoryView {
             var made = new Flow<>(factory.lines, drawn, Factory.Link::from, Factory.Link::to, new Flow.Look<>() {
                 @Override
                 public int width(Factory.Line l) {
-                    return Math.max(70, 27 + Math.max(font.width(title(l)), font.width(second(l)) + (built == null || l.work == null ? 0 : 8 + font.width(number(l.count()) + "/" + number(l.count())))));
+                    return Math.max(70, 27 + Math.max(font.width(title(l)), font.width(second(l)) + (built == null || l.work == null ? 0 : 8 + font.width(number(l.count()) + "/" + number(l.count()))) + (l.upgrades.isEmpty() ? 0 : 5 + 9 * l.upgrades.size())));
                 }
 
                 @Override
@@ -134,7 +135,7 @@ final class FactoryView {
 
     /** The machine; without a time only how it is done. */
     static Component machine(Factory.Line l) {
-        return l.work == null ? TreeScreen.machine(l.way) : l.work.title();
+        return l.work == null ? TreeScreen.machine(l.way) : Thing.plain(l.work.title());
     }
 
     private Component title(Factory.Line l) {
@@ -312,7 +313,7 @@ final class FactoryView {
         }
         if (show == all.size()) return;
         RowTip.Rows rest = new RowTip.Rows();
-        for (Foot r : all.subList(show, all.size())) rest.fact(r.what instanceof Thing t ? screen.picture(t) : POWER::draw, r.name, r.text);
+        for (Foot r : all.subList(show, all.size())) rest.fact(r.what instanceof Thing t ? screen.picture(t) : Draw::bolt, r.name, r.text);
         foot.add(new Foot(x + show * cell - (cell - 18) / 2 + 2, y + 13, false, null, Component.literal("+" + (all.size() - show)), title, rest));
     }
 
@@ -357,7 +358,7 @@ final class FactoryView {
             if (f == on || isOf(f, under)) Draw.box(g, f.x, f.y, 18, 18, Draw.TEXT, Draw.LIGHT);
             else Draw.slot(g, f.x, f.y, 18);
             if (f.what instanceof Thing t) screen.icon(t, g, f.x + 1, f.y + 1, now);
-            else POWER.draw(g, f.x + 1, f.y + 1, now);
+            else Draw.bolt(g, f.x + 1, f.y + 1, now);
             g.text(font, f.text, f.x + 9 - font.width(f.text) / 2, f.y + 20, Draw.TEXT, false);
         }
         int x = buildX(), y = screen.height - 29;
@@ -461,6 +462,15 @@ final class FactoryView {
         int text = y + (b.h - 22) / 2;
         g.text(font, title(l), x + 24, text, held ? TreeScreen.AMBER_TEXT : Draw.TEXT, false);
         g.text(font, second(l), x + 24, text + 10, Draw.SOFT, false);
+        int in = x + w - 4 - 9 * l.upgrades.size() - (built == null || l.work == null ? 0 : 4 + mark(l));
+        for (Upgrade u : l.upgrades.keySet()) {
+            g.pose().pushMatrix();
+            g.pose().translate(in, text + 10);
+            g.pose().scale(0.5F, 0.5F);
+            upgrade(u).draw(g, 0, 0, now);
+            g.pose().popMatrix();
+            in += 9;
+        }
         if (l.work != null) {
             g.fill(x + 1, y + b.h - 3, x + w - 1, y + b.h - 1, 0xFFB4B4B4);
             int part = built == null ? Math.max(1, (int) ((w - 2) * l.load())) : (int) ((w - 2) * stands(l) / l.count());
@@ -483,6 +493,10 @@ final class FactoryView {
             List<Component> words = behind(l);
             for (int i = 0; i < words.size(); i++) g.text(font, words.get(i), x + w + 20, m - words.size() * 5 + 1 + i * 10, i == 0 ? Draw.TEXT : Draw.SOFT, false);
         }
+    }
+
+    private Draw.Icon upgrade(Upgrade u) {
+        return machines.computeIfAbsent(com.ak.vexi.tree.Machines.id(u), k -> new Draw.Icon(u.item()));
     }
 
     private Draw.Icon icon(Way way, @Nullable Work work) {
@@ -517,6 +531,8 @@ final class FactoryView {
             if (built != null) rows.fact(Component.translatable("vexi.tip.built"), Component.literal(number(stands(l)) + " / " + number(l.count())));
             if (l.work.unit() == null) rows.note(Component.translatable("vexi.factory.unknown_fuel"));
         }
+        if (!l.upgrades.isEmpty()) rows.head("vexi.tip.upgrades");
+        l.upgrades.forEach((u, n) -> rows.part(upgrade(u)::draw, u.item().getHoverName(), Component.literal(number(n))));
         // what is left over elsewhere, and what comes from outside for the rest
         List<Factory.Link> burns = factory.links.stream().filter(k -> k.to() == l && l.support && k.what() instanceof Thing t && !t.isFluid()).toList();
         if (!burns.isEmpty()) rows.head("vexi.tip.burns");
@@ -585,7 +601,7 @@ final class FactoryView {
         private static final int LINE = 20;
 
         /** start: null for the rate, per: what for. more: what the machine makes, if there are others like it. */
-        private record Entry(Factory.@Nullable Start start, Factory.@Nullable Per per, Component name, @Nullable Component more, Component value, Draw.@Nullable Icon icon, @Nullable Thing thing) {}
+        private record Entry(Factory.@Nullable Start start, Factory.@Nullable Per per, Component name, @Nullable Component more, Component value, RowTip.@Nullable Picture icon, @Nullable Thing thing) {}
 
         private final List<Entry> all = new ArrayList<>();
         private final int shown;
@@ -600,12 +616,11 @@ final class FactoryView {
             for (Factory.Line l : known) {
                 boolean like = known.stream().anyMatch(o -> o != l && o.work.id().equals(l.work.id()));
                 Factory.Start s = new Factory.Start(l.key(), null, null, l.count());
-                all.add(new Entry(s, null, machine(l), like ? product(l) : null, value(s), icon(l.way, l.work), null));
+                all.add(new Entry(s, null, machine(l), like ? product(l) : null, value(s), icon(l.way, l.work)::draw, null));
             }
             f.power().forEach((unit, p) -> {
                 Factory.Start s = new Factory.Start(null, unit, null, p.most());
-                Factory.Line by = f.of(unit);
-                all.add(new Entry(s, null, name(s), null, value(s), by == null || by.work == null ? POWER : icon(by.way, by.work), null));
+                all.add(new Entry(s, null, name(s), null, value(s), Draw::bolt, null));
             });
             f.in.forEach((t, n) -> {
                 if (t.isFluid() && Ways.isGathered(t)) return;
@@ -669,11 +684,9 @@ final class FactoryView {
         }
     }
 
-    private static final Draw.Icon POWER = Draw.Icon.of(net.minecraft.world.item.Items.REDSTONE);
-
     // ---- picking the machine ----
 
-    /** Which machine a line has, how many of each it would take, and how many the player has. */
+    /** Which machine a line has, how many of each it would take, what is in them, and how many the player has. */
     final class Machines extends TreeScreen.Popup {
         private static final int LINE = 20, MOST = 8;
 
@@ -682,7 +695,9 @@ final class FactoryView {
         private final Factory.Line line;
         private final Trees.@Nullable Tree tree;
         private final List<Entry> all = new ArrayList<>();
-        private final int numbers;
+        private int numbers;
+        /** What fits into the machine that is picked. */
+        private final Upgrade.@Nullable Slots slots;
         private int first;
 
         Machines(Factory.Line held, Trees.@Nullable Tree tree) {
@@ -690,17 +705,108 @@ final class FactoryView {
             this.tree = tree;
             Factory.Line full = factory.full.lines.stream().filter(l -> l.key().equals(held.key())).findFirst().orElse(held);   // as many as it would take if nothing held it back
             line = full;
-            if (line.unit == null) for (Work w : line.way.works()) all.add(new Entry(line.way, w, line.count(w), w.id().equals(line.work.id())));
+            if (line.unit == null) for (Work w : line.way.works()) all.add(new Entry(line.way, w, line.count(factory.full.upgraded(line.way, w)), w.id().equals(line.work.id())));
             else for (Way way : MyTrees.ways().power(line.unit)) for (Work w : way.works()) if (w.energy() < 0)
-                all.add(new Entry(way, w, Math.max(1, (long) Math.ceil(line.gives() * w.ticks() / -w.energy() - 1e-6)), way.id().equals(line.way.id()) && w.id().equals(line.work.id())));
+                {
+                Work with = factory.full.upgraded(way, w);
+                all.add(new Entry(way, w, Math.max(1, (long) Math.ceil(line.gives() * with.ticks() / -with.energy() - 1e-6)), way.id().equals(line.way.id()) && w.id().equals(line.work.id())));
+            }
+            slots = MyTrees.ways().upgrades(line.work);
             int number = 0, name = 0;
             for (Entry e : all) {
                 number = Math.max(number, font.width(FactoryView.number(e.count)));
-                name = Math.max(name, font.width(e.work.title()) + (line.unit == null ? 0 : 20));
+                name = Math.max(name, font.width(Thing.plain(e.work.title())) + (line.unit == null ? 0 : 20));
             }
             numbers = number;
             w = Math.max(30 + numbers + 7 + name + 12, tree == null ? 0 : 10 + font.width(HAVE) + 54);
-            h = 10 + shown() * LINE + (tree == null ? 0 : 26);
+            if (slots != null) for (Upgrade u : slots.upgrades()) w = Math.max(w, 29 + font.width(u.item().getHoverName()) + 62);
+            h = 10 + shown() * LINE + (fit() == 0 ? 0 : 5 + fit() * LINE) + (tree == null ? 0 : 26);
+        }
+
+        /** Stays where the one before was, so that the button just clicked is still under the mouse when the numbers get shorter or longer. */
+        void after(Machines old) {
+            numbers = Math.max(numbers, old.numbers);
+            w = Math.max(w, old.w + Math.max(0, numbers - old.numbers));
+            x = old.x + old.w - w;
+            y = old.y;
+        }
+
+        /** How many kinds of upgrades fit, one a row. */
+        private int fit() {
+            return slots == null ? 0 : slots.upgrades().size();
+        }
+
+        private int fitY() {
+            return y + 9 + shown() * LINE;
+        }
+
+        private int row(double mx, double my) {
+            int i = Math.floorDiv((int) my - fitY(), LINE);
+            return on(mx, my) && i >= 0 && i < fit() ? i : -1;
+        }
+
+        /** 1 on the +, -1 on the other, else 0. */
+        private int button(double mx, double my) {
+            if (row(mx, my) < 0 || Math.floorMod((int) my - fitY(), LINE) < 3 || Math.floorMod((int) my - fitY(), LINE) >= 14) return 0;
+            return mx >= x + w - 19 && mx < x + w - 8 ? 1 : mx >= x + w - 49 && mx < x + w - 38 ? -1 : 0;
+        }
+
+        private int in(Upgrade u) {
+            return line.upgrades.getOrDefault(u, 0);
+        }
+
+        /** Whether only one of them can be in. */
+        private static boolean instead(Upgrade u, Upgrade other) {
+            return u.place() != null && u.place().equals(other.place()) && !u.item().is(other.item().getItem());
+        }
+
+        /** How many more go in. */
+        private int room(Upgrade u) {
+            int free = slots.slots() == 0 ? u.most() : slots.slots() - line.upgrades.entrySet().stream().filter(e -> !instead(u, e.getKey())).mapToInt(Map.Entry::getValue).sum();
+            return Math.clamp(u.most() - in(u), 0, Math.max(0, free));
+        }
+
+        /** every: in all machines of the factory it fits into. */
+        private void put(Upgrade u, int by, boolean every) {
+            by = Math.clamp(by, -in(u), room(u));
+            if (by == 0 && !every) return;
+            String id = com.ak.vexi.tree.Machines.id(u);
+            int n = in(u) + by;
+            List<Trees.Tree> trees = tree == null ? MyTrees.trees.active() : List.of(tree);
+            for (Factory.Line l : every ? factory.full.lines : List.of(line)) {
+                if (l.work == null || !(MyTrees.ways().upgrades(l.work) instanceof Upgrade.Slots s) || s.upgrades().stream().noneMatch(o -> com.ak.vexi.tree.Machines.id(o).equals(id))) continue;
+                Map<String, Integer> all = new HashMap<>(MyTrees.trees.upgrades(trees, l.way.kind().toString()));
+                if (n > 0) for (Upgrade o : s.upgrades()) if (instead(u, o)) all.remove(com.ak.vexi.tree.Machines.id(o));
+                if (n > 0) all.put(id, n);
+                else all.remove(id);
+                MyTrees.trees.upgrade(l.way.kind().toString(), all);
+            }
+            screen.again(line.key(), this);
+        }
+
+        private void small(GuiGraphicsExtractor g, int bx, int by, boolean plus, boolean can, boolean on) {
+            bx += plus ? 2 : 1;   // smaller than what takes the click
+            by++;
+            g.fill(bx, by, bx + 9, by + 9, can && on ? Draw.LIGHT : can ? TreeScreen.CHOSEN : 0xFFCBCBCB);
+            g.outline(bx, by, 9, 9, can && on ? Draw.TEXT : Draw.MID);
+            int c = can ? Draw.TEXT : 0xFFA0A0A0;
+            g.fill(bx + 3, by + 4, bx + 6, by + 5, c);
+            if (plus) g.fill(bx + 4, by + 3, bx + 5, by + 6, c);
+        }
+
+        private void upgrades(GuiGraphicsExtractor g, int mx, int my, long now) {
+            g.fill(x + 7, fitY() - 2, x + w - 7, fitY() - 1, Draw.LINE);
+            int over = button(mx, my), at = row(mx, my);
+            for (int i = 0; i < fit(); i++) {
+                Upgrade u = slots.upgrades().get(i);
+                int ry = fitY() + i * LINE;
+                upgrade(u).draw(g, x + 8, ry, now);
+                g.text(font, u.item().getHoverName(), x + 29, ry + 5, Draw.TEXT, false);
+                small(g, x + w - 49, ry + 3, false, in(u) > 0, at == i && over < 0);
+                small(g, x + w - 19, ry + 3, true, room(u) > 0, at == i && over > 0);
+                String n = String.valueOf(in(u));
+                g.text(font, n, x + w - 28 - font.width(n) / 2, ry + 5, Draw.TEXT, false);
+            }
         }
 
         private int shown() {
@@ -731,12 +837,19 @@ final class FactoryView {
                 icon(e.way, e.work).draw(g, x + 8, at + 1, now);
                 String n = FactoryView.number(e.count);
                 g.text(font, n, x + 30 + numbers - font.width(n), at + 6, Draw.TEXT, false);
-                g.text(font, e.work.title(), x + 37 + numbers, at + 6, Draw.TEXT, false);
+                g.text(font, Thing.plain(e.work.title()), x + 37 + numbers, at + 6, Draw.TEXT, false);
                 if (line.unit != null && !e.way.in().isEmpty()) screen.icon(e.way.in().getFirst().any().getFirst(), g, x + w - 26, at + 1, now);
             }
             if (all.size() > MOST) {
                 int track = MOST * LINE - 2, bar = Math.max(6, track * MOST / all.size()), from = y + 6 + (track - bar) * first / (all.size() - MOST);
                 g.fill(x + w - 5, from, x + w - 4, from + bar, Draw.MID);
+            }
+            if (fit() > 0) upgrades(g, mx, my, now);
+            if (row(mx, my) >= 0) {
+                Upgrade u = slots.upgrades().get(row(mx, my));
+                RowTip.Rows rows = new RowTip.Rows();
+                if (button(mx, my) == 0) screen.tip(g, Thing.of(u.item()), rows, mx, my);
+                else screen.tip(g, u.item().getHoverName(), rows.hint("click", button(mx, my) > 0 ? "more" : "less").hint("shift", "all").hint("ctrl", "everywhere"), mx, y + h + 64 < screen.height ? y + h + 16 : y - 48);   // beside the popup: the number stays in sight
             }
             if (tree == null) return;
             int fx = x + w - 46, fy = haveY();
@@ -756,6 +869,9 @@ final class FactoryView {
                 if (line.unit != null) MyTrees.trees.power(line.unit, e.way.id());
                 MyTrees.trees.machine(e.way.kind().toString(), e.work.id());
                 screen.done(null);
+            } else if (button(mx, my) != 0) {
+                Upgrade u = slots.upgrades().get(row(mx, my));
+                put(u, button(mx, my) * (screen.shift ? u.most() : 1), screen.control);
             } else if (onHave(mx, my)) {
                 Integer n = tree.have.get(line.key());
                 screen.edit(x + w - 45, haveY() + 1, 36, n == null ? "" : String.valueOf(n), text -> {
@@ -769,7 +885,8 @@ final class FactoryView {
 
         @Override
         void wheel(double mx, double my, int way) {
-            first = Math.clamp(first + way, 0, Math.max(0, all.size() - MOST));
+            if (row(mx, my) >= 0) put(slots.upgrades().get(row(mx, my)), -way, false);
+            else first = Math.clamp(first + way, 0, Math.max(0, all.size() - MOST));
         }
     }
 

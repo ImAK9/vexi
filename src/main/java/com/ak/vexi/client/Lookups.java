@@ -39,7 +39,7 @@ public final class Lookups {
                 int n = i;
                 Source.Made made = f.recipe().apply(i);
                 Page page = made == null ? null : made.contents();
-                if (page != null) to.take(f.id(), f.title(), station, null, made.live() == null ? page : sure(page, thing), new Again(f, n));
+                if (page != null) to.take(f.id(), f.title(), station, null, made.live() == null ? page : sure(page, thing), made.recipe(), new Again(f, n));
             } catch (RuntimeException | LinkageError e) {
                 Viewer.LOG.error("A recipe of {} can not be in a tree", f.id(), e);
                 break;   // the others would fail too

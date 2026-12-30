@@ -5,7 +5,9 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Places;
+import com.ak.vexi.book.Stuffs;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.api.client.DrawnStuff;
 import com.ak.vexi.loader.ClientLoader;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
@@ -293,6 +295,18 @@ final class Draw {
         for (int[] r : rows) g.fill(x + r[0] + 1, y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, GOLD[r[1]]);
     }
 
+    /** Where each row of {@link #bolt} starts and ends, from the second row on. */
+    private static final int[][] BOLT = {{8, 12}, {7, 11}, {7, 11}, {6, 10}, {5, 9}, {5, 13}, {4, 12}, {4, 11}, {7, 10}, {6, 9}, {6, 8}, {5, 7}, {5, 6}};
+
+    /** Power, as large as an item: gold like {@link #star}. */
+    static void bolt(GuiGraphicsExtractor g, int x, int y, long now) {
+        for (int i = 0; i < BOLT.length; i++) {
+            g.fill(x + BOLT[i][0] - 1, y + 1 + i, x + BOLT[i][1] + 1, y + 2 + i, 0xFF6B4200);
+            g.fill(x + BOLT[i][0], y + i, x + BOLT[i][1], y + 3 + i, 0xFF6B4200);
+        }
+        for (int i = 0; i < BOLT.length; i++) g.fill(x + BOLT[i][0], y + 1 + i, x + BOLT[i][1], y + 2 + i, GOLD[i * 7 / 13]);
+    }
+
     /** A scale at which text is smaller but its pixels stay whole. */
     static float small() {
         int gui = Minecraft.getInstance().getWindow().getGuiScale();
@@ -373,7 +387,21 @@ final class Draw {
     /** Items of stuff that looks like an item, kept between frames. */
     private static final java.util.Map<net.minecraft.resources.Identifier, Icon> STUFF = new java.util.HashMap<>();
 
+    private static final Set<net.minecraft.resources.Identifier> FAILED = new HashSet<>();
+
     static void stuff(GuiGraphicsExtractor g, Stuff stuff, int x, int y, long now) {
+        if (Stuffs.real(stuff) instanceof DrawnStuff own) {
+            if (FAILED.contains(own.id())) return;
+            g.pose().pushMatrix();
+            try {
+                own.draw(g, x, y);
+            } catch (RuntimeException | LinkageError e) {
+                FAILED.add(own.id());
+                Viewer.LOG.warn("{} can not be drawn", own.id(), e);
+            }
+            g.pose().popMatrix();
+            return;
+        }
         switch (stuff.icon()) {
             case Stuff.Icon.OfItem(ItemStack like) -> {
                 Icon icon = STUFF.get(stuff.id());

@@ -1,5 +1,6 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
 import org.jspecify.annotations.Nullable;
 
@@ -58,6 +59,11 @@ public final class Factory {
         /** What the same machine makes it of as well, if there is some left over: another fuel. */
         List<Way> beside(Way way, Thing thing);
 
+        /** What is in a machine that does this. */
+        default Map<Upgrade, Integer> upgrades(Way way, Work work) {
+            return Map.of();
+        }
+
         /** What makes energy of this unit, or null. */
         @Nullable Way power(String unit);
     }
@@ -88,7 +94,9 @@ public final class Factory {
         public final @Nullable Thing thing;
         /** The energy it is there for. */
         public final @Nullable String unit;
-        /** The machine, or null if nobody knows how long it takes: by hand. */
+        /** What is in each machine. */
+        public final Map<Upgrade, Integer> upgrades;
+        /** The machine with its upgrades, or null if nobody knows how long it takes: by hand. */
         public final @Nullable Work work;
         /** Only there because machines run on what it makes. */
         public final boolean support;
@@ -100,9 +108,10 @@ public final class Factory {
         /** What it must make enough of. */
         private final Set<Object> mains = Collections.newSetFromMap(new LinkedHashMap<>());
 
-        private Line(Way way, Object main, @Nullable Work work, boolean support) {
+        private Line(Way way, Object main, @Nullable Work work, Map<Upgrade, Integer> upgrades, boolean support) {
             this.way = way;
-            this.work = work;
+            this.work = work == null ? null : Machines.with(work, upgrades);
+            this.upgrades = upgrades;
             this.support = support;
             thing = main instanceof Thing t ? t : null;
             unit = main instanceof String u ? u : null;
@@ -420,10 +429,11 @@ public final class Factory {
             Line line = lines.stream().filter(l -> l.way.id().equals(n.way.id())).findFirst().orElse(null);
             if (line != null) line.mains.add(n.main);   // one recipe that makes both
             else {
-                lines.add(line = new Line(n.way, n.main, machine(n.way), support));
+                Work work = machine(n.way);
+                lines.add(line = new Line(n.way, n.main, work, work == null ? Map.of() : choices.upgrades(n.way, work), support));
                 line.runs.add(run(n.way, line.work, n.main));
                 if (line.work != null && n.main instanceof Thing t) for (Way w : choices.beside(n.way, t))
-                    for (Work k : w.works()) if (k.id().equals(line.work.id())) line.runs.add(run(w, k, t));
+                    for (Work k : w.works()) if (k.id().equals(line.work.id())) line.runs.add(run(w, upgraded(w, k), t));
             }
             makers.put(n.main, line);
         }
@@ -440,13 +450,18 @@ public final class Factory {
         return best;
     }
 
+    /** A machine with what the player put into those that do this. */
+    public Work upgraded(Way way, Work work) {
+        return Machines.with(work, choices.upgrades(way, work));
+    }
+
     private Run run(Way way, @Nullable Work work, Object main) {
         Run r = new Run(way, work);
         for (Way.Part p : way.in()) {
             if (p.kept()) continue;
             Thing t = choices.pick(p, main instanceof Thing m ? m : Thing.of(way.station()));
-            if (cuts.contains(new Cut(main, t))) r.cut.merge(t, (double) p.count(), Double::sum);
-            else r.in.merge(t, (double) p.count(), Double::sum);
+            if (cuts.contains(new Cut(main, t))) r.cut.merge(t, p.average(), Double::sum);
+            else r.in.merge(t, p.average(), Double::sum);
         }
         for (Way.Gives g : way.out()) r.out.merge(g.thing(), g.count() * (double) g.chance(), Double::sum);
         if (work == null) return r;

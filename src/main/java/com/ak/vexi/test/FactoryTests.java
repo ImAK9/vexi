@@ -3,14 +3,18 @@ package com.ak.vexi.test;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.compat.ModernIndustrialization;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Flow;
+import com.ak.vexi.tree.Machines;
 import com.ak.vexi.tree.Pace;
 import com.ak.vexi.tree.Share;
 import com.ak.vexi.tree.Sum;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
+import com.ak.vexi.tree.Way;
 import com.ak.vexi.tree.Ways;
 import com.google.gson.JsonParser;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -527,5 +531,241 @@ final class FactoryTests {
             throw new java.io.UncheckedIOException(e);
         }
         return "vexi1:" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
+    }
+
+    private static Map<Item, Upgrade.Slots> fit(int slots) {
+        // a sugar makes it twice as fast for four times the power, up to two; a slime ball halves the power; the third fails
+        return Map.of(Items.LOOM, new Upgrade.Slots(slots, List.of(Upgrade.of(Items.SUGAR, 2, 4, 16), Upgrade.even(Items.SLIME_BALL, 2, 1, 0.5), Upgrade.of(Items.GUNPOWDER, 1, (w, n) -> {
+            throw new IllegalStateException("on purpose, for the test");
+        }))));
+    }
+
+    static void upgrades(GameTestHelper h) {
+        Ways ways = ways(h, "").upgrading(fit(0));
+        Trees trees = trees(ELYTRA, 240);
+        same(h, lines(factory(trees, ways)), "5 loom 5, 4 damaged_anvil 4, 2 observer 1.5, 5 cauldron 4.8", "none in");
+        trees.upgrade("t:loom", Map.of("minecraft:sugar", 2));
+        // a loom works four times as fast now, for four times the power each elytra. With all running: 2 x 128 + 4 x 2 = 264 a tick, so 9 that make 32 and 27 that make 10
+        Factory f = factory(trees, ways);
+        same(h, lines(f), "2 loom 1.25, 4 damaged_anvil 4, 9 observer 5.25, 27 cauldron 16.8", "two sugar");
+        same(h, f.lines.getFirst().work.id(), "minecraft:loom|3", "it is still the same machine");
+        trees.upgrade("t:loom", Map.of("minecraft:sugar", 1));
+        same(h, lines(factory(trees, ways)).split(",")[0], "3 loom 2.5", "one sugar");
+        trees.upgrade("t:loom", Map.of("minecraft:sugar", 9, "minecraft:slime_ball", 2, "minecraft:gunpowder", 1, "gone:upgrade", 3));
+        f = factory(trees, ways);
+        same(h, said(f.lines.getFirst()), "sugar 2, slime_ball 2, gunpowder 1", "never more than fit");
+        same(h, n(f.lines.getFirst().work.energy()) + " " + n(f.lines.getFirst().work.ticks()), "400 6.25", "one after the other, and one that fails does nothing");
+        // three places for all
+        same(h, said(factory(trees, ways(h, "").upgrading(fit(3))).lines.getFirst()), "sugar 2, slime_ball 1", "shared slots");
+        // a machine nothing goes into
+        trees.machine("t:loom", "minecraft:cartography_table|4");
+        same(h, said(factory(trees, ways).lines.getFirst()), "", "another machine");
+        // other machines beside the one that is picked are counted with it
+        trees.machines.clear();
+        trees.upgrade("t:loom", Map.of("minecraft:sugar", 2));
+        f = factory(trees, ways);
+        Factory.Line loom = f.lines.getFirst();
+        same(h, n(f.upgraded(loom.way, loom.way.works().getFirst()).ticks()) + " " + n(f.upgraded(loom.way, loom.way.works().get(1)).ticks()), "6.25 12.5", "what each would do");
+        // saved, sent, and what is still to build
+        var registries = h.getLevel().registryAccess();
+        Trees read = Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries);
+        same(h, lines(factory(read, ways)), lines(f), "saved");
+        Share.Sent sent = Share.read(Share.write(trees, trees.all(), ways, registries), registries);
+        Trees friend = new Trees();
+        friend.upgrade("t:loom", Map.of("minecraft:slime_ball", 1));
+        Share.settle(sent.trees(), friend, ways);
+        same(h, lines(friend.factory(sent.trees().all(), ways, true)), lines(f), "sent");
+        Trees none = trees(ELYTRA, 240);
+        sent = Share.read(Share.write(none, none.all(), ways, registries), registries);
+        Share.settle(sent.trees(), friend, ways);
+        same(h, lines(friend.factory(sent.trees().all(), ways, true)), lines(factory(none, ways)), "sent without any");
+        Trees.Group build = trees.build(f, "Factory");
+        same(h, build.trees.stream().filter(t -> t.thing.equals(t(Items.SUGAR))).map(t -> t.count).toList(), List.of(4L), "two in each of two looms");
+        trees.upgrade("t:loom", Map.of());
+        same(h, trees.upgrades + "", "{}", "none again");
+    }
+
+    /** A file says what a machine does not use up. */
+    static void kept(GameTestHelper h) {
+        Machines.Files files = file("{\"machines\": [{\"item\": \"minecraft:loom\", \"tabs\": \"t:loom\", \"keeps\": [\"minecraft:rabbit_hide\", \"minecraft:nautilus_shell\", \"gone:press\"]}]}");
+        same(h, all(factory(trees(ELYTRA, 60), ways(h, "")).in), "nautilus_shell 120, rabbit_hide 60", "used up");
+        same(h, all(factory(trees(ELYTRA, 60), ways(h, "").keeping(Machines.keeps(files))).in), "nautilus_shell 120", "kept, but only in its own tab");
+    }
+
+    private static String said(Factory.Line l) {
+        return l.upgrades.entrySet().stream().map(e -> BuiltInRegistries.ITEM.getKey(e.getKey().item().getItem()).getPath() + " " + e.getValue()).collect(Collectors.joining(", "));
+    }
+
+    private static Machines.Files file(String... json) {
+        Machines.Files files = new Machines.Files();
+        for (String j : json) Machines.read(JsonParser.parseString(j).getAsJsonObject(), "a test", files);
+        return files;
+    }
+
+    private static String works(Map<Identifier, Work.Worker> workers, String kind, int ticks) {
+        return Ways.ask(workers.get(Identifier.parse(kind)), Identifier.parse(kind), 0, page(ticks, List.of(in(SHELL, 1)), out(TRIDENT, 1))).stream()
+                .map(w -> BuiltInRegistries.ITEM.getKey(w.machine().getItem()).getPath() + "/" + w.tier() + " " + n(w.ticks()) + " " + n(w.energy()) + w.unit()).collect(Collectors.joining(", "));
+    }
+
+    static void files(GameTestHelper h) {
+        Machines.Files none = new Machines.Files();
+        Map<Identifier, ItemStack> stations = Map.of(Identifier.parse("t:press"), new ItemStack(Items.PISTON));
+        Machines.Files one = file("""
+                {"upgrades": {"minecraft:sugar": {"most": 2, "speed": 4, "power": 16}, "minecraft:slime_ball": {"speed": [1.5, 5], "power": [1, 2]}, "minecraft:clay_ball": {"most": 4, "speed": 3, "even": true}, "gone:upgrade": {}},
+                 "machines": [
+                  {"item": "minecraft:loom", "tabs": ["t:press", "t:other"], "tier": 2, "ticks": 200, "at_once": 5, "power": 10, "unit": "J", "slots": 3, "upgrades": ["minecraft:sugar", "minecraft:slime_ball", "minecraft:clay_ball", "gone:upgrade"]},
+                  {"item": "minecraft:anvil", "tabs": "t:press", "speed": 2, "power": 5},
+                  {"item": "minecraft:barrel", "tabs": "t:press"},
+                  {"item": "gone:machine", "tabs": "t:press"},
+                  {"item": "minecraft:chest", "tabs": "t:press", "ticks": 0},
+                  {"item": "minecraft:chest", "tabs": "t:press", "upgrades": ["minecraft:stick"]},
+                  {"tabs": "t:press"}]}""");
+        var workers = Machines.workers(Map.of(), Map.of(), none, one, stations);
+        same(h, works(workers, "t:press", 100), "piston/0 100 0null, barrel/0 100 0null, anvil/1 50 250FE, loom/2 40 400J", "beside the machine that is there");
+        same(h, works(workers, "t:other", 0), "loom/2 40 400J", "a page without a time");
+        Upgrade.Slots slots = Machines.upgrades(Map.of(), none, one).get(Items.LOOM);
+        same(h, slots.slots() + " " + slots.upgrades().stream().map(u -> u.most()).toList(), "3 [2, 2, 4]", "what fits");
+        Work loom = work(Items.LOOM, 2, 60, 600, 100);
+        same(h, slots.upgrades().stream().map(u -> {
+            Work a = u.effect().with(loom, 1), b = u.effect().with(loom, 2);
+            return n(a.ticks()) + "/" + n(a.energy()) + "/" + a.fluid().getAmount() + " " + n(b.ticks()) + "/" + n(b.energy()) + "/" + b.fluid().getAmount();
+        }).toList(), List.of("30/1200/200 15/2400/400", "40/400/67 12/240/40", "40/400/67 30/300/50"), "what they do");
+        // ours, then a plugin, then a file of a pack: the later one knows better
+        Machines.Files ours = file("{\"machines\": [{\"item\": \"minecraft:loom\", \"tabs\": \"t:press\", \"ticks\": 10}, {\"item\": \"minecraft:hopper\", \"tabs\": \"t:press\", \"ticks\": 20}]}");
+        Work.Worker added = (r, p) -> List.of(work(Items.LOOM, 1, 30, 0, 0)), said = (r, p) -> List.of(work(Items.OBSERVER, 1, 5, 0, 0));
+        Identifier press = Identifier.parse("t:press");
+        same(h, works(Machines.workers(Map.of(), Map.of(), ours, none, stations), "t:press", 100), "piston/0 100 0null, loom/0 10 0null, hopper/0 20 0null", "ours alone");
+        same(h, works(Machines.workers(Map.of(), Map.of(press, List.of(added)), ours, none, stations), "t:press", 100), "piston/0 100 0null, hopper/0 20 0null, loom/1 30 0", "a plugin adds");
+        same(h, works(Machines.workers(Map.of(press, said), Map.of(), ours, none, stations), "t:press", 100), "loom/0 10 0null, hopper/0 20 0null, observer/1 5 0", "beside what a plugin says of the tab");
+        Identifier own = Identifier.parse("minecraft:press");
+        Machines.Files same = file("{\"machines\": [{\"item\": \"minecraft:hopper\", \"tabs\": \"minecraft:press\", \"ticks\": 20}]}");
+        same(h, works(Machines.workers(Map.of(own, said), Map.of(), same, none, stations), "minecraft:press", 100), "observer/1 5 0", "a mod about its own tab");
+        same(h, works(Machines.workers(Map.of(press, said), Map.of(press, List.of(added)), ours, one, stations), "t:press", 100), "hopper/0 20 0null, barrel/0 100 0null, observer/1 5 0, anvil/1 50 250FE, loom/2 40 400J", "a pack comes last");
+        // the same machine in two files
+        same(h, works(Machines.workers(Map.of(), Map.of(), none, file("{\"machines\": [{\"item\": \"minecraft:piston\", \"tabs\": \"t:press\", \"ticks\": 10}]}", "{\"machines\": [{\"item\": \"minecraft:piston\", \"tabs\": \"t:press\", \"ticks\": 7}]}"), stations), "t:press", 100), "piston/0 7 0null", "the later file");
+    }
+
+    /** The files for other mods that lie in VEXI: with things of the game in place of theirs, as the mods are not here. */
+    /** Another mod's recipe, as its code has it. */
+    private static class Pressing {
+        private final int duration = 200;
+        public long eu() {
+            return 8;
+        }
+    }
+
+    private record Pressed(Pressing recipe, int energy) {}
+
+    /** Numbers that stand in the recipe, and upgrades that take each other's place. */
+    static void named(GameTestHelper h) {
+        Machines.Files file = file("""
+                {"upgrades": {"minecraft:sugar": {"speed": 2, "place": "a"}, "minecraft:slime_ball": {"speed": 4, "place": "a"}, "minecraft:clay_ball": {"speed": 3}},
+                 "machines": [
+                  {"item": "minecraft:loom", "tabs": "t:press", "ticks": "recipe.duration", "power": "recipe.eu", "unit": "EU", "at_once": 2, "upgrades": ["minecraft:sugar", "minecraft:slime_ball", "minecraft:clay_ball"]},
+                  {"item": "minecraft:anvil", "tabs": "t:press", "energy": "energy"},
+                  {"item": "minecraft:barrel", "tabs": "t:press", "ticks": "recipe.nothing"},
+                  {"item": "minecraft:chest", "tabs": "t:press", "energy": 5, "power": 5}]}""");
+        Identifier press = Identifier.parse("t:press");
+        Work.Worker worker = Machines.workers(Map.of(), Map.of(), new Machines.Files(), file, Map.of()).get(press);
+        Page page = page(40, List.of(in(SHELL, 1)), out(TRIDENT, 1));
+        same(h, Ways.ask(worker, press, new Pressed(new Pressing(), 700), page).stream().map(w -> BuiltInRegistries.ITEM.getKey(w.machine().getItem()).getPath() + " " + n(w.ticks()) + " " + n(w.energy()) + w.unit()).toList(), List.of("loom 100 800EU", "anvil 40 700FE"), "from the recipe");
+        same(h, Ways.ask(worker, press, page, page).size(), 0, "a recipe that says nothing");
+        Upgrade.Slots slots = Machines.upgrades(Map.of(), new Machines.Files(), file).get(Items.LOOM);
+        same(h, Machines.in(Map.of("minecraft:sugar", 1, "minecraft:slime_ball", 1, "minecraft:clay_ball", 1), slots).keySet().stream().map(Machines::id).toList(), List.of("minecraft:sugar", "minecraft:clay_ball"), "one of a place");
+        Work own = work(Items.LOOM, 1, 100, 800, 0).upgraded(in -> work(Items.STICK, 9, 100.0 / in.size(), 5, 0));
+        Work with = Machines.with(own, Machines.in(Map.of("minecraft:sugar", 1, "minecraft:clay_ball", 1), slots));
+        same(h, BuiltInRegistries.ITEM.getKey(with.machine().getItem()).getPath() + " " + with.tier() + " " + n(with.ticks()) + " " + n(with.energy()), "loom 1 50 5", "a machine that works it out itself");
+        same(h, n(Machines.with(own, Map.of()).ticks()), "100", "nothing in it");
+    }
+
+    private static Slot liquid(Slot.Role role, String name) {
+        return liquid(role, name, 100);
+    }
+
+    private static Slot liquid(Slot.Role role, String name, int amount) {
+        return Slot.stuff(role, com.ak.vexi.api.Stuff.of(Identifier.parse("t:" + name), Component.literal(name), new com.ak.vexi.api.Stuff.Icon.OfItem(ItemStack.EMPTY), "mB"), amount);
+    }
+
+    /** Of two ways that are alike the one with the liquid that is made in fewer steps, also if they go round in circles. */
+    static void near(GameTestHelper h) {
+        Slot.Role in = Slot.Role.IN, out = Slot.Role.OUT;
+        Kind<?> mix = kind("t:mix", Items.LOOM,
+                page(20, List.of(in(SHELL, 1), liquid(in, "far")), out(TRIDENT, 1)), page(20, List.of(in(SHELL, 1), liquid(in, "near")), out(TRIDENT, 1)), page(20, List.of(in(SHELL, 1), liquid(in, "round")), out(TRIDENT, 1)),
+                page(20, List.of(liquid(in, "farther")), liquid(out, "far")), page(20, List.of(liquid(in, "farthest")), liquid(out, "farther")), page(20, List.of(in(Items.COAL, 1)), liquid(out, "farthest")),
+                page(20, List.of(liquid(in, "farthest")), liquid(out, "near")),
+                page(20, List.of(liquid(in, "round2")), liquid(out, "round")), page(20, List.of(liquid(in, "round")), liquid(out, "round2")));
+        Ways ways = new Ways(BookTests.make(h, e -> e.add(mix)), (thing, to) -> java.util.Set.of());
+        same(h, ways.usual(t(TRIDENT)).in().get(1).any().getFirst().id().getPath(), "near", "the liquid");
+        Kind<?> split = kind("t:split", Items.LOOM, page(20, List.of(in(SHELL, 1)), liquid(out, "second")), page(20, List.of(liquid(in, "from")), liquid(out, "first"), liquid(out, "second")));
+        same(h, new Ways(BookTests.make(h, e -> e.add(split)), (thing, to) -> java.util.Set.of()).usual(Thing.of(liquid(in, "second").stuff())).out().size(), 2, "split off");
+        same(h, Thing.plain(Component.literal("a").withStyle(net.minecraft.ChatFormatting.RED).append("\u00a75b")).getString() + Thing.plain(Component.literal("a").withStyle(net.minecraft.ChatFormatting.RED)).toFlatList().getFirst().getStyle().getColor(), "abnull", "a name without its colours");
+        Kind<?> melt = kind("t:melt", Items.LOOM, page(20, List.of(in(Items.COAL, 1)), liquid(out, "gas", 10)), page(20, List.of(in(Items.CLAY_BALL, 1)), liquid(out, "gas", 80)), page(20, List.of(in(SHELL, 1)), liquid(out, "gas", 400)),
+                page(20, List.of(in(Items.COAL, 2)), out(Items.CLAY_BALL, 1)));
+        Ways more = new Ways(BookTests.make(h, e -> e.add(melt)), (thing, to) -> java.util.Set.of());
+        same(h, more.usual(Thing.of(liquid(in, "gas").stuff())).in().getFirst().any().getFirst().stack.getItem(), Items.CLAY_BALL, "two coal made into something first give 80, not 20, and shells are no coal");
+    }
+
+    /** What does not always get used up counts as its average. */
+    static void lasting(GameTestHelper h) {
+        Page dig = page(20, List.of(in(SHELL, 1).marked(Component.literal("4%"), null), in(Items.CLAY_BALL, 2)), out(TRIDENT, 1));
+        Way w = Way.readAny(Identifier.parse("t:dig"), Component.empty(), new ItemStack(Items.OBSERVER), null, dig, List.of());
+        same(h, w.in().stream().map(p -> p.count() + " " + n(p.average()) + " " + p.times(1) + " " + p.times(100)).toList(), List.of("1 0.04 1 4", "2 2 2 200"), "what goes in");
+    }
+
+    /** Modern Industrialization, and what MI Tweaks makes of it. Worked out by hand from their code. */
+    static void industrial(GameTestHelper h) {
+        var bronze = new ModernIndustrialization.Machine(Items.LOOM, null, 2, 2, true, false);
+        var electric = new ModernIndustrialization.Machine(Items.LOOM, null, 8, 32, false, false);
+        var plain = ModernIndustrialization.Rules.NONE;
+        var steady = new ModernIndustrialization.Rules(true, 0);
+        List<String> all = new ArrayList<>();
+        for (long add : new long[]{0, 2, 16, 999_999_999}) for (var rules : List.of(plain, steady)) all.add(n(ModernIndustrialization.work(electric, rules, 8, 200, add).ticks()));
+        same(h, all, List.of("50", "200", "48", "160", "34", "67", "1", "1"), "8 EU/t for 200 ticks: warm, and always at its base, with more and more upgrades");
+        same(h, n(ModernIndustrialization.work(electric, new ModernIndustrialization.Rules(false, 128), 8, 200, 0).ticks()) + " " + n(ModernIndustrialization.work(electric, new ModernIndustrialization.Rules(true, 128), 8, 200, 0).ticks()), "13 200", "with a better casing");
+        same(h, ModernIndustrialization.power(electric, plain, 64, 12800, 0) + " " + ModernIndustrialization.power(electric, steady, 64, 12800, 0) + " " + ModernIndustrialization.power(electric, steady, 64, 12800, 64), "64 64 96", "more than it can take without upgrades");
+        Work w = ModernIndustrialization.work(bronze, plain, 2, 200, 0), e = ModernIndustrialization.work(electric, plain, 2, 200, 0);
+        same(h, w.tier() + " " + n(w.ticks()) + " " + n(w.energy()) + w.unit() + ", " + e.tier() + " " + n(e.ticks()) + " " + n(e.energy()) + e.unit(), "1 200 0, 3 13 400EU", "with steam and with power");
+    }
+
+    static void ours(GameTestHelper h) {
+        for (String mod : List.of("mekanism", "ae2")) {
+            String text;
+            try (var in = FactoryTests.class.getResourceAsStream("/assets/vexi/vexi_machines/" + mod + ".json")) {
+                text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            var json = JsonParser.parseString(text).getAsJsonObject();
+            java.util.Set<String> ids = new java.util.TreeSet<>(json.getAsJsonObject("upgrades").keySet());
+            json.getAsJsonArray("machines").forEach(m -> ids.add(m.getAsJsonObject().get("item").getAsString()));
+            var game = BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).iterator();
+            Map<String, Item> as = new HashMap<>();
+            for (String id : ids) {
+                as.put(id, game.next());
+                text = text.replace("\"" + id + "\"" + (id.equals("ae2:inscriber") ? ", \"tabs\"" : ""), "\"" + BuiltInRegistries.ITEM.getKey(as.get(id)) + "\"" + (id.equals("ae2:inscriber") ? ", \"tabs\"" : ""));
+            }
+            Machines.Files file = file(text);
+            var workers = Machines.workers(Map.of(), Map.of(), file, new Machines.Files(), Map.of());
+            var upgrades = Machines.upgrades(Map.of(), file, new Machines.Files());
+            same(h, upgrades.size(), json.getAsJsonArray("machines").size(), "every machine of " + mod + " is read");
+            boolean mek = mod.equals("mekanism");
+            Identifier kind = Identifier.parse(mek ? "mekanism:enriching" : "ae2:inscriber");
+            List<Work> works = Ways.ask(workers.get(kind), kind, 0, page(0, List.of(in(SHELL, 1)), out(TRIDENT, 1)));
+            Work first = works.getFirst();
+            List<Upgrade> fit = upgrades.get(first.machine().getItem()).upgrades();
+            if (mek) {
+                same(h, works.stream().map(w -> n(w.ticks()) + " " + n(w.energy())).toList(), List.of("200 10000", "66.667 10000", "40 10000", "28.571 10000", "22.222 10000"), "an enrichment chamber and its factories");
+                Work fast = fit.get(0).effect().with(first, 8), both = fit.get(1).effect().with(fast, 8);
+                same(h, n(fast.ticks()) + " " + n(fast.energy() / fast.ticks()) + " " + n(both.energy() / both.ticks()), "20 5000 500", "with all upgrades");
+            } else {
+                // 200 to go at 2, 3, 5, 10 and 50 a tick, and 16 ticks for the press
+                List<String> all = new ArrayList<>(List.of(n(first.ticks()) + " " + Math.round(first.energy())));
+                for (int i = 1; i <= 4; i++) {
+                    Work w = fit.getFirst().effect().with(first, i);
+                    all.add(Math.round(w.ticks()) + " " + Math.round(w.energy() / 10) * 10);
+                }
+                same(h, all, List.of("117 2020", "83 2010", "57 2050", "37 2100", "21 2500"), "an inscriber");
+            }
+        }
     }
 }

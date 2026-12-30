@@ -1,5 +1,7 @@
 package com.ak.vexi.tree;
 
+import com.ak.vexi.api.Upgrade;
+import com.ak.vexi.api.Work;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -14,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -73,6 +76,11 @@ public final class Share {
                 }
 
                 @Override
+                public Map<Upgrade, Integer> upgrades(Way way, Work work) {
+                    return factory.upgrades(way, work);
+                }
+
+                @Override
                 public List<Way> beside(Way way, Thing thing) {
                     return factory.beside(way, thing);
                 }
@@ -115,6 +123,8 @@ public final class Share {
                 for (String kind : used.kinds) {
                     String id = tree.machines.getOrDefault(kind, trees.machines.get(kind));
                     if (id != null) t.machines.put(kind, id);
+                    Map<String, Integer> in = trees.upgrades(List.of(tree), kind);
+                    if (!in.isEmpty()) t.upgrades.put(kind, in);
                 }
                 for (String unit : used.units) {
                     String id = tree.power.getOrDefault(unit, trees.power.get(unit));
@@ -165,6 +175,7 @@ public final class Share {
                     t.name = name(t.name);
                     t.ways.putAll(from.ways);
                     t.machines.putAll(from.machines);
+                    t.upgrades.putAll(from.upgrades);
                     t.power.putAll(from.power);
                     to.trees.add(t);
                 }
@@ -187,6 +198,7 @@ public final class Share {
             Used used = Used.of(none, t, ways);
             for (Thing thing : used.things) if (own.ways.containsKey(thing)) t.ways.putIfAbsent(thing, Trees.USUAL);
             for (String kind : used.kinds) if (own.machines.containsKey(kind)) t.machines.putIfAbsent(kind, Trees.USUAL);
+            for (String kind : used.kinds) if (own.upgrades.containsKey(kind)) t.upgrades.putIfAbsent(kind, Map.of());
             for (String unit : used.units) if (own.power.containsKey(unit)) t.power.putIfAbsent(unit, Trees.USUAL);
         }
     }

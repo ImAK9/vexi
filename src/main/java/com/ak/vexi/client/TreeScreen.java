@@ -138,6 +138,8 @@ final class TreeScreen extends Screen {
     private final Map<Plan.Make, Filler.@Nullable Offer> offers = new IdentityHashMap<>();
     private final Map<Way, Source.Made> mades = new IdentityHashMap<>();
     private double offX, offY;
+    /** What was held at a click into a popup. */
+    boolean shift, control;
     /** Pixels of the screen for one of ours. */
     private int zoom;
     /** What was just copied or pasted, for a moment. */
@@ -258,6 +260,20 @@ final class TreeScreen extends Screen {
         changed(only);
     }
 
+    /** What is in a machine was changed: its popup stays open. */
+    void again(String line, FactoryView.Machines old) {
+        sound();
+        MyTrees.save();
+        work();
+        popup = null;
+        if (factory == null) return;
+        factory.factory.lines.stream().filter(l -> l.key().equals(line)).findFirst().ifPresent(l -> {
+            FactoryView.Machines now = factory.new Machines(l, MyTrees.shown);
+            now.after(old);
+            popup = now;
+        });
+    }
+
     /** Where the part that shows ends; the factory has its foot below. */
     private int openBottom() {
         if (factory != null && factory.footHeight() > 0) return height - 10 - factory.footHeight();
@@ -279,6 +295,7 @@ final class TreeScreen extends Screen {
 
     private void work() {
         if (MyTrees.shown != null && MyTrees.trees.groupOf(MyTrees.shown) == null) MyTrees.shown = null;
+        boolean whole = factory != null && isWhole();
         try {
             stored = MyTrees.stored();
             counted = MyTrees.shown == null ? MyTrees.trees.active() : List.of(MyTrees.shown);
@@ -300,7 +317,8 @@ final class TreeScreen extends Screen {
             spread = spread(root);
         }
         list();
-        lay();
+        if (whole && factory != null && !isWhole()) home();   // boxes got wider: all of it stays in sight
+        else lay();
     }
 
     /** While a factory is built its group costs what is still to be built. */
@@ -420,7 +438,7 @@ final class TreeScreen extends Screen {
 
     /** The machine that makes it. */
     static Component machine(Way way) {
-        return !MyTrees.ways().isForeign(way.kind()) || way.station().isEmpty() ? way.title() : way.station().getHoverName();   // ours are named after the machine
+        return Thing.plain(!MyTrees.ways().isForeign(way.kind()) || way.station().isEmpty() ? way.title() : way.station().getHoverName());   // ours are named after the machine
     }
 
     /** Narrow, but in three lines if that can be, no word broken and no number alone. */
@@ -711,6 +729,11 @@ final class TreeScreen extends Screen {
     /** Whether it is dragged and zoomed: a tree or a factory. */
     private boolean isBoard() {
         return spread != null || factory != null;
+    }
+
+    /** Whether all of it is in sight. */
+    private boolean isWhole() {
+        return inX(openLeft()) <= boardLeft() && inX(openRight()) >= boardRight() && inY(openTop()) <= 0 && inY(openBottom()) >= boardBottom();
     }
 
     private int boardLeft() {
@@ -1395,7 +1418,7 @@ final class TreeScreen extends Screen {
             rows.head("vexi.tip.from");
             for (Way.Part p : s.make.way.in()) {
                 Thing part = MyTrees.trees.pick(p, s.thing);
-                rows.part(picture(part), part.name(), count(part, p.kept() ? p.count() : s.make.runsLeft * p.count(), false));
+                rows.part(picture(part), part.name(), count(part, p.kept() ? p.count() : p.times(s.make.runsLeft), false));
             }
             by = s.make.by;
         }
@@ -1902,6 +1925,8 @@ final class TreeScreen extends Screen {
             if (open && popup == null) return true;   // it closed the popup: the click is not for what lies below
         }
         if (popup != null) {
+            shift = e.hasShiftDown();
+            control = e.hasControlDown();
             if (popup.on(mx, my)) popup.click(mx, my);
             else popup = null;
             return true;

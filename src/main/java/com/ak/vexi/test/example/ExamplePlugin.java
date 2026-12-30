@@ -8,6 +8,7 @@ import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.api.client.AddScreens;
 import com.ak.vexi.api.client.Filler;
@@ -146,6 +147,19 @@ public final class ExamplePlugin implements Plugin {
                 // machine, name, tier, ticks, energy each time, its unit, a liquid it runs on, what it is built from
                 new Work(new ItemStack(Items.PISTON), null, 1, page.ticks(), 20 * page.ticks(), "FE", FluidStack.EMPTY, List.of()),
                 new Work(new ItemStack(Items.STICKY_PISTON), null, 2, page.ticks() / 4.0, 20 * page.ticks(), "FE", FluidStack.EMPTY, List.of())));
+        // </wiki>
+        // <wiki upgrades>
+        recipes.addUpgrades(Items.PISTON,
+                Upgrade.of(Items.SUGAR, 8, 10, 100),            // 8 fit in: 10 times as fast, for 100 times the power
+                Upgrade.even(Items.SLIME_BALL, 4, 1, 0.5));     // 4 fit in: half the power, a bit less with each
+        // </wiki>
+        // <wiki formula>
+        recipes.addUpgrades(Items.STICKY_PISTON, 4,             // 4 slots for all upgrades together
+                Upgrade.of(Items.SUGAR, 4, (work, count) -> work.with(1 + count, 1 + count * count)));
+        // </wiki>
+        // <wiki machines>
+        recipes.addMachines(Identifier.withDefaultNamespace("smelting"), (recipe, page) -> List.of(
+                new Work(new ItemStack(Items.MAGMA_BLOCK), null, 1, page.ticks() / 2.0, 1000, "FE", FluidStack.EMPTY, List.of())));
         // </wiki>
         // <wiki planned>
         recipes.addPlanned(Kind.of(DRIP, List.of(1000), mb -> Page.flow(
