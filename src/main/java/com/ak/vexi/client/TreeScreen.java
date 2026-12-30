@@ -928,6 +928,7 @@ final class TreeScreen extends Screen {
         g.pose().scale(scale(), scale());
         g.pose().translate((float) offX, (float) offY);
         Spot under = free ? spot(mx, my) : null;
+        if (factory != null) factory.point(free, mx, my);
         plus = under != null && !far && onPlus(under, mx, my) ? under : null;
         boolean onChests = free && !far && onChests(mx, my), onCraft = free && !far && onCraft(mx, my);
         open(g, under, now);
@@ -955,7 +956,7 @@ final class TreeScreen extends Screen {
         }
         head(g, mx, my, now);
         list(g, mx, my, now);
-        if (factory != null) factory.drawFoot(g, mx, my, free, now);
+        if (factory != null) factory.drawFoot(g, under, mx, my, free, now);
         if (edit != null && popup == null) edit.extractRenderState(g, mx, my, a);
         if (held != null && far && held.tree != null) {
             g.nextStratum();

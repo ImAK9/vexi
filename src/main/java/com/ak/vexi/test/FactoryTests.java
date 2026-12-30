@@ -327,6 +327,8 @@ final class FactoryTests {
             if (l.from() == null) all.merge(l.what(), l.rate(), Double::sum);
         }
         f.in.forEach((t, n) -> check(h, Math.abs(all.getOrDefault(t, 0.0) - n) < 1e-6 * (1 + n), what + ": " + n + " of " + t + " go in, " + all.get(t) + " are taken"));
+        f.in.keySet().forEach(t -> check(h, f.goals.stream().anyMatch(g -> g.thing().equals(t)) || f.lines.stream().anyMatch(l -> f.takes(l, t)), what + ": no line takes " + t));
+        f.over.keySet().forEach(t -> check(h, f.lines.stream().anyMatch(l -> l.makes(t)), what + ": no line makes " + t));
         for (Factory.Goal g : f.goals) {
             double n = f.links.stream().filter(l -> l.to() == null && l.what().equals(g.thing())).mapToDouble(Factory.Link::rate).sum();
             check(h, Math.abs(n - g.rate()) < 1e-6 * (1 + n), what + ": " + n + " come out, not " + g.rate());
@@ -335,6 +337,11 @@ final class FactoryTests {
 
     private static Flow<Factory.Line, Factory.Link> flow(Factory f) {
         return new Flow<>(f.lines, f.links.stream().filter(l -> l.from() != null && l.to() != null && !l.fuel()).toList(), Factory.Link::from, Factory.Link::to, new Flow.Look<>() {
+            @Override
+            public int width(Factory.Line l) {
+                return 80 + l.key().length() % 7 * 10;
+            }
+
             @Override
             public int height(Factory.Line l) {
                 return 24;
@@ -354,7 +361,7 @@ final class FactoryTests {
             public int band(Factory.Line l) {
                 return l.support ? 1 : 0;
             }
-        }, 100);
+        });
     }
 
     private static void placed(GameTestHelper h, Factory f, String what) {
@@ -364,8 +371,8 @@ final class FactoryTests {
     private static void clear(GameTestHelper h, Flow<?, ?> flow, String what, int boxes) {
         same(h, flow.boxes.size(), boxes, what + ": boxes");
         for (var a : flow.boxes) {
-            check(h, a.x >= 0 && a.y >= 0 && a.x + flow.width <= flow.right && a.y + a.h <= flow.bottom, what + ": a box outside");
-            for (var b : flow.boxes) if (a != b) check(h, a.x + flow.width <= b.x || b.x + flow.width <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, what + ": boxes lie on each other");
+            check(h, a.x >= 0 && a.y >= 0 && a.x + a.w <= flow.right && a.y + a.h <= flow.bottom, what + ": a box outside");
+            for (var b : flow.boxes) if (a != b) check(h, a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, what + ": boxes lie on each other");
         }
         for (var w : flow.wires) {
             int[] p = w.points();
@@ -374,7 +381,7 @@ final class FactoryTests {
                 check(h, p[i] >= p[i - 2], what + ": a line that goes back");
                 for (var b : flow.boxes) {
                     int x0 = Math.min(p[i], p[i - 2]), x1 = Math.max(p[i], p[i - 2]), y0 = Math.min(p[i + 1], p[i - 1]), y1 = Math.max(p[i + 1], p[i - 1]);
-                    check(h, x1 <= b.x || x0 >= b.x + flow.width || y1 < b.y || y0 >= b.y + b.h, what + ": a line goes through a box");
+                    check(h, x1 <= b.x || x0 >= b.x + b.w || y1 < b.y || y0 >= b.y + b.h, what + ": a line goes through a box");
                 }
             }
         }
@@ -394,6 +401,11 @@ final class FactoryTests {
             if (k % 3 == 0 && n > 2) edges.add(new int[]{n - 1, 0});
             Flow<Integer, int[]> flow = new Flow<>(nodes, edges, e -> nodes.get(e[0]), e -> nodes.get(e[1]), new Flow.Look<>() {
                 @Override
+                public int width(Integer i) {
+                    return 60 + i % 5 * 20;
+                }
+
+                @Override
                 public int height(Integer i) {
                     return 20 + i % 3 * 10;
                 }
@@ -412,7 +424,7 @@ final class FactoryTests {
                 public int band(Integer i) {
                     return i % 5 == 0 ? 1 : 0;
                 }
-            }, 90);
+            });
             clear(h, flow, "random " + k, n);
             same(h, flow.wires.size() + flow.back.size(), edges.size(), "lines of " + k);
             check(h, k % 3 == 0 || flow.back.isEmpty(), "a line back without a circle");

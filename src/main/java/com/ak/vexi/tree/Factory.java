@@ -121,6 +121,11 @@ public final class Factory {
             return runs.stream().mapToDouble(r -> r.times).sum();
         }
 
+        /** Whether this comes out of it, also beside what it is there for. */
+        public boolean makes(Thing t) {
+            return runs.stream().anyMatch(r -> r.times >= LITTLE && r.out.containsKey(t));
+        }
+
         /** Tells it from the others of a factory, also after the game starts again. */
         public String key() {
             return way.kind() + ">" + (thing == null ? unit : thing);
@@ -435,6 +440,11 @@ public final class Factory {
             r.fuel.add(work.unit());
         } else if (work.unit() != null && work.energy() < 0) r.out.merge(work.unit(), -work.energy(), Double::sum);
         return r;
+    }
+
+    /** Whether some of it comes to this line from outside: a thing or a unit of energy. */
+    public boolean takes(Line l, Object what) {
+        return links.stream().anyMatch(k -> k.from() == null && k.to() == l && k.what().equals(what));
     }
 
     // ---- how many ----
