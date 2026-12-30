@@ -54,6 +54,12 @@ public final class OreReader {
     private final Function<Block, List<ItemStack>> drops;
     private final Map<Integer, Double> sizes = new HashMap<>();
 
+    /** The game's dimensions as a player gets to them, then those of mods. */
+    public static final Comparator<ResourceLocation> ORDER = Comparator.<ResourceLocation>comparingInt(d -> {
+        int at = List.of(LevelStem.OVERWORLD.location(), LevelStem.NETHER.location(), LevelStem.END.location()).indexOf(d);
+        return at < 0 ? 3 : at;
+    }).thenComparing(ResourceLocation::toString);
+
     public OreReader(HolderLookup.Provider registries, Function<Block, List<ItemStack>> drops) {
         ops = registries.createSerializationContext(JsonOps.INSTANCE);
         this.drops = drops;
@@ -61,11 +67,12 @@ public final class OreReader {
 
     public List<Finds.Ore> all(Map<ResourceKey<LevelStem>, LevelStem> dimensions) {
         List<Finds.Ore> all = new ArrayList<>();
-        dimensions.forEach((key, stem) -> {
+        dimensions.entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparing(ResourceKey::location, ORDER))).forEach(e -> {
+            ResourceLocation id = e.getKey().location();
             try {
-                all.addAll(dimension(key.location(), stem));
-            } catch (RuntimeException | LinkageError e) {
-                com.ak.vexi.Viewer.LOG.warn("The ores of {} can not be read", key.location(), e);
+                all.addAll(dimension(id, e.getValue()));
+            } catch (RuntimeException | LinkageError problem) {
+                com.ak.vexi.Viewer.LOG.warn("The ores of {} can not be read", id, problem);
             }
         });
         return all;
