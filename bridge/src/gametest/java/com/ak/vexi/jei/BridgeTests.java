@@ -1,5 +1,6 @@
 package com.ak.vexi.jei;
 
+import com.ak.vexi.book.ByHand;
 import com.ak.vexi.book.Fuels;
 import com.ak.vexi.client.Lookups;
 import com.ak.vexi.Viewer;
@@ -100,7 +101,7 @@ public final class BridgeTests {
     static Book book(GameTestHelper h) {
         var level = h.getLevel();
         List<ItemStack> items = all(h);
-        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes())), SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items), id -> id);
+        return Book.make(items, GameKinds.addTo(new AddRecipes(level.registryAccess(), com.ak.vexi.loader.Loader.map(level.recipeAccess().getRecipes())), SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, ByHand.composts(level), items), id -> id);
     }
 
     @SuppressWarnings("unchecked")
@@ -284,7 +285,7 @@ public final class BridgeTests {
 
     private static List<String> kinds(GameTestHelper h, AddRecipes event, List<ItemStack> items) {
         var level = h.getLevel();
-        return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items).stream().map(k -> k.id().toString()).toList();
+        return GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, ByHand.composts(level), items).stream().map(k -> k.id().toString()).toList();
     }
 
     private static void brewing(GameTestHelper h) {
@@ -330,7 +331,7 @@ public final class BridgeTests {
         jei.source.claim(event);
         check(h, !event.isClaimed(RecipeType.CRAFTING), "the game's own stay VEXI's");
         List<ItemStack> items = all(h);
-        Kind<?> crafting = GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
+        Kind<?> crafting = GameKinds.addTo(event, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, ByHand.composts(level), items).stream().filter(k -> k.id().getPath().equals("crafting")).findFirst().orElseThrow();
         check(h, crafting.stations().stream().filter(s -> s.is(Items.CRAFTING_TABLE)).count() == 1 && crafting.stations().stream().anyMatch(s -> s.is(Items.CARTOGRAPHY_TABLE)), "a mod's table is a station too, and none is there twice");
     }
 
@@ -359,6 +360,7 @@ public final class BridgeTests {
         List<RecipeHolder<CraftingRecipe>> game = crafting(h).stream().filter(r -> r.value() instanceof ShapedRecipe).toList(), many = new ArrayList<>(game);
         for (int i = 0; many.size() < 20_000; i++) many.add(new RecipeHolder<>(key("testmod:r" + i), game.get(i % game.size()).value()));
         jei.recipes.addRecipes(RecipeTypes.CRAFTING, many);
+        jei.sorted();
         for (int round = 0; round < 3; round++) {
             long a = System.nanoTime();
             var one = tab(h, jei.source.find(ask(Items.PISTON), false, book), "minecraft:crafting");

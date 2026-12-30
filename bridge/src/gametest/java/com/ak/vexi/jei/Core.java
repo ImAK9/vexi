@@ -326,6 +326,13 @@ final class Core {
         ready();
     }
 
+    /** Waits until all recipes are sorted in, which the game does in small pieces after a world is joined. */
+    void sorted() {
+        long from = System.nanoTime();
+        recipes.createRecipeCategoryLookup().limitFocus(List.of(focuses.createFocus(RecipeIngredientRole.OUTPUT, VanillaTypes.ITEM_STACK, new ItemStack(Items.PISTON)))).get().findAny();
+        com.ak.vexi.Viewer.LOG.info("Sorted in after {} ms", (System.nanoTime() - from) / 1e6);
+    }
+
     void ready() {
         source.ready(new JeiSource.Jei(recipes, ingredients, visible, focuses, transfers.createRecipeTransferManager(), screens.createGuiScreenHelper()));
     }
