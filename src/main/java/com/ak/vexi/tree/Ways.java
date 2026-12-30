@@ -3,6 +3,8 @@ package com.ak.vexi.tree;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
+import com.ak.vexi.api.Slot;
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.Viewer;
@@ -15,11 +17,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,11 +44,14 @@ public final class Ways {
 
     /** Takes a page, if it makes the thing. from: what {@link #from} answers for it. */
     public interface Taker {
-        void take(ResourceLocation kind, Component title, ItemStack station, @Nullable ResourceLocation key, Page page, Object from);
+        /** recipe: the one the page shows, or null if nobody knows. */
+        void take(ResourceLocation kind, Component title, ItemStack station, @Nullable ResourceLocation key, Page page, @Nullable Object recipe, Object from);
     }
 
     /** More of one kind for one thing nobody chooses from. */
     private static final int MOST = 300;
+    /** Liquids looked at to tell how far one is, and what stands for too far. */
+    private static final int MOST_LIQUIDS = 200, FAR = 1000;
     /** What comes from the world or stands for it: a tree ends there, unless the player goes on. Few pack makers would want more, and a click changes it. */
     private static final List<TagKey<Item>> GATHERED = Stream.of("forge:ingots", "forge:gems", "forge:raw_materials", "forge:ores", "forge:cobblestone", "forge:stone", "forge:sand", "forge:gravel", "forge:netherrack", "forge:end_stones", "forge:obsidian",
             "forge:leather", "forge:string", "forge:feathers", "forge:bones", "forge:slimeballs", "forge:gunpowder", "forge:ender_pearls", "forge:nether_stars", "forge:rods/blaze", "forge:dusts/redstone", "forge:dusts/glowstone", "forge:crops", "forge:seeds", "forge:eggs",
@@ -65,10 +72,13 @@ public final class Ways {
     private final Map<Way, Object> from = new IdentityHashMap<>();
     private final Map<Thing, String> usual = new HashMap<>();
     private final Map<Thing, String> machine = new HashMap<>();
+    private final Map<Thing, Integer> far = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
     /** Kinds whose machines failed to say it, told once. */
     private static final Set<ResourceLocation> SILENT = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private Map<ResourceLocation, Work.Worker> workers = Map.of();
+    private Map<Item, Upgrade.Slots> upgrades = Map.of();
+    private Map<ResourceLocation, Set<Item>> keeps = Map.of();
     /** What only the planner knows, read. */
     private List<Way> planned = List.of();
     /** Of the game's, how many a machine does at once. */
@@ -111,8 +121,40 @@ public final class Ways {
 
     private List<Work> works(ResourceLocation kind, ItemStack station, Object recipe, Page page) {
         Work.Worker worker = workers.get(kind);
-        if (worker == null) return page.ticks() <= 0 || station.isEmpty() ? List.of() : List.of(Work.timed(station, page.ticks() / (double) AT_ONCE.getOrDefault(kind.toString(), 1)));
-        return ask(worker, kind, recipe, page);
+        return worker == null ? plain(kind, station, page) : ask(worker, kind, recipe, page);
+    }
+
+    /** Where nobody says how fast its machines are: the time on the page. */
+    static List<Work> plain(ResourceLocation kind, ItemStack station, Page page) {
+        return page.ticks() <= 0 || station.isEmpty() ? List.of() : List.of(Work.timed(station, page.ticks() / (double) AT_ONCE.getOrDefault(kind.toString(), 1)));
+    }
+
+    /** What goes into machines, by the machine. */
+    public Ways upgrading(Map<Item, Upgrade.Slots> upgrades) {
+        this.upgrades = upgrades;
+        return this;
+    }
+
+    /** What the machines of a kind do not use up. */
+    public Ways keeping(Map<ResourceLocation, Set<Item>> keeps) {
+        this.keeps = keeps;
+        return this;
+    }
+
+    private Page kept(ResourceLocation kind, Page page) {
+        Set<Item> items = keeps.get(kind);
+        if (items == null || page.slots().stream().noneMatch(s -> isKept(s, items))) return page;
+        List<Slot> slots = page.slots().stream().map(s -> !isKept(s, items) ? s : new Slot(s.x(), s.y(), Slot.Role.KEPT, s.items(), s.fluid(), s.stuff(), s.amount(), s.big(), s.mark(), s.note(), s.instead(), s.bare())).toList();
+        return new Page(page.width(), page.height(), slots, -1, 0, page.ticks(), null, List.of());
+    }
+
+    private static boolean isKept(Slot s, Set<Item> items) {
+        return s.role() == Slot.Role.IN && !s.items().isEmpty() && s.items().stream().allMatch(i -> items.contains(i.getItem()));
+    }
+
+    /** What goes into a machine, or null. */
+    public Upgrade.@Nullable Slots upgrades(Work work) {
+        return upgrades.get(work.machine().getItem());
     }
 
     /** What a mod says about its machines, the first a player has first; none if it can not say. */
@@ -152,9 +194,9 @@ public final class Ways {
     private List<Way> find(Thing thing) {
         List<Way> all = new ArrayList<>();
         Set<String> ids = new HashSet<>();
-        Object[] recipe = {null};
-        Taker to = (kind, title, station, key, page, origin) -> {
-            Way w = Way.read(kind, title, station, key, page, works(kind, station, recipe[0] == null ? page : recipe[0], page));
+        Taker to = (kind, title, station, key, said, recipe, origin) -> {
+            Page page = kept(kind, said);
+            Way w = Way.read(kind, title, station, key, page, works(kind, station, recipe == null ? page : recipe, page));
             if (w == null || w.makes(thing) <= 0 || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().allMatch(t -> thing.takes(t) || t.equals(thing)))) return;   // more of it from itself, or mended: no way to have one
             String id = w.id();
             for (int n = 2; !ids.add(id); n++) id = w.id() + "|" + n;   // one recipe may show itself in several ways
@@ -180,8 +222,7 @@ public final class Ways {
                 if (n++ >= MOST) break;
                 Page p = book.page(r);
                 ResourceLocation key = book.key(r);
-                recipe[0] = book.recipe(r);
-                if (p != null && !book.isGone(r, hidden)) to.take(k.id(), k.title(), station, key == null ? null : key, p, new Place(book, r));
+                if (p != null && !book.isGone(r, hidden)) to.take(k.id(), k.title(), station, key == null ? null : key, p, book.recipe(r), new Place(book, r));
             }
         }
         all.addAll(others);
@@ -236,12 +277,12 @@ public final class Ways {
         return byId(thing, id);
     }
 
-    /** New before dyed over, of the book before other mods' pages, from what is gathered before what is made first, without a tool before with one, from few things before many; else the first. timed: only a machine of the book that is there to make it. */
+    /** New before dyed over, of the book before other mods' pages, from what is gathered before what is made first, without a tool before with one, from few things before many, from a liquid that is near before one that takes many steps; else the first. timed: only a machine of the book that is there to make it. */
     private @Nullable Way best(Thing thing, boolean timed) {
         Way best = null;
-        int least = timed ? 1000 : Integer.MAX_VALUE;
+        int least = timed ? 1000 : Integer.MAX_VALUE, near = -1;
         for (Way w : of(thing)) {
-            if (!w.isSure(thing) || SELDOM.contains(w.kind().toString()) || timed && (w.works().isEmpty() || foreign.contains(w.kind())) || circles(thing, w)) continue;
+            if (!fits(thing, w, timed)) continue;
             int parts = 0, made = 0, kept = 0;
             for (Way.Part p : w.in()) {
                 if (p.kept()) kept = 1;
@@ -250,13 +291,116 @@ public final class Ways {
                     if (!isGathered(first(p, thing))) made = 1;
                 }
             }
-            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.madeAs(w.out().get(0).thing()) ? 0 : 1000) + made * 500 + (RARE.contains(w.id()) ? 600 : 0) + kept * 100 + Math.min(parts, 99);
+            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.stuff != null || thing.madeAs(w.out().get(0).thing()) ? 0 : 1000)   // a gas split off is no by-product
+                     + made * 500 + (RARE.contains(w.id()) ? 600 : 0) + kept * 100 + Math.min(parts, 99);
             if (cost < least) {
                 least = cost;
                 best = w;
+                near = -1;
+            } else if (best != null && cost == least) {
+                if (near < 0) near = far(best, thing);
+                int now = near == 0 ? 0 : far(w, thing);
+                if (now > near || now == near && !(thing.isFluid() && each(w, thing) > each(best, thing))) continue;
+                near = now;
+                best = w;
             }
         }
-        return best;
+        return best == null || !thing.isFluid() ? best : richer(best, thing, timed);
+    }
+
+    /** Whether it may be picked by itself. */
+    private boolean fits(Thing thing, Way w, boolean timed) {
+        return !(!w.isSure(thing) || SELDOM.contains(w.kind().toString()) || timed && (w.works().isEmpty() || foreign.contains(w.kind()) && !workers.containsKey(w.kind())) || circles(thing, w));
+    }
+
+    /** A liquid or gas of the same item, but made into something first that gives more of it, as Mekanism's enriched redstone does. */
+    private Way richer(Way best, Thing made, boolean timed) {
+        Way.Part from = only(best);
+        if (from == null) return best;
+        double most = each(best, made);
+        Way rich = best;
+        for (Way w : of(made)) {
+            Way.Part between = w == best || !fits(made, w, timed) ? null : only(w);
+            if (between == null) continue;
+            Thing step = first(between, made);
+            for (Way u : of(step)) {
+                Way.Part again = !u.isSure(step) || SELDOM.contains(u.kind().toString()) ? null : only(u);
+                if (again == null || !goesIn(first(from, made), again)) continue;
+                double now = each(w, made) * u.makes(step) / again.average();
+                if (now <= most) continue;
+                most = now;
+                rich = w;
+            }
+        }
+        return rich;
+    }
+
+    /** The one item that goes in, null if more goes in than that. */
+    private static Way.@Nullable Part only(Way w) {
+        Way.Part one = null;
+        for (Way.Part p : w.in()) {
+            if (p.kept()) continue;
+            if (one != null || p.any().get(0).isFluid()) return null;
+            one = p;
+        }
+        return one;
+    }
+
+    /** How much of a liquid or gas an item gives: a way that gives more wastes less. */
+    private static double each(Way w, Thing made) {
+        double items = 0;
+        for (Way.Part p : w.in()) if (!p.kept() && !p.any().get(0).isFluid()) items += p.average();
+        return items == 0 ? 0 : w.makes(made) / items;
+    }
+
+    /** How many steps the liquids take that go in, the longest of them. */
+    private int far(Way w, Thing made) {
+        int most = 0;
+        for (Thing t : liquids(w, made)) most = Math.max(most, far(t));
+        return most;
+    }
+
+    private static List<Thing> liquids(Way w, Thing made) {
+        List<Thing> all = new ArrayList<>();
+        for (Way.Part p : w.in()) if (!p.kept() && p.any().get(0).isFluid()) all.add(first(p, made));
+        return all;
+    }
+
+    /** How many steps it takes at least to make a liquid of things that are none. All that lead to it are worked out together, as they may go round in circles. */
+    private int far(Thing liquid) {
+        Integer known = far.get(liquid);
+        if (known != null) return known;
+        Map<Thing, List<List<Thing>>> all = new LinkedHashMap<>();
+        ArrayDeque<Thing> todo = new ArrayDeque<>(List.of(liquid));
+        while (!todo.isEmpty()) {
+            Thing t = todo.poll();
+            if (far.containsKey(t) || all.containsKey(t)) continue;
+            if (all.size() >= MOST_LIQUIDS) {
+                far.put(t, FAR);
+                continue;
+            }
+            List<List<Thing>> from = new ArrayList<>();
+            if (!isGathered(t)) for (Way w : of(t)) {
+                if (!w.isSure(t) || SELDOM.contains(w.kind().toString()) || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().anyMatch(i -> holds(i, t)))) continue;
+                List<Thing> in = liquids(w, t);
+                from.add(in);
+                todo.addAll(in);
+            }
+            all.put(t, from);
+        }
+        all.forEach((t, from) -> far.put(t, from.isEmpty() ? 0 : FAR));
+        for (boolean again = true; again; ) {
+            again = false;
+            for (var e : all.entrySet()) for (List<Thing> in : e.getValue()) {
+                int steps = 1;
+                for (Thing t : in) steps = Math.max(steps, 1 + far.get(t));
+                if (steps < far.get(e.getKey())) {
+                    far.put(e.getKey(), steps);
+                    again = true;
+                }
+            }
+        }
+        return far.get(liquid);
     }
 
     /** Whether the thing must be there already: made from itself, from a block of it, from a bucket of it. */

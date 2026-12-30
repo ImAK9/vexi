@@ -4,6 +4,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Same;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.book.Stuffs;
 import com.ak.vexi.loader.Loader;
 import com.ak.vexi.Nums;
 import net.minecraft.network.chat.Component;
@@ -25,8 +26,18 @@ import java.util.Set;
  * @param works   the machines that do it and how fast, the simplest first; none if nobody knows
  */
 public record Way(String id, ResourceLocation kind, Component title, ItemStack station, List<Part> in, List<Gives> out, List<Work> works) {
-    /** any: what does for it, at least one. kept: needed once, however often it is made. */
-    public record Part(List<Thing> any, long count, boolean kept) {}
+    /** any: what does for it, at least one. kept: needed once, however often it is made. chance: below 1 if it is not always used up. */
+    public record Part(List<Thing> any, long count, boolean kept, float chance) {
+        /** How many go into so many runs. */
+        public long times(long runs) {
+            long n = Plan.times(runs, count);
+            return chance >= 1 || runs <= 0 ? n : Math.max(count, (long) Math.ceil(n * (double) chance - 1e-6));
+        }
+
+        public double average() {
+            return count * (double) chance;
+        }
+    }
 
     /** chance: below 1 if it does not always come. */
     public record Gives(Thing thing, long count, float chance) {}
@@ -60,7 +71,7 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
                 });
                 if (!kept && any.size() == 1 && !remains(any.get(0)).isEmpty()) left.add(new Gives(Thing.of(remains(any.get(0))), count, 1));
             }
-            add(in, any, count, kept);
+            add(in, any, count, kept, kept ? 1 : chance(s));
         }
         out.addAll(left);
         return new Way(kind + "|" + (key != null ? key : sign(in, out)), kind, title, station, List.copyOf(in), List.copyOf(out), works);
@@ -72,7 +83,10 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
     }
 
     private static List<Thing> things(Slot s) {
-        if (s.stuff() != null) return List.of(Thing.of(s.stuff()));
+        if (s.stuff() != null) {
+            Stuffs.see(s.stuff());
+            return List.of(Thing.of(s.stuff()));
+        }
         if (!s.fluid().isEmpty()) return List.of(Thing.of(s.fluid().getFluid()));
         Set<Thing> all = new LinkedHashSet<>();
         for (ItemStack i : s.items()) all.add(Thing.of(i));
@@ -80,14 +94,14 @@ public record Way(String id, ResourceLocation kind, Component title, ItemStack s
     }
 
     /** The same thing in several slots is one part. */
-    private static void add(List<Part> in, List<Thing> any, long count, boolean kept) {
+    private static void add(List<Part> in, List<Thing> any, long count, boolean kept, float chance) {
         for (int i = 0; i < in.size(); i++) {
             Part p = in.get(i);
-            if (p.kept != kept || !p.any.equals(any)) continue;
-            in.set(i, new Part(any, kept ? Math.max(count, p.count) : p.count + count, kept));
+            if (p.kept != kept || p.chance != chance || !p.any.equals(any)) continue;
+            in.set(i, new Part(any, kept ? Math.max(count, p.count) : p.count + count, kept, chance));
             return;
         }
-        in.add(new Part(any, count, kept));
+        in.add(new Part(any, count, kept, chance));
     }
 
     /** "25%" in the slot's corner. "+25%" is one more now and then: not counted on. */

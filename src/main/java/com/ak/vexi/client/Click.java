@@ -5,6 +5,10 @@ import net.minecraft.client.gui.screens.Screen;
 
 /** A mouse button and where it was pressed or let go. */
 public record Click(double x, double y, int button) {
+    boolean hasControlDown() {
+        return net.minecraft.client.gui.screens.Screen.hasControlDown();
+    }
+
     /** Where the mouse is now, as screens count. */
     static double mouseX() {
         Minecraft mc = Minecraft.getInstance();

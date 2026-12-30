@@ -18,6 +18,9 @@ import java.util.function.ToIntFunction;
 public final class Flow<N, E> {
     /** What the boxes are like. */
     public interface Look<N> {
+        /** All in a column are as wide as its widest. */
+        int width(N n);
+
         int height(N n);
 
         /** Room left of it, for what comes from outside. */
@@ -32,7 +35,7 @@ public final class Flow<N, E> {
 
     public static final class Box<N> {
         public final N of;
-        public int x, y, h, column;
+        public int x, y, w, h, column;
 
         private Box(N of) {
             this.of = of;
@@ -64,16 +67,14 @@ public final class Flow<N, E> {
 
     private static final int BETWEEN = 16, PASSING = 8, BAND = 20, TRACK = 4;
 
-    public final int width;
     public final List<Box<N>> boxes = new ArrayList<>();
     public final List<Wire<E>> wires = new ArrayList<>();
     /** Those that would go from right to left: not drawn as lines. */
     public final List<E> back = new ArrayList<>();
     public int right, bottom;
 
-    /** width: of every box. Edges may only join nodes there are. */
-    public Flow(List<N> nodes, List<E> edges, Function<E, N> from, Function<E, N> to, Look<N> look, int width) {
-        this.width = width;
+    /** Edges may only join nodes there are. */
+    public Flow(List<N> nodes, List<E> edges, Function<E, N> from, Function<E, N> to, Look<N> look) {
         Map<N, Box<N>> box = new IdentityHashMap<>();
         for (N n : nodes) {
             Box<N> b = new Box<>(n);
@@ -127,11 +128,13 @@ public final class Flow<N, E> {
         }
 
         // from the left: a column, the lines that go up and down behind it, what comes from outside into the next
-        int[] at = new int[many];
         int x = columns.get(many - 1).stream().mapToInt(c -> c.box == null ? 0 : look.before(c.box.of)).max().orElse(0);
         for (int i = many - 1; i >= 0; i--) {
-            at[i] = x;
-            for (Cell<N> c : columns.get(i)) if (c.box != null) c.box.x = x;
+            int width = columns.get(i).stream().mapToInt(c -> c.box == null ? 0 : look.width(c.box.of)).max().orElse(0);
+            for (Cell<N> c : columns.get(i)) if (c.box != null) {
+                c.box.x = x;
+                c.box.w = width;
+            }
             x += width;
             if (i > 0) x += 3 + tracks(columns.get(i), x + 3) * TRACK + Math.max(6, 1 + columns.get(i - 1).stream().mapToInt(c -> c.box == null ? 0 : look.before(c.box.of)).max().orElse(0));
         }
@@ -140,7 +143,7 @@ public final class Flow<N, E> {
             Box<N> a = box.get(from.apply(e)), b = box.get(to.apply(e));
             Cell<N> c = cell.get(a);
             int[] points = new int[2 + 4 * (a.column - b.column)];
-            points[0] = at[a.column] + width;
+            points[0] = a.x + a.w;
             points[1] = (int) c.y;
             int n = 2;
             for (int i = a.column - 1; i >= b.column; i--) {

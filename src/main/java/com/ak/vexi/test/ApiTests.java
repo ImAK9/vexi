@@ -11,6 +11,8 @@ import com.ak.vexi.api.Known;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.api.Work;
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
@@ -24,6 +26,7 @@ import com.ak.vexi.test.example.PressMenu;
 import com.ak.vexi.test.example.PressRecipe;
 import com.ak.vexi.test.example.PressScreen;
 import com.ak.vexi.tree.Plan;
+import com.ak.vexi.tree.Machines;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
@@ -52,6 +55,7 @@ import net.minecraftforge.common.crafting.conditions.ICondition;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.ak.vexi.test.BookTests.check;
@@ -209,6 +213,17 @@ final class ApiTests {
         same(h, disc.works().stream().map(w -> w.tier() + " " + w.ticks()).toList(), List.of("1 80.0", "2 20.0"), "how fast the press is");
         same(h, ways.planned(Thing.of(Fluids.LAVA)).size(), 1, "ways only the planner knows");
         same(h, m.book.all(ExamplePlugin.DRIP).size(), 0, "pages of what only the planner knows");
+        // machines beside a furnace, and what goes into the press
+        ResourceLocation smelting = new ResourceLocation("smelting");
+        ways.working(Machines.workers(m.recipes.works(), m.recipes.machines(), new Machines.Files(), new Machines.Files(), Map.of(smelting, new ItemStack(Items.FURNACE))), m.recipes.planned())
+                .upgrading(Machines.upgrades(m.recipes.upgrades(), new Machines.Files(), new Machines.Files()));
+        Way glass = ways.of(Thing.of(new ItemStack(Items.GLASS))).stream().filter(w -> w.kind().equals(smelting)).findFirst().orElseThrow();
+        same(h, glass.works().stream().map(w -> w.machine().getItem() + " " + w.ticks()).toList(), List.of("furnace 200.0", "magma_block 100.0"), "a machine beside the furnace");
+        Upgrade.Slots piston = ways.upgrades(disc.works().get(0)), sticky = ways.upgrades(disc.works().get(1));
+        Work first = disc.works().get(0), fast = piston.upgrades().get(0).effect().with(first, 8), less = piston.upgrades().get(1).effect().with(first, 2);
+        same(h, piston.slots() + " " + Math.round(fast.ticks()) + " " + Math.round(fast.energy()) + " " + less.ticks() + " " + less.energy(), "0 8 16000 80.0 1200.0", "upgrades that multiply");
+        Work own = sticky.upgrades().get(0).effect().with(disc.works().get(1), 3);
+        same(h, sticky.slots() + " " + own.ticks() + " " + own.energy(), "4 5.0 4000.0", "an upgrade with a formula");
     }
 
     /** What one plugin does wrong stops neither the viewer nor the others. */
@@ -372,8 +387,10 @@ final class ApiTests {
         machine.setItem(0, new ItemStack(Items.GOLD_INGOT, 9));
         PressMenu menu = new PressMenu(9, p.getInventory(), machine);
         p.containerMenu = menu;
+        java.util.function.Supplier<List<net.minecraft.world.entity.item.ItemEntity>> ground = () -> h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(4), e -> e.getItem().is(Items.GOLD_INGOT));
+        ground.get().forEach(net.minecraft.world.entity.Entity::discard);   // of the run before, the world is kept
         check(h, new FillSlots(9, FillSlots.plan(menu, p, SLOTS, page, 1)).apply(p), "refused");
-        int lying = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(4)).stream().map(e -> e.getItem()).filter(s -> s.is(Items.GOLD_INGOT)).mapToInt(ItemStack::getCount).sum();
+        int lying = ground.get().stream().mapToInt(e -> e.getItem().getCount()).sum();
         same(h, all(p, machine, Items.GOLD_INGOT) + lying, 9, "gold");
         same(h, all(p, machine, Items.IRON_INGOT) + " " + all(p, machine, Items.BRICK), 35 * 64 + " 2", "the rest");
     }

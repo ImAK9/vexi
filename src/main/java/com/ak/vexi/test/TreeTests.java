@@ -148,7 +148,7 @@ final class TreeTests {
         Object other = new Object();
         Kind<Integer> press = kind("testmod:press", Items.PISTON, Page.flow(List.of(in(Items.CLAY, 1)), List.of(out(Items.HEART_OF_THE_SEA, 1)), 20, List.of()));
         Ways ways = new Ways(book, (thing, to) -> {
-            if (thing.equals(t(Items.HEART_OF_THE_SEA))) to.take(press.id(), press.title(), press.icon(), null, press.page().apply(0), other);
+            if (thing.equals(t(Items.HEART_OF_THE_SEA))) to.take(press.id(), press.title(), press.icon(), null, press.page().apply(0), null, other);
             return java.util.Set.of();
         });
         Pool there = pool(Items.PAPER, 20, Items.LEATHER, 3, Items.OAK_PLANKS, 1);
@@ -165,7 +165,7 @@ final class TreeTests {
         check(h, ways.from(ways.of(t(Items.HEART_OF_THE_SEA)).get(0)) == other, "what gave a way is not known any more");
         Kind<Integer> apart = kind("twilightforest:uncrafting", Items.PISTON, Page.flow(List.of(in(Items.TRIDENT, 1)), List.of(out(Items.HEART_OF_THE_SEA, 1)), 0, List.of()));
         Ways undone = new Ways(book, (thing, to) -> {
-            if (thing.equals(t(Items.HEART_OF_THE_SEA))) to.take(apart.id(), apart.title(), apart.icon(), null, apart.page().apply(0), other);
+            if (thing.equals(t(Items.HEART_OF_THE_SEA))) to.take(apart.id(), apart.title(), apart.icon(), null, apart.page().apply(0), null, other);
             return java.util.Set.of();
         });
         check(h, undone.usual(t(Items.HEART_OF_THE_SEA)) == null && undone.of(t(Items.HEART_OF_THE_SEA)).size() == 1, "a finished thing is taken apart though nobody picked it");

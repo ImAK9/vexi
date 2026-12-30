@@ -37,6 +37,8 @@ public final class AddRecipes {
     private final Set<RecipeType<?>> claimed = new HashSet<>();
     private final Map<Item, List<ItemStack>> builds = new LinkedHashMap<>();
     private final Map<ResourceLocation, Work.Worker> works = new HashMap<>();
+    private final Map<ResourceLocation, List<Work.Worker>> machines = new HashMap<>();
+    private final Map<Item, Upgrade.Slots> upgrades = new LinkedHashMap<>();
     private final List<Kind<?>> planned = new ArrayList<>();
     private final List<About> abouts = new ArrayList<>();
     private final Set<ResourceLocation> hiddenKinds = new HashSet<>();
@@ -104,6 +106,33 @@ public final class AddRecipes {
      */
     public void addWork(ResourceLocation kind, Work.Worker worker) {
         works.put(kind, worker);
+    }
+
+    /**
+     * Adds your machines to a tab without touching the ones it already has. Use this if your machine does recipes of vanilla or another mod, like a powered
+     * furnace. If one of the items is already there, yours is used.
+     */
+    public void addMachines(ResourceLocation kind, Work.Worker worker) {
+        machines.computeIfAbsent(kind, k -> new ArrayList<>()).add(worker);
+    }
+
+    /** Sets which upgrades fit into a machine, in all its tabs. Players pick how many they use, and the planner counts them in and adds them to what the factory costs. */
+    public void addUpgrades(ItemLike machine, Upgrade... upgrades) {
+        addUpgrades(machine, 0, upgrades);
+    }
+
+    /**
+     * The same for a machine where all upgrades share the slots.
+     *
+     * @param slots how many upgrades fit in total
+     */
+    public void addUpgrades(ItemLike machine, int slots, Upgrade... upgrades) {
+        this.upgrades.merge(machine.asItem(), new Upgrade.Slots(slots, List.of(upgrades)), (a, b) -> {
+            List<Upgrade> all = new ArrayList<>(a.upgrades());
+            all.removeIf(u -> b.upgrades().stream().anyMatch(n -> n.item().is(u.item().getItem())));
+            all.addAll(b.upgrades());
+            return new Upgrade.Slots(b.slots() > 0 ? b.slots() : a.slots(), all);
+        });
     }
 
     /**
@@ -178,6 +207,14 @@ public final class AddRecipes {
 
     public Map<ResourceLocation, Work.Worker> works() {
         return Map.copyOf(works);
+    }
+
+    public Map<ResourceLocation, List<Work.Worker>> machines() {
+        return java.util.Collections.unmodifiableMap(machines);
+    }
+
+    public Map<Item, Upgrade.Slots> upgrades() {
+        return java.util.Collections.unmodifiableMap(upgrades);
     }
 
     public List<Kind<?>> planned() {

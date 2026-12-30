@@ -6,6 +6,7 @@ import net.minecraftforge.fluids.FluidStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * How one machine does a recipe, for the factory planner. See {@link AddRecipes#addWork}.
@@ -18,11 +19,16 @@ import java.util.List;
  * @param unit   name of the energy, like "EU". Empty if it uses none, null if you don't know
  * @param fluid  a fluid one recipe needs that isn't on the page, like steam
  * @param build  the blocks it's built from if it's a multiblock, otherwise empty
+ * @param upgraded what upgrades do to it if that depends on the recipe, see {@link #upgraded(Upgraded)}. Usually null
  */
-public record Work(ItemStack machine, @Nullable Component name, int tier, double ticks, double energy, @Nullable String unit, FluidStack fluid, List<ItemStack> build) {
+public record Work(ItemStack machine, @Nullable Component name, int tier, double ticks, double energy, @Nullable String unit, FluidStack fluid, List<ItemStack> build, @Nullable Upgraded upgraded) {
     public Work {
         if (!(ticks > 0)) throw new IllegalArgumentException("A machine that takes no time: " + machine);
         build = List.copyOf(build);
+    }
+
+    public Work(ItemStack machine, @Nullable Component name, int tier, double ticks, double energy, @Nullable String unit, FluidStack fluid, List<ItemStack> build) {
+        this(machine, name, tier, ticks, energy, unit, fluid, build, null);
     }
 
     /** For a machine where you only know the time. */
@@ -33,6 +39,32 @@ public record Work(ItemStack machine, @Nullable Component name, int tier, double
     /** For a machine that doesn't use any power. */
     public static Work free(ItemStack machine, int tier, double ticks) {
         return new Work(machine, null, tier, ticks, 0, "", FluidStack.EMPTY, List.of());
+    }
+
+    /**
+     * The same machine with upgrades in it.
+     *
+     * @param speed how many times as fast it is
+     * @param power how many times the power it uses each tick. This also counts for the fluid it runs on
+     */
+    public Work with(double speed, double power) {
+        double each = power / speed;
+        FluidStack runs = fluid.isEmpty() ? fluid : new FluidStack(fluid.getFluid(), Math.max(1, (int) Math.round(fluid.getAmount() * each)));
+        return new Work(machine, name, tier, ticks / speed, energy * each, unit, runs, build, upgraded);
+    }
+
+    /**
+     * The same machine, but you work out yourself what its upgrades do. Use it if that depends on the recipe, or if the upgrades change each other. Their own
+     * effects aren't used then.
+     */
+    public Work upgraded(Upgraded how) {
+        return new Work(machine, name, tier, ticks, energy, unit, fluid, build, how);
+    }
+
+    /** Returns the machine with these upgrades in it, and how many of each. Only the time, the energy and the fluid are used. */
+    @FunctionalInterface
+    public interface Upgraded {
+        Work with(Map<Upgrade, Integer> upgrades);
     }
 
     public Component title() {
@@ -49,7 +81,7 @@ public record Work(ItemStack machine, @Nullable Component name, int tier, double
         /**
          * Every machine that can do this recipe. Return null if there's no fixed time, like for things done by hand. The planner won't guess a number then.
          *
-         * @param recipe the object the tab was made with. For a page from another viewer it's the page itself
+         * @param recipe the object the tab was made with. For a page from another viewer it's the recipe that viewer has, or the page itself if it doesn't say
          */
         @Nullable List<Work> of(Object recipe, Page page);
     }

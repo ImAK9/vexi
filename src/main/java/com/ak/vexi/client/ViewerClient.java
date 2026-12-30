@@ -131,6 +131,7 @@ public final class ViewerClient {
 
     public static void tooltips(Tooltips to) {
         to.add(PaceTip.Of.class, t -> new PaceTip(t.rows()));
+        to.add(RowTip.Of.class, t -> new RowTip(t.rows(), t.least()));
         to.add(CardTip.Of.class, t -> new CardTip(t.card()));
         to.add(GroupTip.Of.class, t -> new GroupTip(t.icons()));
     }

@@ -156,24 +156,27 @@ final class Chests {
         return level.getChunkSource().getChunk(pos.getX() >> 4, pos.getZ() >> 4, ChunkStatus.FULL, false) != null;
     }
 
+    /** Where so much of a thing lies. */
+    record Lies(Component where, Component count) {}
+
     /** Where a thing lies: the nearest first, then the terminal and the ender chest, then other dimensions. */
-    static List<Component> lines(Thing thing) {
+    static List<Lies> lines(Thing thing) {
         var player = Minecraft.getInstance().player;
         if (player == null) return List.of();
         String here = player.level().dimension().location().toString();
         List<Stores.Lies> all = new ArrayList<>(stores.of(thing));
         all.sort(Comparator.comparingDouble(l -> !l.store().where().isPlace() ? 1e9 : l.store().where().dimension().equals(here) ? away(l.store()) : Double.MAX_VALUE));
-        List<Component> lines = new ArrayList<>();
+        List<Lies> lines = new ArrayList<>();
         for (Stores.Lies l : all.subList(0, Math.min(NAMED, all.size()))) {
             Store s = l.store();
             Component n = TreeScreen.count(thing, l.count(), false);
-            if (s.where().equals(Where.TERMINAL)) lines.add(Component.translatable("vexi.chest_seen", s.name(), ago(System.currentTimeMillis() - s.seen()), n));
-            else if (!s.where().isPlace()) lines.add(Component.translatable("vexi.chest_any", s.name(), n));
-            else if (!s.where().dimension().equals(here)) lines.add(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(new ResourceLocation(s.where().dimension()), false), n));
-            else if (away(s) < 2.5) lines.add(Component.translatable("vexi.chest_here", s.name(), n));
-            else lines.add(Component.translatable("vexi.chest_at", s.name(), String.valueOf(Math.round(away(s))), n));
+            if (s.where().equals(Where.TERMINAL)) lines.add(new Lies(Component.translatable("vexi.chest_seen", s.name(), ago(System.currentTimeMillis() - s.seen())), n));
+            else if (!s.where().isPlace()) lines.add(new Lies(Component.literal("").append(s.name()), n));
+            else if (!s.where().dimension().equals(here)) lines.add(new Lies(Component.translatable("vexi.chest_seen", s.name(), com.ak.vexi.find.FindKinds.dimension(new ResourceLocation(s.where().dimension()), false)), n));
+            else if (away(s) < 2.5) lines.add(new Lies(Component.translatable("vexi.chest_here", s.name()), n));
+            else lines.add(new Lies(Component.translatable("vexi.chest_at", s.name(), String.valueOf(Math.round(away(s)))), n));
         }
-        if (all.size() > NAMED) lines.add(Component.translatable("vexi.chest_more", all.size() - NAMED));
+        if (all.size() > NAMED) lines.add(new Lies(Component.translatable("vexi.chest_more", all.size() - NAMED), Component.empty()));
         return lines;
     }
 
