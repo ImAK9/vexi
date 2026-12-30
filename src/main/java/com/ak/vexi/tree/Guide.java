@@ -27,7 +27,7 @@ public final class Guide {
     /** What is asked: machines are what lay in them when the player closed them, away tells how far a store is, last is what was to be found before, room whether anything still fits into the inventory. */
     public record Asked(Pool owned, Collection<Store> chests, Collection<Store> machines, ToDoubleFunction<Store> away, @Nullable Thing last, boolean room, long now) {}
 
-    /** Tools that need tools. */
+    /** Tools that need tools, and parts of parts. */
     private static final int DEEPEST = 4;
 
     public final Plan plan;
@@ -35,9 +35,12 @@ public final class Guide {
     public final @Nullable Step step;
 
     private final Pool owned;
+    /** What the step comes from: the plan itself, or one for a part of it. */
+    private final Plan now;
 
-    private Guide(Plan plan, @Nullable Step step, Pool owned) {
+    private Guide(Plan plan, Plan now, @Nullable Step step, Pool owned) {
         this.plan = plan;
+        this.now = now;
         this.step = step;
         this.owned = owned;
     }
@@ -56,21 +59,44 @@ public final class Guide {
         Pool stored = new Pool();
         for (Store s : ask.chests) s.things().forEach(stored::add);
         for (Inside i : machines) i.all.forEach(stored::add);
-        Plan plan = new Plan(goals, choices, ask.owned, stored);
-        for (int i = 0; i < DEEPEST; i++) {   // a tool that is missing is made too, if it can be
+        int own = goals.size();
+        Plan plan = whole(goals, choices, ways, ask.owned, stored), now = plan;
+        Step step = plan.isDone() ? null : step(plan, ask, machines, tools(goals, own));
+        for (int i = 0; i < DEEPEST && step instanceof Find f && isCut(now, f.thing); i++) {   // where a large tree ended: a tree of its own
+            List<Plan.Goal> part = new ArrayList<>(List.of(new Plan.Goal(f.thing, f.count + ask.owned.count(List.of(f.thing)) + stored.count(List.of(f.thing)))));   // what is there goes into the rest
+            Plan its = whole(part, choices, ways, ask.owned, stored);
+            Step first = its.costs.stream().anyMatch(c -> c.thing.equals(f.thing)) ? null : step(its, ask, machines, tools(part, 1));
+            if (first == null) break;
+            now = its;
+            step = first;
+        }
+        return new Guide(plan, now, step, ask.owned);
+    }
+
+    private static boolean isCut(Plan plan, Thing thing) {
+        return plan.costs.stream().anyMatch(c -> c.isCut && c.thing.equals(thing));
+    }
+
+    private static List<Thing> tools(List<Plan.Goal> goals, int own) {
+        return goals.subList(own, goals.size()).stream().map(Plan.Goal::thing).toList();
+    }
+
+    /** With the tools that are missing, if they can be made: they become goals too. */
+    private static Plan whole(List<Plan.Goal> goals, Plan.Choices choices, Ways ways, Pool owned, Pool stored) {
+        Plan plan = new Plan(goals, choices, owned, stored);
+        for (int i = 0; i < DEEPEST; i++) {
             int before = goals.size();
             for (Plan.Cost c : plan.costs) if (c.kept && c.left > 0 && !c.thing.isFluid() && ways.usual(c.thing) != null && goals.stream().noneMatch(g -> g.thing().equals(c.thing))) goals.add(new Plan.Goal(c.thing, c.need));
             if (goals.size() == before) break;
-            plan = new Plan(goals, choices, ask.owned, stored);
+            plan = new Plan(goals, choices, owned, stored);
         }
-        List<Thing> tools = goals.subList(on.size(), goals.size()).stream().map(Plan.Goal::thing).toList();
-        return new Guide(plan, plan.isDone() ? null : step(plan, ask, machines, tools), ask.owned);
+        return plan;
     }
 
     private static @Nullable Step step(Plan plan, Asked ask, List<Inside> machines, List<Thing> tools) {
-        for (Plan.Make m : plan.makes) if (m.runsLeft > 0 && !m.thing.isFluid() && can(m, m.runsLeft, ask.owned)) return new Make(m, m.left);
+        for (Plan.Make m : plan.makes) if (m.runsLeft > 0 && !m.thing.isFluid() && !isPoured(m) && can(m, m.runsLeft, ask.owned)) return new Make(m, m.left);
         if (!ask.room) for (Plan.Make m : plan.makes) {   // nothing more can be carried: a part of it makes room
-            long runs = m.thing.isFluid() ? 0 : most(m, ask.owned);
+            long runs = m.thing.isFluid() || isPoured(m) ? 0 : most(m, ask.owned);
             if (runs > 0) return new Make(m, Math.min(m.left, (long) (runs * m.way.makes(m.thing) + 1e-6)));
         }
         Take waits = null;
@@ -88,6 +114,7 @@ public final class Guide {
             }
         }
         List<Plan.Cost> missing = plan.costs.stream().filter(c -> c.left > 0 && !c.thing.isFluid() && !(c.kept && tools.contains(c.thing))).toList();
+        if (missing.isEmpty() && waits == null) for (Plan.Make m : plan.makes) if (m.runsLeft > 0 && !m.thing.isFluid() && isPoured(m) && can(m, m.runsLeft, ask.owned)) return new Make(m, m.left);
         if (missing.isEmpty()) return waits;
         Plan.Cost first = missing.stream().filter(c -> c.thing.equals(ask.last)).findFirst().orElse(missing.getFirst());
         return new Find(first.thing, first.left, missing.stream().filter(c -> c != first).toList());
@@ -109,19 +136,22 @@ public final class Guide {
 
     /** What the player still takes out of a chest or machine that is open, whatever the step is. */
     public Map<Thing, Long> out(Store open) {
-        return out(plan.fetch, open.things());
+        return out(now.fetch, open.things());
+    }
+
+    /** Made of liquids alone: nobody can tell whether they are there, so it comes last. */
+    private static boolean isPoured(Plan.Make m) {
+        return m.way.in().stream().allMatch(p -> p.kept() || p.any().getFirst().isFluid());
     }
 
     private static boolean can(Plan.Make m, long runs, Pool owned) {
         Pool rest = new Pool(owned);
-        boolean carried = false;
         for (Way.Part p : m.way.in()) {
             if (p.any().getFirst().isFluid()) continue;
             long need = p.kept() ? p.count() : p.times(runs);
             if (rest.take(p.any(), need) < need) return false;
-            carried |= !p.kept();
         }
-        return carried;
+        return true;
     }
 
     /** How often it can be made of this. */
@@ -144,7 +174,7 @@ public final class Guide {
         double ticks = 0;
         for (Plan.Make m : makes) {
             Plan.Make one = m;
-            long runs = one.runsLeft <= 0 || m.thing.isFluid() || m.way.in().stream().allMatch(Way.Part::kept) ? 0 : most(one, in);
+            long runs = one.runsLeft <= 0 || m.thing.isFluid() || isPoured(m) ? 0 : most(one, in);
             if (runs == 0) continue;
             for (Way.Part p : m.way.in()) if (!p.kept() && !p.any().getFirst().isFluid()) in.take(p.any(), p.times(runs));
             out.add(m.thing, (long) (runs * m.way.makes(m.thing) + 1e-6));

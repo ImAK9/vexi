@@ -267,9 +267,10 @@ public final class Trees {
                 Tree tree = goal < trees.size() ? trees.get(goal) : null;
                 if (thing.isFluid() && (tree == null || !tree.thing.equals(thing))) return null;
                 Way way = Trees.this.way(tree, thing, ways);
-                if (way != null) return way;
                 String id = tree == null ? null : tree.ways.get(thing);
-                return NONE.equals(id != null ? id : Trees.this.ways.get(thing)) ? null : ways.further(thing);
+                if (id == null) id = Trees.this.ways.get(thing);
+                if (way != null) return id == null ? ways.apart(thing) : way;
+                return NONE.equals(id) ? null : ways.further(thing);
             }
 
             @Override
@@ -280,6 +281,11 @@ public final class Trees {
             @Override
             public List<Plan.Goal> build(int goal, Thing thing) {
                 return goal < trees.size() ? plain.build(goal, thing) : List.of();
+            }
+
+            @Override
+            public boolean isBefore(int goal) {
+                return goal >= trees.size();   // a tool: a bowl that comes back from the last step is no help for the first
             }
         };
     }

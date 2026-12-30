@@ -482,6 +482,7 @@ final class TreeTests {
         got.add(t(Items.IRON_INGOT), 2);
         same(h, guide(trees, ways, got, stores, true), "make blast_furnace 1", "the last step");
         same(h, guide(trees, ways, pool(Items.BLAST_FURNACE, 1), stores, true), "done", "the player has it");
+        same(h, guide(trees(Items.POLISHED_ANDESITE, 4), ways, new Pool(), none, true), "find andesite 4", "stone that lies around is dug up");
         // a full inventory
         Trees many = trees(Items.OAK_PLANKS, 4000);
         same(h, guide(many, ways, pool(Items.OAK_LOG, 500), none, true), "find oak_log 500", "all of it at once");
@@ -495,12 +496,73 @@ final class TreeTests {
         same(h, guide(bells, press, pool(Items.ELYTRA, 2), none, true), "find heavy_core 1, breeze_rod 1", "what the tool is made of");
         same(h, guide(bells, press, pool(Items.ELYTRA, 2, Items.BREEZE_ROD, 1, Items.HEAVY_CORE, 1), none, true), "make mace 1", "the tool");
         same(h, guide(bells, press, pool(Items.ELYTRA, 2, Items.MACE, 1), none, true), "make bell 2", "a liquid is only told");
+        // three ways that lead back to each other, and a bowl that only the last step gives back
+        Ways planks = ways(BookTests.make(h, with(kind("t:saw", Items.PISTON,
+                Page.flow(List.of(in(Items.BELL, 1)), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.TOTEM_OF_UNDYING, 1)), List.of(out(Items.BELL, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.ELYTRA, 1)), List.of(out(Items.TOTEM_OF_UNDYING, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.FLINT, 1), in(Items.CLAY, 1)), List.of(out(Items.ELYTRA, 1)), 1, List.of())))));
+        same(h, guide(trees(Items.TOTEM_OF_UNDYING, 1), planks, new Pool(), none, true), "find clay_ball 4, flint 1", "not round in a circle");
+        Ways pot = ways(BookTests.make(h, with(kind("t:pot", Items.PISTON,
+                Page.flow(List.of(in(Items.CLAY, 1), Slot.item(Slot.Role.KEPT, new ItemStack(Items.BOWL))), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.ELYTRA, 1)), List.of(out(Items.BELL, 1), out(Items.BOWL, 1)), 1, List.of())))));
+        same(h, guide(trees(Items.BELL, 1), pot, pool(Items.CLAY, 1), none, true), "find oak_log 1", "the bowl is needed first");
+        // a block of dust: the dust comes from an ore
+        Ways ore = ways(BookTests.make(h, with(kind("t:mill", Items.PISTON,
+                Page.flow(List.of(in(Items.ELYTRA, 9)), List.of(out(Items.BELL, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.BELL, 1)), List.of(out(Items.ELYTRA, 9)), 1, List.of()),
+                Page.flow(List.of(in(Items.GOLD_ORE, 1)), List.of(out(Items.ELYTRA, 2)), 1, List.of())))));
+        same(h, guide(trees(Items.BELL, 1), ore, new Pool(), none, true), "find gold_ore 5", "ore, dust, block");
+        // a stone and its dust, each made of the other
+        Ways dust = ways(BookTests.make(h, with(kind("t:dust", Items.PISTON,
+                Page.flow(List.of(in(Items.TUFF, 1)), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.ELYTRA, 1)), List.of(out(Items.TUFF, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.GOLD_ORE, 1), in(Items.STRING, 1)), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.ELYTRA, 1), in(Items.TUFF, 1)), List.of(out(Items.BELL, 1)), 1, List.of())))));
+        same(h, guide(trees(Items.BELL, 1), dust, new Pool(), none, true), "find gold_ore 2, string 2", "the dust is not made of the stone");
+        // a dye that is only copied, and what is poured
+        Ways vat = ways(BookTests.make(h, with(kind("t:vat", Items.PISTON,
+                Page.flow(List.of(Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 100)), Slot.item(Slot.Role.KEPT, new ItemStack(Items.ELYTRA))), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.FLINT, 1), in(Items.CLAY_BALL, 1), in(Items.STRING, 1)), List.of(out(Items.ELYTRA, 1)), 1, List.of()),
+                Page.flow(List.of(Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 100))), List.of(out(Items.BELL, 1)), 1, List.of()),
+                Page.flow(List.of(in(Items.ELYTRA, 1), in(Items.BELL, 1)), List.of(out(Items.TOTEM_OF_UNDYING, 1)), 1, List.of())))));
+        same(h, guide(trees(Items.TOTEM_OF_UNDYING, 1), vat, new Pool(), none, true), "find flint 1, clay_ball 1, string 1", "not copied from itself");
+        same(h, guide(trees(Items.TOTEM_OF_UNDYING, 1), vat, pool(Items.ELYTRA, 1), none, true), "make bell 1", "what is poured comes last");
         // kept
         trees.guide(trees.all().getFirst(), true);
         var registries = h.getLevel().registryAccess();
         check(h, Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries).isGuiding(), "the guide is forgotten");
         trees.pin(null, true);
         check(h, !trees.isGuiding(), "a pin still guides");
+    }
+
+    /** Who does what the guide says, from empty hands on, gets every thing of the game. */
+    static void guideEnds(GameTestHelper h) {
+        Ways ways = ways(BookTests.game(h));
+        long from = System.nanoTime(), steps = 0;
+        for (ItemStack s : BookTests.items(h)) {
+            Trees trees = new Trees();
+            trees.groups.getFirst().trees.add(new Trees.Tree(Thing.of(s)));
+            Pool owned = new Pool();
+            StringBuilder said = new StringBuilder();
+            Thing last = null;
+            for (int i = 0; ; i++, steps++) {
+                Guide g = Guide.of(trees.active(), trees, ways, new Guide.Asked(owned, List.of(), List.of(), store -> 0, last, true, 0));
+                if (g.plan.isDone()) break;
+                check(h, i < 100 && g.step != null, "the guide for " + s + " does not end:" + said);
+                last = g.step instanceof Guide.Find f ? f.thing() : null;
+                if (g.step instanceof Guide.Find f) {
+                    owned.add(f.thing(), f.count());
+                    said.append(" find ").append(f.thing().id());
+                } else {
+                    Plan.Make m = ((Guide.Make) g.step).make();
+                    for (Way.Part p : m.way.in()) if (!p.kept() && !p.any().getFirst().isFluid()) owned.take(p.any(), p.times(m.runsLeft));
+                    owned.add(m.thing, (long) (m.runsLeft * m.way.makes(m.thing) + 1e-6));
+                    said.append(" make ").append(m.thing.id());
+                }
+            }
+        }
+        com.ak.vexi.Viewer.LOG.info("{} steps of guides in {} ms", steps, (System.nanoTime() - from) / 1_000_000);
     }
 
     static void sums(GameTestHelper h) {
