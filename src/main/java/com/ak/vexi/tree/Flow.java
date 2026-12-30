@@ -31,6 +31,11 @@ public final class Flow<N, E> {
 
         /** Those of a higher band stand below the others. */
         int band(N n);
+
+        /** How high the words are that stand right of it, where no line goes on. No box may lie there. */
+        default int words(N n) {
+            return 0;
+        }
     }
 
     public static final class Box<N> {
@@ -117,6 +122,7 @@ public final class Flow<N, E> {
         }
         sort(columns);
         height(columns);
+        words(columns, look);
         double top = Double.MAX_VALUE;
         for (var column : columns) for (Cell<N> c : column) top = Math.min(top, c.y - c.h / 2.0);
         for (var column : columns) for (Cell<N> c : column) {
@@ -251,6 +257,25 @@ public final class Flow<N, E> {
                 c.wish = n == 0 ? c.y : sum / n;
             }
             settle(column);
+        }
+    }
+
+    /** Moves boxes down until what is written behind them is free. The words are never longer than two columns. */
+    private static <N> void words(List<List<Cell<N>>> columns, Look<N> look) {
+        for (int i = 1; i < columns.size(); i++) {
+            List<Cell<N>> column = columns.get(i), beside = new ArrayList<>(columns.get(i - 1));
+            if (i > 1) beside.addAll(columns.get(i - 2));
+            beside.sort(Comparator.comparingDouble(c -> c.y - c.h / 2.0));
+            for (int k = 0; k < column.size(); k++) {
+                Cell<N> c = column.get(k);
+                if (k > 0) c.y = Math.max(c.y, column.get(k - 1).y + apart(column.get(k - 1), c));
+                int words = c.box == null ? 0 : look.words(c.box.of);
+                if (words == 0) continue;
+                for (Cell<N> o : beside) {
+                    double free = (o.h + words) / 2.0 + PASSING;
+                    if (Math.abs(o.y - c.y) < free) c.y = o.y + free;
+                }
+            }
         }
     }
 
