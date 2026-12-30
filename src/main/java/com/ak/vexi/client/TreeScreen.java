@@ -9,6 +9,7 @@ import com.ak.vexi.tree.Chain;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
+import com.ak.vexi.tree.Share;
 import com.ak.vexi.tree.Spread;
 import com.ak.vexi.tree.Sum;
 import com.ak.vexi.tree.Thing;
@@ -33,6 +34,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AbstractCraftingMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
@@ -107,6 +109,8 @@ final class TreeScreen extends Screen {
     private final Map<Trees.Tree, Float> ready = new IdentityHashMap<>();
     private @Nullable Spread<Plan.Node> spread;
     private @Nullable FactoryView factory;
+    /** What the factory is to start from once its number is typed. */
+    private Factory.@Nullable Start picked;
     private final Map<Plan.Node, Card> cards = new IdentityHashMap<>();
     private final Map<Thing, Draw.Icon> icons = new HashMap<>();
     private final Map<String, Draw.Icon> stations = new HashMap<>(), machines = new HashMap<>();
@@ -134,8 +138,14 @@ final class TreeScreen extends Screen {
     private final Map<Plan.Make, Filler.@Nullable Offer> offers = new IdentityHashMap<>();
     private final Map<Way, Source.Made> mades = new IdentityHashMap<>();
     private double offX, offY;
+    /** What was held at a click into a popup. */
+    boolean shift, control;
     /** Pixels of the screen for one of ours. */
     private int zoom;
+    /** What was just copied or pasted, for a moment. */
+    private @Nullable Component notice;
+    private long noticed;
+    private static final Component SHARE = Component.translatable("vexi.share");
 
     private @Nullable EditBox edit;
     private Consumer<String> edited = s -> {};
@@ -250,6 +260,20 @@ final class TreeScreen extends Screen {
         changed(only);
     }
 
+    /** What is in a machine was changed: its popup stays open. */
+    void again(String line, FactoryView.Machines old) {
+        sound();
+        MyTrees.save();
+        work();
+        popup = null;
+        if (factory == null) return;
+        factory.factory.lines.stream().filter(l -> l.key().equals(line)).findFirst().ifPresent(l -> {
+            FactoryView.Machines now = factory.new Machines(l, MyTrees.shown);
+            now.after(old);
+            popup = now;
+        });
+    }
+
     /** Where the part that shows ends; the factory has its foot below. */
     private int openBottom() {
         if (factory != null && factory.footHeight() > 0) return height - 10 - factory.footHeight();
@@ -271,11 +295,13 @@ final class TreeScreen extends Screen {
 
     private void work() {
         if (MyTrees.shown != null && MyTrees.trees.groupOf(MyTrees.shown) == null) MyTrees.shown = null;
+        boolean whole = factory != null && isWhole();
         try {
             stored = MyTrees.stored();
             counted = MyTrees.shown == null ? MyTrees.trees.active() : List.of(MyTrees.shown);
             plan = MyTrees.plan(counted, owned);
-            factory = view() == View.FACTORY ? new FactoryView(this, MyTrees.trees.factory(counted, MyTrees.ways(), true), machines) : null;
+            factory = view() == View.FACTORY ? new FactoryView(this, MyTrees.trees.factory(counted, MyTrees.ways(), true), MyTrees.shown, machines) : null;
+            costs();
             for (Trees.Tree t : MyTrees.trees.all()) if (!ready.containsKey(t)) ready.put(t, MyTrees.plan(List.of(t), owned).ready());
         } catch (RuntimeException | LinkageError e) {   // another mod's recipe
             Viewer.LOG.error("The recipe tree could not be worked out", e);
@@ -291,7 +317,18 @@ final class TreeScreen extends Screen {
             spread = spread(root);
         }
         list();
-        lay();
+        if (whole && factory != null && !isWhole()) home();   // boxes got wider: all of it stays in sight
+        else lay();
+    }
+
+    /** While a factory is built its group costs what is still to be built. */
+    private void costs() {
+        if (factory == null || factory.built == null || factory.factory.held != null) return;
+        Trees.Group group = MyTrees.trees.group(buildName());
+        if (group == null) return;
+        List<Trees.Tree> before = List.copyOf(group.trees);
+        MyTrees.trees.build(factory.factory, group.name, MyTrees.shown.built);
+        if (!group.trees.equals(before)) ready.clear();
     }
 
     private static View view() {
@@ -401,7 +438,7 @@ final class TreeScreen extends Screen {
 
     /** The machine that makes it. */
     static Component machine(Way way) {
-        return !MyTrees.ways().isForeign(way.kind()) || way.station().isEmpty() ? way.title() : way.station().getHoverName();   // ours are named after the machine
+        return Thing.plain(!MyTrees.ways().isForeign(way.kind()) || way.station().isEmpty() ? way.title() : way.station().getHoverName());   // ours are named after the machine
     }
 
     /** Narrow, but in three lines if that can be, no word broken and no number alone. */
@@ -683,7 +720,8 @@ final class TreeScreen extends Screen {
         if (goal != null) {   // a large factory starts at its end
             double wide = (openWidth() - 12) / scale(), high = (openBottom() - TOP - 14) / scale();
             if (boardRight() > wide) offX = wide / 2 - boardRight();
-            if (boardBottom() > high) offY = Math.min(0, high / 2 - goal.y - goal.h / 2.0);
+            if (boardBottom() * scale() <= openBottom() - openTop()) offY = ((openTop() + openBottom()) / 2.0 - TOP - 8) / scale() - boardBottom() / 2.0;
+            else if (boardBottom() > high) offY = Math.min(0, high / 2 - goal.y - goal.h / 2.0);
         }
         lay();
     }
@@ -691,6 +729,11 @@ final class TreeScreen extends Screen {
     /** Whether it is dragged and zoomed: a tree or a factory. */
     private boolean isBoard() {
         return spread != null || factory != null;
+    }
+
+    /** Whether all of it is in sight. */
+    private boolean isWhole() {
+        return inX(openLeft()) <= boardLeft() && inX(openRight()) >= boardRight() && inY(openTop()) <= 0 && inY(openBottom()) >= boardBottom();
     }
 
     private int boardLeft() {
@@ -759,14 +802,24 @@ final class TreeScreen extends Screen {
     }
 
     private boolean onNewGroup(double mx, double my) {
-        return over(mx, my, 10, height - 27, listWidth() - 8, 16);
+        return over(mx, my, 10, height - 27, listWidth() - 10 - shareWidth(), 16);
+    }
+
+    private int shareWidth() {
+        return font.width(SHARE) + 12;
+    }
+
+    private boolean onShare(double mx, double my) {
+        return over(mx, my, listWidth() + 2 - shareWidth(), height - 27, shareWidth(), 16);
     }
 
     /** How many of the tree's thing, or how many the factory makes each minute. */
     private String amount() {
         if (factory == null) return number(MyTrees.shown.count);
+        Factory.Start start = picked != null ? picked : factory.start();
+        if (start != null) return FactoryView.value(start).getString();
         var goals = factory.factory.goals;
-        return goals.isEmpty() ? "0" : FactoryView.number(goals.getFirst().rate());
+        return goals.isEmpty() ? "0" : FactoryView.number(MyTrees.trees.per.of(goals.getFirst().rate()));
     }
 
     private int amountWidth() {
@@ -775,6 +828,55 @@ final class TreeScreen extends Screen {
 
     private boolean onAmount(double mx, double my) {
         return MyTrees.shown != null && over(mx, my, right() - 10 - amountWidth(), 12, amountWidth(), 18);
+    }
+
+    /** What the factory starts from can be chosen beside the number. */
+    private boolean hasStart() {
+        return factory != null && MyTrees.shown != null && !factory.factory.lines.isEmpty();
+    }
+
+    private Component startWord() {
+        return factory.name(picked != null ? picked : factory.start());
+    }
+
+    private int startWidth() {
+        int w = font.width(startWord());
+        return (w > 90 ? (int) (w * Draw.small()) + 1 : w) + 20;
+    }
+
+    private int startX() {
+        return right() - 14 - amountWidth() - startWidth();
+    }
+
+    private boolean onStart(double mx, double my) {
+        return hasStart() && over(mx, my, startX(), 12, startWidth(), 18);
+    }
+
+    /** null: from how many come out. It counts only once its number is typed. */
+    void startFrom(Factory.@Nullable Start start) {
+        popup = null;
+        sound();
+        Trees.Tree tree = MyTrees.shown;
+        if (start == null && tree.start != null) {
+            tree.rate = factory.factory.full.goals.getFirst().rate();
+            tree.start = null;
+        }
+        if (start == null) changed(tree);   // another time may be wanted
+        picked = start;
+        editRate();
+    }
+
+    /** What the player typed, as it is kept: what goes in and comes out for a minute. */
+    private static double minute(Factory.@Nullable Start start, double shown) {
+        return start == null || start.thing() != null ? MyTrees.trees.per.minute(shown) : shown;
+    }
+
+    private void editRate() {
+        Factory.Start start = picked != null ? picked : factory.start();
+        double n = start == null ? factory.factory.full.goals.getFirst().rate() : start.n();
+        int w = Math.max(70, amountWidth());
+        String now = FactoryView.number(start == null ? MyTrees.trees.per.of(n) : FactoryView.shown(start)).replace(",", "");
+        edit(right() - 10 - w, 13, w, now, text -> rate(start, text.equals(now) ? n : minute(start, Sum.exact(text))));
     }
 
     // ---- crafting all steps ----
@@ -868,6 +970,7 @@ final class TreeScreen extends Screen {
         g.pose().scale(scale(), scale());
         g.pose().translate((float) offX, (float) offY);
         Spot under = free ? spot(mx, my) : null;
+        if (factory != null) factory.point(free, mx, my);
         plus = under != null && !far && onPlus(under, mx, my) ? under : null;
         boolean onChests = free && !far && onChests(mx, my), onCraft = free && !far && onCraft(mx, my);
         open(g, under, now);
@@ -895,7 +998,7 @@ final class TreeScreen extends Screen {
         }
         head(g, mx, my, now);
         list(g, mx, my, now);
-        if (factory != null) factory.drawFoot(g, mx, my, free, now);
+        if (factory != null) factory.drawFoot(g, under, mx, my, free, now);
         if (edit != null && popup == null) edit.extractRenderState(g, mx, my, a);
         if (held != null && far && held.tree != null) {
             g.nextStratum();
@@ -1101,17 +1204,32 @@ final class TreeScreen extends Screen {
             title = Component.translatable(plan.isDone() && factory == null ? "vexi.tree.done" : "vexi.tree.making", tree.thing.name());
             if (!tree.name.isEmpty()) title = Component.literal(tree.name + ": ").append(title);
             int w = amountWidth();
-            Component word = Component.translatable(factory != null ? "vexi.factory.rate" : "vexi.tree.amount");
             boolean on = popup == null && onAmount(mx, my);
             end -= w;
-            field(g, end, 12, w);
-            if (on) {
+            boolean typing = edit != null && edit.getX() > left();
+            if (!typing) field(g, end, 12, w);
+            if (on && !typing) {
                 g.fill(end + 1, 13, end + w - 1, 29, 0x40FFFFFF);
                 g.setComponentTooltipForNextFrame(font, List.of(Component.translatable("vexi.tree.amount_tip"), Component.translatable("vexi.tree.amount_wheel").withStyle(ChatFormatting.GRAY)), mx, my);
             }
-            if (edit == null || edit.getX() < left()) g.centeredText(font, amount(), end + w / 2, 17, Draw.WHITE);
-            end -= 5 + font.width(word);
-            g.text(font, word, end, 17, Draw.SOFT, false);
+            if (!typing) g.centeredText(font, amount(), end + w / 2, 17, Draw.WHITE);
+            if (hasStart()) {
+                Component word = startWord();
+                int wide = startWidth();
+                boolean open = popup instanceof FactoryView.Starts, onStart = popup == null && onStart(mx, my);
+                end = startX();
+                if (typing) end -= Math.max(0, right() - 10 - edit.getX() - w);   // the field grows while one types
+                g.fill(end, 12, end + wide, 30, open || onStart ? Draw.LIGHT : CHOSEN);
+                g.outline(end, 12, wide, 18, open ? Draw.TEXT : Draw.MID);
+                if (font.width(word) <= 90) g.text(font, word, end + 6, 17, Draw.TEXT, false);
+                else Draw.smallText(g, font, word.getVisualOrderText(), end + 6, 18, Draw.TEXT, false);
+                for (int i = 0; i < 4; i++) g.fill(end + wide - 12 + i, 19 + i, end + wide - 5 - i, 20 + i, Draw.SOFT);
+                if (onStart) lines(g, List.of(Component.translatable("vexi.factory.start_tip")), mx, my);
+            } else {
+                Component word = factory != null ? FactoryView.text("rate") : Component.translatable("vexi.tree.amount");
+                end -= 5 + font.width(word);
+                g.text(font, word, end, 17, Draw.SOFT, false);
+            }
         }
         if (font.width(title) <= end - 8 - x - 20) g.text(font, title, x + 20, 17, Draw.TEXT, false);
         else {   // a long one in two small lines
@@ -1151,7 +1269,9 @@ final class TreeScreen extends Screen {
         int w = listWidth(), x = 13, end = w - 1;
         card(g, 10, 10, w - 8, 20, MyTrees.shown == null, free && onMaterials(mx, my));
         BOOK.draw(g, x, 12, now);
-        g.text(font, Component.translatable("vexi.tree.all"), x + 19, 16, Draw.TEXT, false);
+        Component every = Component.translatable("vexi.tree.all");
+        if (x + 19 + font.width(every) <= w) g.text(font, every, x + 19, 16, Draw.TEXT, false);
+        else Draw.smallText(g, font, every.getVisualOrderText(), x + 19, 17, Draw.TEXT, false);
         Draw.canvas(g, 10, LIST, w - 8, listBottom() + 1 - LIST);
         g.enableScissor(11, LIST + 1, w + 1, listBottom());
         Row over = free ? row(mx, my) : null;
@@ -1193,8 +1313,19 @@ final class TreeScreen extends Screen {
         }
         g.disableScissor();
         Component group = Component.translatable("vexi.tree.new_group_short");
-        card(g, 10, height - 27, w - 8, 16, false, free && onNewGroup(mx, my));
-        g.text(font, group, 10 + (w - 8 - font.width(group)) / 2, height - 23, Draw.TEXT, false);
+        int wide = shareWidth(), room = w - 10 - wide;
+        boolean cut = font.width(group) > room - 6;
+        if (cut) group = Component.literal("+");
+        card(g, 10, height - 27, room, 16, false, free && onNewGroup(mx, my));
+        g.text(font, group, 10 + (room - font.width(group)) / 2, height - 23, Draw.TEXT, false);
+        card(g, w + 2 - wide, height - 27, wide, 16, popup instanceof Sharing, free && onShare(mx, my));
+        g.text(font, SHARE, w + 8 - wide, height - 23, Draw.TEXT, false);
+        if (cut && free && onNewGroup(mx, my)) lines(g, List.of(Component.translatable("vexi.tree.new_group")), mx, my);
+        if (notice != null && now < noticed + 3000) {
+            int n = font.width(notice);
+            Draw.box(g, 10, height - 46, n + 12, 16, Draw.TEXT, Draw.WHITE);
+            g.text(font, notice, 16, height - 42, Draw.TEXT, false);
+        }
         if (listed > listBottom()) {   // where in it one is
             int track = listBottom() - LIST - 2, bar = Math.max(8, track * track / Math.max(1, listed - LIST + 6)), top = LIST + 1 + (track - bar) * scrolled / Math.max(1, listed + 6 - listBottom());
             g.fill(w, top, w + 1, top + bar, Draw.DARK);
@@ -1211,15 +1342,18 @@ final class TreeScreen extends Screen {
         g.fill(x + 4, y + 1, x + 6, y + 7, GREY_TEXT);
     }
 
-    private List<Component> tooltip(Thing t, List<Component> under) {
-        List<Component> gray = under.stream().map(c -> (Component) c.copy().withStyle(ChatFormatting.GRAY)).toList();
-        if (!t.isFluid()) return Draw.tooltip(t.stack, gray.toArray(Component[]::new));
-        return Draw.tooltip(t.ask(), t.name(), gray);
+    /** A tooltip of a thing, with these rows below its name. */
+    void tip(GuiGraphicsExtractor g, Thing t, RowTip.Rows rows, int mx, int my) {
+        Draw.show(g, font, t.stack, t.isFluid() ? Draw.tooltip(t.ask(), t.name(), List.of()) : Draw.tooltip(t.stack), rows, mx, my);
     }
 
-    /** A tooltip of a thing, with these lines below. */
-    void tip(GuiGraphicsExtractor g, Thing t, List<Component> lines, int mx, int my) {
-        Draw.show(g, font, t.stack, tooltip(t, lines), mx, my);
+    /** One with a name of its own. */
+    void tip(GuiGraphicsExtractor g, Component name, RowTip.Rows rows, int mx, int my) {
+        Draw.show(g, font, ItemStack.EMPTY, List.of(name), rows, mx, my);
+    }
+
+    RowTip.Picture picture(Thing t) {
+        return (g, x, y, now) -> icon(t, g, x, y, now);
     }
 
     /** One of words, the first white. */
@@ -1230,11 +1364,11 @@ final class TreeScreen extends Screen {
     }
 
     /** How much is carried and where the rest lies; nothing if no chest has it. */
-    private boolean places(Thing t, List<Component> lines) {
-        List<Component> all = Chests.lines(t);
+    private boolean places(Thing t, RowTip.Rows rows) {
+        List<Chests.Lies> all = Chests.lines(t);
         if (all.isEmpty()) return false;
-        lines.add(Component.translatable("vexi.tree.carry", count(t, owned.count(List.of(t)), false)));
-        lines.addAll(all);
+        rows.fact(Component.translatable("vexi.tip.carry"), count(t, owned.count(List.of(t)), false));
+        for (Chests.Lies l : all) rows.fact(l.where(), l.count());
         return true;
     }
 
@@ -1247,7 +1381,7 @@ final class TreeScreen extends Screen {
             g.setComponentTooltipForNextFrame(font, plusTip(s.make), mx, my);
             return;
         }
-        List<Component> lines = new ArrayList<>();
+        RowTip.Rows rows = new RowTip.Rows();
         Map<Integer, Long> by = Map.of();
         if (s.box != null) {
             Plan.Node n = s.box.of;
@@ -1257,30 +1391,42 @@ final class TreeScreen extends Screen {
                 return;
             }
             if (n.isBuild) {
-                g.setComponentTooltipForNextFrame(font, List.of(Component.translatable("vexi.build"), Component.translatable("vexi.tree.build_tip").withStyle(ChatFormatting.GRAY)), mx, my);
+                tip(g, Component.translatable("vexi.build"), rows.hint("click", "show").hint("right", "leave"), mx, my);
                 return;
             }
-            if (n.isKept()) lines.add(Component.translatable("vexi.kept"));
-            if (n.isCovered()) lines.add(Component.translatable("vexi.tree.covered_tip"));
-            else lines.add(Component.translatable("vexi.tree.have_of", count(n.thing, n.need - n.left, false), count(n.thing, n.need, false)));
-            if (n.fetched > 0) places(n.thing, lines);
-            if (n.way != null && n.runsLeft > 0) lines.add(Component.translatable("vexi.tree.times", machine(n.way), number(n.runsLeft)));
-            if (n.part != null && n.part.any().size() > 1) lines.add(Component.translatable("vexi.any_of", n.part.any().size()));
-            if (!n.isKept()) lines.add(Component.translatable(n.way == null || kids(n).isEmpty() ? "vexi.tree.click" : isOpen(n) ? "vexi.tree.click_fold" : "vexi.tree.click_open"));
+            if (n.isKept()) rows.note(Component.translatable("vexi.kept"));
+            if (n.isCovered()) rows.note(Component.translatable("vexi.tree.covered_tip"));
+            else rows.fact(Component.translatable("vexi.tree.have"), Component.empty().append(count(n.thing, n.need - n.left, false)).append(" / ").append(count(n.thing, n.need, false)));
+            if (n.fetched > 0) places(n.thing, rows);
+            if (n.way != null && n.runsLeft > 0) rows.fact(machine(n.way), Component.literal(number(n.runsLeft) + "x"));
+            if (n.part != null && n.part.any().size() > 1) rows.note(Component.translatable("vexi.any_of", n.part.any().size()));
+            if (!n.isKept()) {
+                boolean folds = n.way != null && !kids(n).isEmpty();
+                if (folds) rows.hint("click", isOpen(n) ? "close" : "open");
+                rows.hint(folds ? "right" : "click", "recipe");
+            }
         } else if (s.cost != null) {
-            if (s.cost.left > 0) lines.add(Component.translatable("vexi.tree.still", count(s.thing, s.cost.left, false)));
-            if (MyTrees.trees.chests && !places(s.thing, lines) && s.cost.isFetched()) lines.add(Component.translatable("vexi.tree.less"));
+            if (s.cost.left > 0) rows.fact(Component.translatable("vexi.tip.still"), count(s.thing, s.cost.left, false));
+            if (MyTrees.trees.chests && !places(s.thing, rows) && s.cost.isFetched()) rows.note(Component.translatable("vexi.tree.less"));
             var into = s.cost.into.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).toList();
-            for (var e : into.subList(0, Math.min(8, into.size()))) lines.add(Component.translatable("vexi.tree.into", count(s.thing, e.getValue(), false), e.getKey().name()));
-            if (into.size() > 8) lines.add(Component.translatable("vexi.tree.into_more", into.size() - 8));
+            if (!into.isEmpty()) rows.head("vexi.tip.into");
+            for (var e : into.subList(0, Math.min(8, into.size()))) rows.part(picture(e.getKey()), e.getKey().name(), count(s.thing, e.getValue(), false));
+            if (into.size() > 8) rows.part(null, Component.translatable("vexi.tree.into_more", into.size() - 8), Component.empty());
             by = s.cost.by;
         } else if (s.make != null) {
-            lines.add(Component.translatable("vexi.tree.times", machine(s.make.way), number(s.make.runsLeft)));
-            for (Way.Part p : s.make.way.in()) lines.add(Component.literal("  ").append(count(MyTrees.trees.pick(p, s.thing), p.kept() ? p.count() : s.make.runsLeft * p.count(), true)));
+            rows.fact(machine(s.make.way), Component.literal(number(s.make.runsLeft) + "x"));
+            rows.head("vexi.tip.from");
+            for (Way.Part p : s.make.way.in()) {
+                Thing part = MyTrees.trees.pick(p, s.thing);
+                rows.part(picture(part), part.name(), count(part, p.kept() ? p.count() : p.times(s.make.runsLeft), false));
+            }
             by = s.make.by;
         }
-        if (counted.size() > 1) by.forEach((goal, n) -> lines.add(Component.literal(count(s.thing, n, false).getString() + "  " + counted.get(goal).title())));
-        Draw.show(g, font, s.thing.stack, tooltip(s.thing, lines), mx, my);
+        if (counted.size() > 1 && !by.isEmpty()) {
+            rows.head("vexi.tree.in_all");
+            by.forEach((goal, n) -> rows.part(picture(counted.get(goal).thing), Component.literal(counted.get(goal).title()), count(s.thing, n, false)));
+        }
+        tip(g, s.thing, rows, mx, my);
     }
 
     // ---- what opens over it ----
@@ -1335,6 +1481,56 @@ final class TreeScreen extends Screen {
         void click(double mx, double my) {
             int i = entry(mx, my);
             if (i < 0) return;
+            popup = null;
+            sound();
+            all.get(i).does.run();
+        }
+    }
+
+    /** Copies trees as text and takes those somebody sent. */
+    private final class Sharing extends Popup {
+        private static final int LINE = 20;
+
+        /** does: null if there is nothing to paste. */
+        private record Entry(Component name, String key, @Nullable Runnable does) {}
+
+        private final List<Entry> all = new ArrayList<>();
+
+        Sharing() {
+            Trees.Tree tree = MyTrees.shown;
+            List<Trees.Tree> every = MyTrees.trees.all();
+            if (tree != null) all.add(new Entry(Component.translatable("vexi.share.copy", tree.title()), "Ctrl+C", () -> share(List.of(tree))));
+            if (!every.isEmpty() && (tree == null || every.size() > 1)) all.add(new Entry(Component.translatable("vexi.share.all"), tree == null ? "Ctrl+C" : "", () -> share(every)));
+            all.add(new Entry(Component.translatable("vexi.share.paste"), "Ctrl+V", Share.isIn(minecraft.keyboardHandler.getClipboard()) ? TreeScreen.this::paste : null));
+            for (Entry e : all) w = Math.max(w, font.width(e.name) + 34 + font.width(e.key));
+            h = all.size() * LINE + 2;
+            x = listWidth() + 2 - shareWidth();
+            y = height - 29 - h;
+        }
+
+        private int entry(double mx, double my) {
+            int i = Math.floorDiv((int) my - y - 1, LINE);
+            return on(mx, my) && i >= 0 && i < all.size() ? i : -1;
+        }
+
+        @Override
+        void draw(GuiGraphicsExtractor g, int mx, int my, long now) {
+            g.fill(x + 2, y + 2, x + w + 2, y + h + 2, 0x50000000);
+            Draw.box(g, x, y, w, h, Draw.TEXT, CHOSEN);
+            int on = entry(mx, my);
+            for (int i = 0; i < all.size(); i++) {
+                Entry e = all.get(i);
+                int at = y + 1 + i * LINE;
+                if (i == on && e.does != null) g.fill(x + 1, at, x + w - 1, at + LINE, Draw.LIGHT);
+                g.text(font, e.name, x + 7, at + 6, e.does == null ? GREY_TEXT : Draw.TEXT, false);
+                g.text(font, e.key, x + w - 7 - font.width(e.key), at + 6, e.does == null ? GREY_TEXT : Draw.SOFT, false);
+            }
+        }
+
+        @Override
+        void click(double mx, double my) {
+            int i = entry(mx, my);
+            if (i < 0 || all.get(i).does == null) return;
             popup = null;
             sound();
             all.get(i).does.run();
@@ -1405,7 +1601,7 @@ final class TreeScreen extends Screen {
             Draw.panel(g, x, y, w, h);
             icon(thing, g, x + 8, y + 7, now);
             g.text(font, name, x + 28, y + 11, Draw.TEXT, false);
-            List<Component> tip = List.of();
+            RowTip.Rows tip = new RowTip.Rows();
             Thing tipped = null;
             for (int i = 0; i < Math.min(perRow(), any.size() - firstAny); i++) {
                 Thing t = any.get(firstAny + i);
@@ -1417,7 +1613,7 @@ final class TreeScreen extends Screen {
                 icon(t, g, ax + 1, ay + 1, now);
                 if (over(mx, my, ax, ay, 18, 18)) {
                     tipped = t;
-                    tip = List.of(Component.translatable("vexi.tree.take"));
+                    tip = new RowTip.Rows().note(Component.translatable("vexi.tree.take"));
                 }
             }
             Way chosen = current();
@@ -1464,17 +1660,20 @@ final class TreeScreen extends Screen {
                 if (all) for (int i = 0; i < 6; i++) g.fill(x + 12 + i, ty + (i < 2 ? 6 + i : 9 - i), x + 13 + i, ty + (i < 2 ? 8 + i : 11 - i), GREEN);
                 g.text(font, Component.translatable("vexi.tree.in_all"), x + 25, ty + 3, Draw.TEXT, false);
             }
-            if (tipped != null) Draw.show(g, font, tipped.stack, tooltip(tipped, tip), mx, my);
+            if (tipped != null) TreeScreen.this.tip(g, tipped, tip, mx, my);
         }
 
         /** "8 Oak Planks", for one time. */
-        private List<Component> needs(Way way) {
-            List<Component> all = new ArrayList<>();
-            if (!way.title().getString().equals(machine(way).getString())) all.add(way.title());
-            for (Way.Part p : way.in()) all.add(count(MyTrees.trees.pick(p, thing), p.count(), true));
+        private RowTip.Rows needs(Way way) {
+            RowTip.Rows rows = new RowTip.Rows();
+            if (!way.title().getString().equals(machine(way).getString())) rows.note(way.title());
+            for (Way.Part p : way.in()) {
+                Thing part = MyTrees.trees.pick(p, thing);
+                rows.fact(picture(part), part.name(), count(part, p.count(), false));
+            }
             double makes = way.makes(thing);
-            all.add(Component.translatable("vexi.tree.gives", thing.isFluid() ? count(thing, (long) makes, false) : Component.literal(makes == Math.rint(makes) ? number(makes) : String.format(Locale.ROOT, "%.2f", makes))));
-            return all;
+            rows.note(Component.translatable("vexi.tree.gives", thing.isFluid() ? count(thing, (long) makes, false) : Component.literal(makes == Math.rint(makes) ? number(makes) : String.format(Locale.ROOT, "%.2f", makes))));
+            return rows;
         }
 
         private void take(String id) {
@@ -1535,6 +1734,7 @@ final class TreeScreen extends Screen {
         EditBox old = edit;
         if (old == null) return;
         edit = null;
+        picked = null;
         removeWidget(old);
         setFocused(null);
         if (keep) edited.accept(old.getValue().strip());
@@ -1572,6 +1772,46 @@ final class TreeScreen extends Screen {
     private void copy(Trees.Tree tree) {
         MyTrees.shown = tree;
         show(added(tree.copy()));
+    }
+
+    private void notice(String text) {
+        notice = Component.translatable("vexi.share." + text);
+        noticed = Util.getMillis();
+    }
+
+    private void share(List<Trees.Tree> which) {
+        try {
+            minecraft.keyboardHandler.setClipboard(MyTrees.share(which));
+            notice("copied");
+        } catch (RuntimeException | LinkageError e) {   // another mod's recipe
+            Viewer.LOG.error("The recipe tree could not be shared", e);
+        }
+    }
+
+    private void paste() {
+        Share.Sent sent = MyTrees.shared(minecraft.keyboardHandler.getClipboard());
+        if (sent == null) {
+            notice("none");
+            return;
+        }
+        boolean less = sent.less();
+        try {
+            less = Share.isLess(sent, MyTrees.ways());
+            Share.settle(sent.trees(), MyTrees.trees, MyTrees.ways());
+        } catch (RuntimeException | LinkageError e) {   // another mod's recipe
+            Viewer.LOG.error("The recipe tree that was sent could not be looked through", e);
+        }
+        List<Trees.Tree> all = sent.trees().all();
+        if (all.size() == 1) show(added(all.getFirst()));
+        else if (!all.isEmpty()) {
+            for (Trees.Group g : sent.trees().groups) {
+                if (g.name.isEmpty()) g.name = Component.translatable("vexi.share.group").getString();
+                MyTrees.trees.groups.add(g);
+            }
+            changed(null);
+            show(all.getFirst());
+        }
+        notice(less ? "less" : "pasted");
     }
 
     /** With the blocks of its multiblock, or the controller alone. */
@@ -1637,18 +1877,40 @@ final class TreeScreen extends Screen {
         changed(MyTrees.shown);
     }
 
-    private void rate(double rate) {
-        if (MyTrees.shown == null || !(rate > 0)) return;
-        MyTrees.shown.rate = Math.clamp(rate, 0.0001, Sum.MOST);
+    /** start: what the number is of; null for how many come out. */
+    private void rate(Factory.@Nullable Start start, double n) {
+        if (MyTrees.shown == null || !(n > 0)) return;
+        n = Math.clamp(n, 0.0001, Sum.MOST);
+        if (start == null) {
+            MyTrees.shown.start = null;
+            MyTrees.shown.rate = n;
+        } else MyTrees.shown.start = start.with(n);
         changed(MyTrees.shown);
     }
 
-    /** The factory's machines in a group of their own, so that Materials tells what they cost. */
+    private static String buildName() {
+        return Component.translatable("vexi.factory.of", MyTrees.shown == null ? Component.translatable("vexi.tree.all") : Component.literal(MyTrees.shown.title())).getString();
+    }
+
+    /** The factory's machines in a group of their own, so that Materials tells what they cost. Those of one tree are ticked off from then on. */
     private void build() {
-        String name = Component.translatable("vexi.factory.of", MyTrees.shown == null ? Component.translatable("vexi.tree.all") : Component.literal(MyTrees.shown.title())).getString();
-        MyTrees.trees.build(factory.factory, name);
+        Trees.Tree tree = MyTrees.shown;
+        boolean whole = boardBottom() * scale() <= openBottom() - openTop() && (boardRight() - boardLeft()) * scale() <= openWidth();
+        if (tree != null) tree.building = !tree.building;
+        if (tree == null || tree.building) MyTrees.trees.build(factory.factory, buildName(), tree == null ? Map.of() : tree.built);
         changed(null);
-        scroll(listed);
+        if (tree == null) scroll(listed);
+        else if (whole && factory != null) home();
+    }
+
+    /** One or ten more or less of a line's machines stand, or all or none. */
+    private void tick(Factory.Line line, boolean more, boolean all, int n) {
+        Map<String, Integer> built = MyTrees.shown.built;
+        long now = Math.min(line.count(), built.getOrDefault(line.built(), 0)), next = Math.clamp(all ? more ? line.count() : 0 : now + (more ? n : -n), 0, line.count());
+        if (next > 0) built.put(line.built(), (int) Math.min(Integer.MAX_VALUE, next));
+        else built.remove(line.built());
+        sound();
+        changed(null);
     }
 
     // ---- listening ----
@@ -1663,6 +1925,8 @@ final class TreeScreen extends Screen {
             if (open && popup == null) return true;   // it closed the popup: the click is not for what lies below
         }
         if (popup != null) {
+            shift = e.hasShiftDown();
+            control = e.hasControlDown();
             if (popup.on(mx, my)) popup.click(mx, my);
             else popup = null;
             return true;
@@ -1702,7 +1966,7 @@ final class TreeScreen extends Screen {
         pressed = -1;
         held = null;
         far = false;
-        if (!moved) click(e.x(), e.y(), button, e.hasShiftDown());
+        if (!moved) click(e.x(), e.y(), button, e.hasShiftDown(), e.hasControlDown());
         else if (dropped != null && dropped.tree != null) drop(dropped.tree, e.x(), e.y());
         return true;
     }
@@ -1717,11 +1981,16 @@ final class TreeScreen extends Screen {
         changed(tree);
     }
 
-    private void click(double mx, double my, int button, boolean shift) {
+    private void click(double mx, double my, int button, boolean shift, boolean control) {
         if (button > 1) return;
         if (onMaterials(mx, my)) {
             sound();
             show(null);
+            return;
+        }
+        if (onShare(mx, my)) {
+            sound();
+            popup = new Sharing();
             return;
         }
         if (onNewGroup(mx, my)) {
@@ -1771,8 +2040,13 @@ final class TreeScreen extends Screen {
             popup.at(mx, my);
             return;
         }
+        if (onStart(mx, my)) {
+            sound();
+            popup = factory.new Starts(right() - 10, 32);
+            return;
+        }
         if (onAmount(mx, my) && factory != null) {
-            edit(right() - 10 - Math.max(70, amountWidth()), 13, Math.max(70, amountWidth()), FactoryView.number(factory.factory.full.goals.getFirst().rate()).replace(",", ""), text -> rate(Sum.exact(text)));
+            if (!factory.factory.goals.isEmpty()) editRate();
             return;
         }
         if (onAmount(mx, my)) {
@@ -1805,6 +2079,10 @@ final class TreeScreen extends Screen {
         }
         Spot s = spot(mx, my);
         if (s == null || s.box == null && s.cost == null && s.make == null && s.line == null) return;
+        if (s.line != null && s.raw < 0 && s.line.work != null && factory.built != null) {
+            tick(s.line, button == 0, shift, control ? 10 : 1);
+            return;
+        }
         if (s.line != null && s.raw < 0 && (button == 0 && s.line.work != null || s.line.thing == null)) {
             sound();
             popup = factory.new Machines(s.line, MyTrees.shown);
@@ -1847,8 +2125,9 @@ final class TreeScreen extends Screen {
             boolean shift = minecraft.hasShiftDown(), control = minecraft.hasControlDown();
             if (factory != null) {
                 if (factory.factory.goals.isEmpty()) return true;
-                double rate = factory.factory.full.goals.getFirst().rate(), step = shift ? 16 : 1;
-                rate(control ? way < 0 ? rate * 2 : rate / 2 : way < 0 ? rate + step : rate > step ? rate - step : rate);
+                Factory.Start start = factory.start();
+                double rate = start == null ? MyTrees.trees.per.of(factory.factory.full.goals.getFirst().rate()) : FactoryView.shown(start), step = shift ? 16 : 1;
+                rate(start, minute(start, control ? way < 0 ? rate * 2 : rate / 2 : way < 0 ? rate + step : rate > step ? rate - step : rate));
                 return true;
             }
             amount(control ? way < 0 ? n * 2 : Math.max(1, n / 2) : shift ? way < 0 ? n == 1 ? 16 : n + 16 : Math.max(1, n - 16) : Math.max(1, n - way));
@@ -1896,6 +2175,9 @@ final class TreeScreen extends Screen {
         Trees.Tree tree = MyTrees.shown;
         if (popup == null && e.hasControlDown() && e.key() == InputConstants.KEY_Z) bringBack();
         else if (popup == null && tree != null && e.hasControlDown() && e.key() == InputConstants.KEY_D) copy(tree);
+        else if (popup == null && e.hasControlDown() && e.key() == InputConstants.KEY_C) {
+            if (!MyTrees.trees.all().isEmpty()) share(tree == null ? MyTrees.trees.all() : List.of(tree));
+        } else if (popup == null && e.hasControlDown() && e.key() == InputConstants.KEY_V) paste();
         else if (popup == null && tree != null && e.key() == InputConstants.KEY_F2) rename(tree);
         else if (popup == null && tree != null && e.key() == InputConstants.KEY_DELETE) delete(tree);
         else if (Keys.is(minecraft.options.keyInventory, key)) onClose();

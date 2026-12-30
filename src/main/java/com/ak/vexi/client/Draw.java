@@ -5,7 +5,9 @@ import com.ak.vexi.api.Ask;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Places;
+import com.ak.vexi.book.Stuffs;
 import com.ak.vexi.api.Stuff;
+import com.ak.vexi.api.client.DrawnStuff;
 import com.ak.vexi.loader.ClientLoader;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.ChatFormatting;
@@ -234,17 +236,22 @@ final class Draw {
         g.outline(x, y, 16, 16, on || hot ? WHITE : 0xFFA0A0A0);
     }
 
-    /** The small + on a cell that holds several. */
+    /** Around the small + and -, so that they show on white things too. */
+    private static final int EDGE = 0xFF202020;
+
+    /** The small + on a cell that holds several: in its lower corner, to cover as little as can be. */
     static void many(GuiGraphicsExtractor g, int x, int y) {
-        g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
-        g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
-        g.fill(x + 13, y + 10, x + 14, y + 15, WHITE);
+        fewer(g, x, y);
+        g.fill(x + 13, y + 12, x + 16, y + 13, EDGE);
+        g.fill(x + 13, y + 16, x + 16, y + 17, EDGE);
+        g.fill(x + 14, y + 13, x + 15, y + 14, WHITE);
+        g.fill(x + 14, y + 15, x + 15, y + 16, 0xFFD0D0D0);
     }
 
     /** The small - on the first cell of an open group. */
     static void fewer(GuiGraphicsExtractor g, int x, int y) {
-        g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
-        g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
+        g.fill(x + 12, y + 13, x + 17, y + 16, EDGE);
+        g.fill(x + 13, y + 14, x + 16, y + 15, WHITE);
     }
 
     /** One cell of an open group: a light ground, and the border where the group ends. */
@@ -286,6 +293,18 @@ final class Draw {
             g.fill(x + r[0] + 1, y + r[1], x + r[2] + 1, y + r[1] + 3, 0xFF6B4200);
         }
         for (int[] r : rows) g.fill(x + r[0] + 1, y + r[1] + 1, x + r[2] + 1, y + r[1] + 2, GOLD[r[1]]);
+    }
+
+    /** Where each row of {@link #bolt} starts and ends, from the second row on. */
+    private static final int[][] BOLT = {{8, 12}, {7, 11}, {7, 11}, {6, 10}, {5, 9}, {5, 13}, {4, 12}, {4, 11}, {7, 10}, {6, 9}, {6, 8}, {5, 7}, {5, 6}};
+
+    /** Power, as large as an item: gold like {@link #star}. */
+    static void bolt(GuiGraphicsExtractor g, int x, int y, long now) {
+        for (int i = 0; i < BOLT.length; i++) {
+            g.fill(x + BOLT[i][0] - 1, y + 1 + i, x + BOLT[i][1] + 1, y + 2 + i, 0xFF6B4200);
+            g.fill(x + BOLT[i][0], y + i, x + BOLT[i][1], y + 3 + i, 0xFF6B4200);
+        }
+        for (int i = 0; i < BOLT.length; i++) g.fill(x + BOLT[i][0], y + 1 + i, x + BOLT[i][1], y + 2 + i, GOLD[i * 7 / 13]);
     }
 
     /** A scale at which text is smaller but its pixels stay whole. */
@@ -368,7 +387,21 @@ final class Draw {
     /** Items of stuff that looks like an item, kept between frames. */
     private static final java.util.Map<net.minecraft.resources.Identifier, Icon> STUFF = new java.util.HashMap<>();
 
+    private static final Set<net.minecraft.resources.Identifier> FAILED = new HashSet<>();
+
     static void stuff(GuiGraphicsExtractor g, Stuff stuff, int x, int y, long now) {
+        if (Stuffs.real(stuff) instanceof DrawnStuff own) {
+            if (FAILED.contains(own.id())) return;
+            g.pose().pushMatrix();
+            try {
+                own.draw(g, x, y);
+            } catch (RuntimeException | LinkageError e) {
+                FAILED.add(own.id());
+                Viewer.LOG.warn("{} can not be drawn", own.id(), e);
+            }
+            g.pose().popMatrix();
+            return;
+        }
         switch (stuff.icon()) {
             case Stuff.Icon.OfItem(ItemStack like) -> {
                 Icon icon = STUFF.get(stuff.id());
@@ -545,6 +578,16 @@ final class Draw {
         List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
         for (Component line : lines) all.add(Either.left(line));
         if (!stack.isEmpty()) stack.getTooltipImage().ifPresent(image -> all.add(Math.min(1, all.size()), Either.right(image)));
+        ClientLoader.show(g, font, all, stack, mx, my);
+    }
+
+    /** With rows of facts right below its name, and what a click does at the end, but for the mod's name. */
+    static void show(GuiGraphicsExtractor g, Font font, ItemStack stack, List<Component> lines, RowTip.Rows rows, int mx, int my) {
+        List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
+        for (Component line : lines) all.add(Either.left(line));
+        if (!rows.hints.isEmpty()) all.add(all.size() > 1 && lines.getLast() == named ? all.size() - 1 : all.size(), Either.right(new RowTip.Of(rows.hints)));
+        if (!stack.isEmpty()) stack.getTooltipImage().ifPresent(image -> all.add(1, Either.right(image)));
+        if (!rows.facts.isEmpty()) all.add(1, Either.right(new RowTip.Of(rows.facts)));
         ClientLoader.show(g, font, all, stack, mx, my);
     }
 }

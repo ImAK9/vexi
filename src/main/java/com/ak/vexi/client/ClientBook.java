@@ -4,6 +4,7 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
+import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
@@ -15,6 +16,7 @@ import com.ak.vexi.find.FindKinds;
 import com.ak.vexi.find.Finds;
 import com.ak.vexi.loader.ClientLoader;
 import com.ak.vexi.loader.Loader;
+import com.ak.vexi.tree.Machines;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
@@ -31,6 +33,7 @@ import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,6 +55,8 @@ public final class ClientBook {
     private static Set<String> direct = Set.of();
     private static Map<Item, List<ItemStack>> builds = Map.of();
     private static Map<Identifier, Work.Worker> works = Map.of();
+    private static Map<Item, Upgrade.Slots> upgrades = Map.of();
+    private static Map<Identifier, Set<Item>> keeps = Map.of();
     private static List<Kind<?>> planned = List.of();
     /** Which making is the newest: one from before the player left is thrown away. */
     private static int making;
@@ -109,6 +114,16 @@ public final class ClientBook {
         return works;
     }
 
+    /** What goes into machines, by the machine. */
+    static Map<Item, Upgrade.Slots> upgrades() {
+        return upgrades;
+    }
+
+    /** What machines do not use up, by the kind. */
+    static Map<Identifier, Set<Item>> keeps() {
+        return keeps;
+    }
+
     /** Ways only the factory planner knows. */
     static List<Kind<?>> planned() {
         return planned;
@@ -135,6 +150,8 @@ public final class ClientBook {
         AddRecipes event = new AddRecipes(mc.level.registryAccess(), map);
         Plugins.each("recipes", p -> p.recipes(event));
         Set<String> mods = event.finish().stream().map(k -> k.id().getNamespace()).filter(m -> !m.equals(Identifier.DEFAULT_NAMESPACE)).collect(Collectors.toSet());
+        Machines.Files ours = new Machines.Files(), files = new Machines.Files();
+        machines(mc, ours, files);
         ContextMap context = SlotDisplayContext.fromLevel(mc.level);
         var brewing = mc.level.potionBrewing();
         var fuel = mc.level.fuelValues();
@@ -157,7 +174,12 @@ public final class ClientBook {
                 book = made;
                 direct = mods;
                 builds = event.builds();
-                works = event.works();
+                Map<Identifier, ItemStack> stations = new HashMap<>();
+                for (Kind<?> k : made.kinds()) if (!k.stations().isEmpty()) stations.put(k.id(), k.stations().getFirst());
+                com.ak.vexi.compat.ModernIndustrialization.addTo(ours);
+                works = Machines.workers(event.works(), event.machines(), ours, files, stations);
+                upgrades = Machines.upgrades(event.upgrades(), ours, files);
+                keeps = Machines.keeps(ours, files);
                 planned = event.planned();
                 ViewerClient.tips(told.tips());
                 MyTrees.bookChanged();
@@ -181,6 +203,19 @@ public final class ClientBook {
             }
         });
         return all;
+    }
+
+    /** What files say about machines: vexi_machines/anything.json. Those of mods come before those of packs, which know better; ours only count where nobody else says anything. */
+    private static void machines(Minecraft mc, Machines.Files ours, Machines.Files files) {
+        var all = new ArrayList<>(mc.getResourceManager().listResources(Viewer.ID + "_machines", id -> id.getPath().endsWith(".json")).entrySet());
+        all.sort(java.util.Comparator.comparing((Map.Entry<Identifier, net.minecraft.server.packs.resources.Resource> e) -> !Loader.has(e.getKey().getNamespace())).thenComparing(Map.Entry::getKey));
+        for (var e : all) {
+            try (var in = e.getValue().openAsReader()) {
+                Machines.read(JsonParser.parseReader(in).getAsJsonObject(), e.getKey().toString(), e.getKey().getNamespace().equals(Viewer.ID) ? ours : files);
+            } catch (java.io.IOException | RuntimeException problem) {
+                Viewer.LOG.error("The machines in {} of {} can not be read", e.getKey(), e.getValue().sourcePackId(), problem);
+            }
+        }
     }
 
     /** What the creative search shows, in its order. */

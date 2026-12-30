@@ -23,8 +23,13 @@ public final class Stuffs {
         return KEYS.computeIfAbsent(id, i -> i);
     }
 
-    static void see(Stuff stuff) {
-        SEEN.put(stuff.id(), stuff);
+    public static void see(Stuff stuff) {
+        if (!(stuff instanceof Later)) SEEN.put(stuff.id(), stuff);
+    }
+
+    /** What was seen of it, if this one was only read from a file. */
+    public static Stuff real(Stuff stuff) {
+        return stuff instanceof Later ? SEEN.getOrDefault(stuff.id(), stuff) : stuff;
     }
 
     /** The one of this id, also before any page was read: it says what it is as soon as that is known. */

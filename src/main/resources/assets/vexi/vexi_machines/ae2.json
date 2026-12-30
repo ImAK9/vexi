@@ -1,0 +1,9 @@
+{
+  "upgrades": {
+    "ae2:speed_card": {"speed": [1.4096, 2.0526, 3.1622, 5.5714], "power": [1.4027, 2.0831, 3.2874, 6.8953]}
+  },
+  "machines": [
+    {"item": "ae2:inscriber", "tabs": ["ae2:inscriber"], "tier": 1, "ticks": 117, "power": 17.265, "unit": "AE", "upgrades": ["ae2:speed_card"],
+     "keeps": ["ae2:silicon_press", "ae2:logic_processor_press", "ae2:calculation_processor_press", "ae2:engineering_processor_press", "ae2:name_press"]}
+  ]
+}

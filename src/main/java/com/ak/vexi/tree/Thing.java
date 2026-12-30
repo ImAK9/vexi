@@ -5,8 +5,12 @@ import com.ak.vexi.api.Stuff;
 import com.ak.vexi.book.Stuffs;
 import com.ak.vexi.api.Ask;
 import com.ak.vexi.loader.Loader;
+import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
@@ -85,7 +89,18 @@ public final class Thing {
     }
 
     public Component name() {
-        return stuff != null ? stuff.name() : isFluid() ? Loader.name(fluid) : stack.getHoverName();
+        return plain(stuff != null ? stuff.name() : isFluid() ? Loader.name(fluid) : stack.getHoverName());
+    }
+
+    /** Without colours of its own: names are often bright, made for dark tooltips, and can not be read on the light windows. */
+    public static Component plain(Component text) {
+        if (text.visit((style, part) -> style.getColor() == null && part.indexOf('\u00a7') < 0 ? Optional.empty() : Optional.of(part), Style.EMPTY).isEmpty()) return text;
+        MutableComponent out = Component.empty();
+        text.visit((style, part) -> {
+            out.append(Component.literal(part.replaceAll("\u00a7[0-9a-fA-F]", "")).withStyle(style.withColor((TextColor) null)));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
     }
 
     /** What stands behind an amount of it. */
