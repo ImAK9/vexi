@@ -269,7 +269,7 @@ final class TreeTests {
             boolean game = usual >= 0 && book.key(usual) != null && book.key(usual).getNamespace().equals("minecraft");
             if (game && java.util.stream.IntStream.of(sorted).anyMatch(r -> r == usual)) same(h, sorted[0], usual, "the first recipe of " + i);
             for (int n = 1; n < sorted.length; n++) check(h, book.key(sorted[n]) == null || !book.key(sorted[n]).getNamespace().equals("minecraft") || book.key(sorted[n - 1]) != null, "another mod's recipe before the game's for " + i);
-            if (sorted.length > 1) same(h, book.usualFirst(sorted, sorted[1])[0], book.key(sorted[1]) == null ? sorted[0] : sorted[1], "of the game's own the usual one first");
+            if (sorted.length > 1) same(h, book.usualFirst(sorted, sorted[1])[0], book.key(sorted[1]) == null && book.key(sorted[0]) != null ? sorted[0] : sorted[1], "of the game's own the usual one first");
         }
         same(h, ways.usual(t(Items.STICK)).id(), "minecraft:crafting|minecraft:stick", "the usual way for a stick");
     }

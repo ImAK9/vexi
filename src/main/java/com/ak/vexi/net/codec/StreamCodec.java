@@ -38,6 +38,10 @@ public interface StreamCodec<B extends FriendlyByteBuf, T> {
         T make(X x, Y y, Z z, W w);
     }
 
+    interface Five<X, Y, Z, W, V, T> {
+        T make(X x, Y y, Z z, W w, V v);
+    }
+
     static <B extends FriendlyByteBuf, X, T> StreamCodec<B, T> composite(StreamCodec<? super B, X> x, Function<T, X> getX, Function<X, T> make) {
         return of((buf, t) -> x.encode(buf, getX.apply(t)), buf -> make.apply(x.decode(buf)));
     }
@@ -66,5 +70,16 @@ public interface StreamCodec<B extends FriendlyByteBuf, T> {
             z.encode(buf, getZ.apply(t));
             w.encode(buf, getW.apply(t));
         }, buf -> make.make(x.decode(buf), y.decode(buf), z.decode(buf), w.decode(buf)));
+    }
+
+    static <B extends FriendlyByteBuf, X, Y, Z, W, V, T> StreamCodec<B, T> composite(StreamCodec<? super B, X> x, Function<T, X> getX, StreamCodec<? super B, Y> y, Function<T, Y> getY,
+            StreamCodec<? super B, Z> z, Function<T, Z> getZ, StreamCodec<? super B, W> w, Function<T, W> getW, StreamCodec<? super B, V> v, Function<T, V> getV, Five<X, Y, Z, W, V, T> make) {
+        return of((buf, t) -> {
+            x.encode(buf, getX.apply(t));
+            y.encode(buf, getY.apply(t));
+            z.encode(buf, getZ.apply(t));
+            w.encode(buf, getW.apply(t));
+            v.encode(buf, getV.apply(t));
+        }, buf -> make.make(x.decode(buf), y.decode(buf), z.decode(buf), w.decode(buf), v.decode(buf)));
     }
 }

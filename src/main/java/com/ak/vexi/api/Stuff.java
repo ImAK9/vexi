@@ -3,6 +3,7 @@ package com.ak.vexi.api;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 
 import java.util.List;
 
@@ -34,6 +35,9 @@ public interface Stuff {
     sealed interface Icon {
         /** Looks like this item. */
         record OfItem(ItemStack stack) implements Icon {}
+
+        /** Looks like this block, fully grown if it grows. For blocks without an item, like crops. */
+        record OfBlock(Block block) implements Icon {}
 
         /**
          * A 16x16 texture.

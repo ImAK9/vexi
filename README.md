@@ -7,7 +7,7 @@ For Forge on Minecraft 1.20.1. Other versions have [their own branches](https://
 ## What it does
 
 - **Look up anything.** <kbd>R</kbd> shows how to make an item, <kbd>U</kbd> what it is for.
-- **Know where to find it.** Ores by height, and what chests, mobs and blocks give.
+- **Know where to find it.** Ores by height, what chests, mobs and blocks give, fishing and villager trades.
 - **See what goes into it.** <kbd>T</kbd> opens an item's tree, with what to gather and every step in order.
 - **Craft it all at once.** <kbd>Craft all</kbd> makes a tree's steps in a crafting table, from what you carry.
 - **Plan a factory.** How many machines you need for so many a minute.

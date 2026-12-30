@@ -101,6 +101,15 @@ record Dist(int min, double[] p) {
                 Double n = constant(o.get("n")), p = constant(o.get("p"));
                 return n == null || p == null ? null : binomial((int) Math.floor(n + 0.5), Nums.clamp(p, 0, 1));
             }
+            case "sum" -> {
+                Dist all = ZERO;
+                for (JsonElement s : o.getAsJsonArray("summands")) {   // each is rounded by itself, right for whole ones
+                    Dist one = whole(s);
+                    if (one == null) return null;
+                    all = all.plus(one);
+                }
+                return all;
+            }
             default -> {
                 return null;
             }

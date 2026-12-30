@@ -480,6 +480,17 @@ Fields:
 - `x` (`int`)
 - `y` (`int`)
 
+#### Page.Part.Item
+
+An item without a slot, scaled to this size. Only a picture: use a slot if players should be able to click it.
+
+Fields:
+
+- `x` (`int`)
+- `y` (`int`)
+- `item` (`ItemStack`)
+- `size` (`int`)
+
 #### Page.Part.Hover
 
 An area with a tooltip.
@@ -615,6 +626,14 @@ Looks like this item.
 Fields:
 
 - `stack` (`ItemStack`)
+
+#### Stuff.Icon.OfBlock
+
+Looks like this block, fully grown if it grows. For blocks without an item, like crops.
+
+Fields:
+
+- `block` (`Block`)
 
 #### Stuff.Icon.Texture
 

@@ -1,6 +1,7 @@
 package com.ak.vexi.test;
 
 import com.ak.vexi.find.Finds;
+import com.ak.vexi.loader.Loader;
 import com.ak.vexi.loader.Parts;
 import com.ak.vexi.test.example.PressRecipe;
 import cpw.mods.modlauncher.Launcher;
@@ -57,6 +58,7 @@ public final class ForgeTests {
         if (Launcher.INSTANCE.environment().findLaunchPlugin("runtimedistcleaner").orElseThrow() instanceof RuntimeDistCleaner guard) guard.getExtension().accept(Dist.CLIENT);
         Tests.add("craft_steps_with_a_worn_tool", CraftTests::hammer);
         Tests.add("finds_in_parts", ForgeTests::parts);
+        Tests.add("loot_changes_of_mods", h -> check(h, Loader.changes() != null, "Forge keeps what mods add to loot somewhere else"));
         bus.addListener((RegisterEvent event) -> {
             event.register(Registries.ITEM, CraftTests.HAMMER, () -> new Hammer(new Item.Properties().durability(20)));
             event.register(Registries.RECIPE_TYPE, new ResourceLocation("example:press"), PressRecipe.TYPE::get);
@@ -69,7 +71,8 @@ public final class ForgeTests {
     /** What is too much for one packet comes out as it went in, also after another server's that never ended. */
     private static void parts(GameTestHelper h) {
         Finds finds = new Finds(List.of(), Stream.of(Items.STICK, Items.APPLE, Items.DIAMOND).map(i -> new Finds.Source(Finds.Where.CHEST, BuiltInRegistries.ITEM.getKey(i),
-                List.of(new Finds.Loot(new ItemStack(i), List.of(new Finds.Level(0.5F, 1, 3)), 0.5F, 0)))).toList());
+                List.of(new Finds.Loot(new ItemStack(i), List.of(new Finds.Level(0.5F, 1, 3)), 0.5F, 0, List.of(new ResourceLocation("desert")))))).toList(),
+                List.of(new Finds.Trade(Finds.Trade.WANDERER, 0, List.of(new ItemStack(Items.EMERALD, 3)), 3, 5, new ItemStack(Items.APPLE), 0.5F, 1, 8, 0, List.of())));
         Parts.Whole whole = new Parts.Whole();
         for (int size : new int[]{1, 7, 1 << 19}) {
             List<Parts> parts = Parts.cut(finds, size);
@@ -84,7 +87,8 @@ public final class ForgeTests {
     }
 
     private static List<String> told(Finds finds) {
-        return finds.sources().stream().map(s -> s.id() + " " + s.loot().get(0).levels()).toList();
+        return Stream.concat(finds.sources().stream().map(s -> s.id() + " " + s.loot().get(0).levels() + s.loot().get(0).biomes()),
+                finds.trades().stream().map(t -> t.who() + " " + t.wants() + t.gives() + t.low() + "-" + t.high() + " " + t.from() + "-" + t.to() + " " + t.uses())).toList();
     }
 
     @GameTestGenerator

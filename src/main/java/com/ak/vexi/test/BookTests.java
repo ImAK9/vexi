@@ -12,9 +12,17 @@ import com.ak.vexi.loader.Loader;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Ways;
 import com.google.common.collect.Iterables;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.crafting.CookingBookCategory;
@@ -22,16 +30,21 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.crafting.conditions.ICondition;
 import net.minecraftforge.fluids.FluidStack;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.function.Consumer;
 import java.util.List;
 import java.util.Set;
@@ -87,7 +100,7 @@ final class BookTests {
     static void everyPage(GameTestHelper h) {
         Book book = game(h);
         same(h, kinds(IntStream.of(0).boxed().flatMap(i -> book.kinds().stream().map(k -> new Book.Tab(k, new int[0]))).toList()),
-                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel"), "the game's kinds");
+                List.of("crafting", "smelting", "blasting", "smoking", "campfire_cooking", "stonecutting", "smithing", "brewing", "fuel", "compostable", "stripping", "tilling", "paths", "copper", "feeding"), "the game's kinds");
         check(h, book.size() > 1500, "only " + book.size() + " recipes");
         for (int i = 0; i < book.size(); i++) {
             Page p = book.page(i);
@@ -145,6 +158,97 @@ final class BookTests {
         check(h, !kinds(book.recipes(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a trim makes a chestplate");
         check(h, kinds(book.uses(ask(Items.DIAMOND_CHESTPLATE))).contains("smithing"), "a chestplate takes no trim");
         same(h, kinds(book.recipes(ask(Items.NETHERITE_CHESTPLATE))), List.of("smithing"), "ways to make a netherite chestplate");
+    }
+
+    static void stripping(GameTestHelper h) {
+        Book book = game(h);
+        Book.Tab made = book.recipes(ask(Items.STRIPPED_OAK_LOG)).stream().filter(t -> t.kind().id().getPath().equals("stripping")).findFirst().orElseThrow();
+        same(h, made.recipes().length, 1, "ways to strip an oak log");
+        Page p = book.page(made.recipes()[0]);
+        check(h, p.slots().get(0).items().get(0).is(Items.OAK_LOG) && p.slots().get(1).role() == Slot.Role.KEPT && p.slots().get(1).items().stream().anyMatch(i -> i.is(Items.DIAMOND_AXE)), "an oak log and any axe");
+        for (var item : List.of(Items.OAK_LOG, Items.CRIMSON_HYPHAE, Items.BAMBOO_BLOCK, Items.IRON_AXE)) check(h, kinds(book.uses(ask(item))).contains("stripping"), item + " strips or is stripped");
+        check(h, !kinds(book.recipes(ask(Items.OAK_LOG))).contains("stripping") && !kinds(book.uses(ask(Items.STRIPPED_OAK_LOG))).contains("stripping"), "not the other way round");
+    }
+
+    private static List<Page> pages(Book book, List<Book.Tab> tabs, String kind) {
+        return tabs.stream().filter(t -> t.kind().id().getPath().equals(kind)).flatMapToInt(t -> IntStream.of(t.recipes())).mapToObj(book::page).toList();
+    }
+
+    private static List<Item> last(List<Page> pages) {
+        return pages.stream().map(p -> Iterables.getLast(p.slots()).items().get(0).getItem()).toList();
+    }
+
+    static void byHand(GameTestHelper h) {
+        Book book = game(h);
+        same(h, last(pages(book, book.uses(ask(Items.DIRT)), "tilling")), List.of(Items.FARMLAND), "dirt under a hoe");
+        same(h, pages(book, book.recipes(ask(Items.FARMLAND)), "tilling").size(), 3, "ways to farmland");
+        same(h, pages(book, book.recipes(ask(Items.HANGING_ROOTS)), "tilling").size(), 1, "roots from rooted dirt");
+        same(h, last(pages(book, book.uses(ask(Items.PODZOL)), "paths")), List.of(Items.DIRT_PATH), "podzol under a shovel");
+        same(h, pages(book, book.recipes(ask(Items.DIRT_PATH)), "paths").size(), 6, "ways to a path");
+        same(h, Set.copyOf(last(pages(book, book.uses(ask(Items.COPPER_BLOCK)), "copper"))), Set.of(Items.WAXED_COPPER_BLOCK, Items.EXPOSED_COPPER), "what becomes of copper");
+        same(h, pages(book, book.recipes(ask(Items.OXIDIZED_COPPER)), "copper").get(0).extra().from().name().getString(), "Ageing", "how copper turns green");
+        check(h, pages(book, book.uses(ask(Items.WAXED_COPPER_BLOCK)), "copper").isEmpty(), "waxed copper ages");
+    }
+
+    /** Fills real composters and counts. */
+    static void compost(GameTestHelper h) {
+        Book book = game(h);
+        same(h, pages(book, book.recipes(ask(Items.BONE_MEAL)), "compostable").size(), 5, "how well things fill a composter");
+        BlockPos at = h.absolutePos(new BlockPos(0, 2, 0));
+        for (Item item : List.of(Items.WHEAT_SEEDS, Items.APPLE, Items.CAKE)) {
+            Page p = pages(book, book.uses(ask(item)), "compostable").get(0);
+            check(h, p.slots().get(0).items().stream().anyMatch(s -> s.is(item)), item + " is not on its page");
+            int times = 400, put = 0;
+            for (int i = 0; i < times; i++) {
+                BlockState state = Blocks.COMPOSTER.defaultBlockState();
+                while (state.getValue(ComposterBlock.LEVEL) < 7) {
+                    state = ComposterBlock.insertItem(null, state, h.getLevel(), new ItemStack(item), at);
+                    put++;
+                }
+            }
+            double real = (double) put / times;
+            check(h, Math.abs(real - p.slots().get(0).count()) < 1.2, "a composter took " + real + " " + item + ", we say " + p.slots().get(0).count());
+        }
+        h.getLevel().setBlock(at, Blocks.AIR.defaultBlockState(), 2);
+    }
+
+    /** Feeds every animal of the game everything: ours must say what makes it breed, and nothing else. */
+    static void feeding(GameTestHelper h) {
+        Book book = game(h);
+        var player = Loader.nobody(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "feeder"));
+        List<String> wrong = new ArrayList<>();
+        int loved = 0;
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!(type.create(h.getLevel()) instanceof Animal) || Loader.egg(type) == null) continue;
+            Set<Item> ours = new HashSet<>(), real = new HashSet<>();
+            for (Page p : pages(book, book.uses(ask(Loader.egg(type))), "feeding")) ours.add(p.slots().get(0).items().get(0).getItem());
+            for (Item item : BuiltInRegistries.ITEM) {
+                if (!new ItemStack(item).is(net.minecraft.tags.TagKey.create(Registries.ITEM, BuiltInRegistries.ENTITY_TYPE.getKey(type).withSuffix("_food"))) && !ours.contains(item) && item.getFoodProperties() == null) continue;
+                Animal[] two = new Animal[2];   // a mule falls in love too, but nothing comes of it
+                for (int i = 0; i < 2; i++) {
+                    Animal one = two[i] = (Animal) type.create(h.getLevel());
+                    one.setPos(h.absoluteVec(new Vec3(0.5, 2, 0.5)));
+                    if (one instanceof TamableAnimal t) t.tame(player);
+                    if (one instanceof AbstractHorse t) t.setTamed(true);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+                    one.mobInteract(player, InteractionHand.MAIN_HAND);
+                }
+                if (two[0].isInLove() && two[0].canMate(two[1]) && young(h, two)) real.add(item);
+            }
+            loved += real.size();
+            if (!ours.equals(real)) wrong.add(BuiltInRegistries.ENTITY_TYPE.getKey(type) + " breeds with " + real + ", we say " + ours);
+        }
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        same(h, wrong, List.of(), "animals");
+        check(h, loved > 40, "only " + loved + " kinds of food");
+    }
+
+    private static boolean young(GameTestHelper h, Animal[] two) {
+        try {
+            return two[0].getBreedOffspring(h.getLevel(), two[1]) != null;
+        } catch (IllegalArgumentException e) {   // llamas made by hand have no strength to pass on
+            return true;
+        }
     }
 
     static void potions(GameTestHelper h) {

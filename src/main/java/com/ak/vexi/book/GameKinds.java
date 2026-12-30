@@ -1,5 +1,7 @@
 package com.ak.vexi.book;
 
+import com.ak.vexi.Nums;
+import com.ak.vexi.Viewer;
 import com.ak.vexi.api.AddRecipes;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
@@ -31,18 +33,25 @@ import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.item.crafting.SuspiciousStewRecipe;
 import net.minecraft.world.item.crafting.TippedArrowRecipe;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SuspiciousStewItem;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SuspiciousEffectHolder;
+import net.minecraft.world.level.block.WeatheringCopper;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EntityType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.function.Supplier;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,6 +59,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** The game's own ways of making things, with what other mods add to them. A mod's own recipe types need a plugin. */
@@ -95,6 +106,12 @@ public final class GameKinds {
         for (RecipeType<?> t : STATIONS.keySet()) mine.add(kind(t, byType.get(t), STATIONS.get(t)));
         mine.add(brewing(event, items));
         mine.add(fuel(fuel));
+        mine.add(compost(items));
+        mine.add(tool("stripping", Items.IRON_AXE, ItemTags.AXES, Component.translatable("vexi.any_axe"), items, Loader::stripped));
+        mine.add(tool("tilling", Items.IRON_HOE, ItemTags.HOES, Component.translatable("vexi.any_hoe"), items, Loader::tilled));
+        mine.add(tool("paths", Items.IRON_SHOVEL, ItemTags.SHOVELS, Component.translatable("vexi.any_shovel"), items, Loader::flattened));
+        mine.add(copper());
+        mine.add(feeding());
         List<Kind<?>> all = new ArrayList<>();
         List<Kind<?>> theirs = event.finish();
         Set<ResourceLocation> taken = new HashSet<>();
@@ -217,6 +234,140 @@ public final class GameKinds {
         brews.sort(java.util.Comparator.comparingInt(b -> PotionUtils.getPotion(b.from) == Potions.WATER ? 0 : 1));
         return new Kind<>(new ResourceLocation("brewing"), new ItemStack(Items.BREWING_STAND).getHoverName(), List.of(new ItemStack(Items.BREWING_STAND)), brews,
                 b -> Page.row(List.of(Slot.item(Slot.Role.IN, b.from), Slot.item(Slot.Role.IN, b.ingredient)), Slot.item(Slot.Role.OUT, b.to)).taking(PotionBrewing.BREWING_TIME_SECONDS * 20), b -> null);
+    }
+
+    private record Change(Item from, Item to) {}
+
+    /** What a tool does to blocks, by hand: an axe to logs, a hoe to dirt, a shovel to grass. */
+    private static Kind<Change> tool(String id, Item icon, TagKey<Item> tools, Component any, List<ItemStack> items, Function<BlockState, @Nullable Block> with) {
+        List<ItemStack> able = new ArrayList<>();
+        Set<Item> seen = new HashSet<>();
+        for (ItemStack s : items) if (s.is(tools) && seen.add(s.getItem())) able.add(new ItemStack(s.getItem()));
+        if (able.isEmpty()) able.add(new ItemStack(icon));
+        List<Change> all = changes(b -> with.apply(b.defaultBlockState()));
+        for (Change c : List.copyOf(all)) if (c.from == Items.ROOTED_DIRT && c.to == Items.DIRT) all.add(new Change(c.from, Items.HANGING_ROOTS));   // these fall out as well
+        Slot tool = Slot.items(Slot.Role.KEPT, List.copyOf(able)).noted(any);
+        return new Kind<>(Viewer.id(id), Component.translatable("vexi." + id), new ItemStack(icon), List.of(), all,
+                c -> Page.row(List.of(Slot.item(Slot.Role.IN, new ItemStack(c.from)), tool), Slot.item(Slot.Role.OUT, new ItemStack(c.to))), c -> null);
+    }
+
+    private static List<Change> changes(Function<Block, @Nullable Block> what) {
+        List<Change> all = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block.asItem() == Items.AIR) continue;
+            try {
+                Block to = what.apply(block);
+                if (to != null && to.asItem() != Items.AIR && to.asItem() != block.asItem()) all.add(new Change(block.asItem(), to.asItem()));
+            } catch (RuntimeException | LinkageError e) {
+                Viewer.LOG.warn("What becomes of {} is not known", BuiltInRegistries.BLOCK.getKey(block), e);
+            }
+        }
+        return all;
+    }
+
+    private record Copper(Change change, boolean wax) {}
+
+    /** What honeycomb and time do to copper. */
+    private static Kind<Copper> copper() {
+        List<Copper> all = new ArrayList<>();
+        changes(b -> HoneycombItem.getWaxed(b.defaultBlockState()).map(BlockState::getBlock).orElse(null)).forEach(c -> all.add(new Copper(c, true)));
+        changes(b -> WeatheringCopper.getNext(b).orElse(null)).forEach(c -> all.add(new Copper(c, false)));
+        return new Kind<>(Viewer.id("copper"), Component.translatable("vexi.copper"), new ItemStack(Items.HONEYCOMB), List.of(), all, c -> {
+            ItemStack to = new ItemStack(c.change.to);
+            Slot from = Slot.item(Slot.Role.IN, new ItemStack(c.change.from));
+            Component name = Component.translatable(c.wax ? "vexi.waxing" : "vexi.ageing");
+            return Page.row(c.wax ? List.of(from, Slot.item(Slot.Role.IN, new ItemStack(Items.HONEYCOMB))) : List.of(from), Slot.item(Slot.Role.OUT, to))
+                    .plus(c.wax ? to.getHoverName() : Component.translatable("vexi.by_itself")).with(new Page.From(name, name), List.of(), List.of());   // waxed and not look the same
+        }, c -> null);
+    }
+
+    private record Compost(float chance, List<Item> items) {}
+
+    /** The first always fills it, then six more have to. */
+    static int composted(float chance) {
+        return Math.round(1 + 6 / Math.min(1, chance));
+    }
+
+    /** All that fills a composter equally well on one page. */
+    private static Kind<Compost> compost(List<ItemStack> items) {
+        Map<Float, List<Item>> by = new TreeMap<>(Comparator.reverseOrder());
+        Set<Item> seen = new HashSet<>();
+        for (ItemStack s : items) if (seen.add(s.getItem())) {
+            float chance = Loader.composts(new ItemStack(s.getItem()));
+            if (chance > 0) by.computeIfAbsent(chance, c -> new ArrayList<>()).add(s.getItem());
+        }
+        List<Compost> all = new ArrayList<>();
+        by.forEach((chance, some) -> all.add(new Compost(chance, List.copyOf(some))));
+        ItemStack composter = new ItemStack(Items.COMPOSTER);
+        return new Kind<>(COMPOST, composter.getHoverName(), List.of(composter), all, c -> {
+            int count = composted(c.chance);
+            Component line = c.chance >= 1 ? Component.translatable("vexi.compost_all", count) : Component.translatable("vexi.compost", number(c.chance * 100) + "%", count);
+            return Page.flow(List.of(Slot.items(Slot.Role.IN, c.items.stream().map(i -> new ItemStack(i, count)).toList())), List.of(Slot.item(Slot.Role.OUT, new ItemStack(Items.BONE_MEAL))), 0, List.of(line));
+        }, c -> null);
+    }
+
+    public static final ResourceLocation COMPOST = new ResourceLocation("compostable");
+
+    /** Food and the eggs of the animals it makes breed. */
+    private record Food(Item item, List<ItemStack> eggs) {}
+
+    /** What the game's own animals breed with: it has tags for only four of them. */
+    private static boolean feeds(EntityType<?> type, ItemStack food) {
+        return switch (BuiltInRegistries.ENTITY_TYPE.getKey(type).toString()) {
+            case "minecraft:cow", "minecraft:mooshroom", "minecraft:sheep", "minecraft:goat" -> food.is(Items.WHEAT);
+            case "minecraft:chicken" -> food.is(Items.WHEAT_SEEDS) || food.is(Items.MELON_SEEDS) || food.is(Items.PUMPKIN_SEEDS) || food.is(Items.BEETROOT_SEEDS) || food.is(Items.TORCHFLOWER_SEEDS) || food.is(Items.PITCHER_POD);
+            case "minecraft:pig" -> food.is(Items.CARROT) || food.is(Items.POTATO) || food.is(Items.BEETROOT);
+            case "minecraft:rabbit" -> food.is(Items.CARROT) || food.is(Items.GOLDEN_CARROT) || food.is(Items.DANDELION);
+            case "minecraft:horse", "minecraft:donkey" -> food.is(Items.GOLDEN_CARROT) || food.is(Items.GOLDEN_APPLE) || food.is(Items.ENCHANTED_GOLDEN_APPLE);
+            case "minecraft:llama", "minecraft:trader_llama" -> food.is(Items.HAY_BLOCK);
+            case "minecraft:camel" -> food.is(Items.CACTUS);
+            case "minecraft:cat", "minecraft:ocelot" -> food.is(Items.COD) || food.is(Items.SALMON);
+            case "minecraft:wolf" -> food.getItem().getFoodProperties() != null && food.getItem().getFoodProperties().isMeat();
+            case "minecraft:fox" -> food.is(ItemTags.FOX_FOOD);
+            case "minecraft:axolotl" -> food.is(ItemTags.AXOLOTL_TEMPT_ITEMS);
+            case "minecraft:bee" -> food.is(ItemTags.FLOWERS);
+            case "minecraft:sniffer" -> food.is(ItemTags.SNIFFER_FOOD);
+            case "minecraft:frog" -> food.is(Items.SLIME_BALL);
+            case "minecraft:panda" -> food.is(Items.BAMBOO);
+            case "minecraft:turtle" -> food.is(Items.SEAGRASS);
+            case "minecraft:hoglin" -> food.is(Items.CRIMSON_FUNGUS);
+            case "minecraft:strider" -> food.is(Items.WARPED_FUNGUS);
+            default -> false;
+        };
+    }
+
+    private static final int ANIMALS = 5;
+
+    /** What animals eat: the game's own by the list above, mods' if they have a tag for it, like "yak_food" for a yak. */
+    private static Kind<Food> feeding() {
+        Map<Item, List<ItemStack>> by = new LinkedHashMap<>();
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            SpawnEggItem spawns = Loader.egg(type);
+            if (spawns == null) continue;
+            ItemStack egg = new ItemStack(spawns);
+            if (id.getNamespace().equals("minecraft")) {
+                for (Item food : BuiltInRegistries.ITEM) if (feeds(type, new ItemStack(food))) by.computeIfAbsent(food, f -> new ArrayList<>()).add(egg);
+            } else {
+                for (Holder<Item> food : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, id.withPath(id.getPath() + "_food")))) by.computeIfAbsent(food.value(), f -> new ArrayList<>()).add(egg);
+            }
+        }
+        List<Food> all = new ArrayList<>();
+        by.forEach((item, eggs) -> all.add(new Food(item, List.copyOf(eggs))));
+        return new Kind<>(Viewer.id("feeding"), Component.translatable("vexi.feeding"), new ItemStack(Items.WHEAT), List.of(), all, GameKinds::fed, f -> null);
+    }
+
+    private static Page fed(Food f) {
+        int n = f.eggs.size(), rows = Nums.clamp((n + ANIMALS - 1) / ANIMALS, 1, 4), columns = Math.min(n, ANIMALS), height = Math.max(rows * 18, Page.BIG);
+        List<Slot> slots = new ArrayList<>(), unseen = new ArrayList<>();
+        slots.add(Slot.item(Slot.Role.IN, new ItemStack(f.item)).at(0, (height - 18) / 2));
+        for (int i = 0; i < Math.min(n, rows * ANIMALS); i++) {
+            List<ItemStack> here = i == rows * ANIMALS - 1 ? f.eggs.subList(i, n) : List.of(f.eggs.get(i));   // the last one takes turns if there is no room for all
+            slots.add(Slot.items(Slot.Role.SHOWN, here).at(48 + i % ANIMALS * 18, (height - rows * 18) / 2 + i / ANIMALS * 18));
+        }
+        for (ItemStack egg : f.eggs) unseen.add(Slot.item(Slot.Role.IN, egg));   // an animal's egg finds what it eats
+        Component breed = Component.translatable("vexi.breeds");
+        return new Page(48 + columns * 18, height, List.copyOf(slots), 22, (height - Page.ARROW_H) / 2, 0, null, List.of()).with(new Page.From(breed, breed), unseen, List.of());
     }
 
     /** How long each thing burns in a furnace. Mods may answer for theirs, so it is asked on the game's thread. */

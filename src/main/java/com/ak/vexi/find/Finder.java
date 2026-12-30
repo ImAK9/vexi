@@ -2,6 +2,7 @@ package com.ak.vexi.find;
 
 import com.ak.vexi.loader.Loader;
 import com.ak.vexi.net.CraftSteps;
+import com.google.gson.JsonObject;
 import com.ak.vexi.Viewer;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -48,10 +49,12 @@ public final class Finder {
         var registries = server.registryAccess();
         Map<ResourceKey<LevelStem>, LevelStem> dimensions = new HashMap<>();
         server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).entrySet().forEach(e -> dimensions.put(e.getKey(), e.getValue()));
+        var changes = Loader.lootChanges(server);
+        var trades = new TradeReader(server.overworld());
         finds = CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            Finds found = read(tables, registries, dimensions);
-            Viewer.LOG.info("{} ores and {} drops and chests read in {} ms", found.ores().size(), found.size() - found.ores().size(), (System.nanoTime() - from) / 1_000_000);
+            Finds found = read(tables, registries, dimensions, changes, trades);
+            Viewer.LOG.info("{} ores, {} trades and {} drops and chests read in {} ms", found.ores().size(), found.trades().size(), found.size() - found.ores().size() - found.trades().size(), (System.nanoTime() - from) / 1_000_000);
             return found;
         }, Util.backgroundExecutor()).exceptionally(problem -> {
             Viewer.LOG.error("Where things are found could not be read", problem);
@@ -59,11 +62,12 @@ public final class Finder {
         });
     }
 
-    public static Finds read(LootDataManager tables, net.minecraft.core.HolderLookup.Provider registries, Map<ResourceKey<LevelStem>, LevelStem> dimensions) {
-        LootReader loot = new LootReader(tables);
+    /** changes: what mods add to the tables while they are rolled. trades: made on the game's thread. */
+    public static Finds read(LootDataManager tables, net.minecraft.core.HolderLookup.Provider registries, Map<ResourceKey<LevelStem>, LevelStem> dimensions, List<JsonObject> changes, TradeReader trades) {
+        LootReader loot = new LootReader(tables, changes);
         List<Finds.Source> sources = loot.all();
         if (loot.unread() > 0) Viewer.LOG.warn("{} loot tables hold something of a mod that can not be read; they are left out", loot.unread());
-        return new Finds(new OreReader(registries, b -> gives(loot, b)).all(dimensions), sources);
+        return new Finds(new OreReader(registries, b -> gives(loot, b)).all(dimensions), sources, trades.all());
     }
 
     /** What an ore gives. A block that drops itself, as gravel does, is only found as itself. */

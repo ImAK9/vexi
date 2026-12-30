@@ -66,6 +66,11 @@ legacyForge {
     }
 }
 
+// VEXI reads trades with its mixins; only for the runs here, its own jar names them itself
+mixin {
+    config "${mod_id}.mixins.json"
+}
+
 dependencies {
     compileOnly 'org.jspecify:jspecify:1.0.0'
     compileOnly project(':')
