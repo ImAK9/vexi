@@ -323,6 +323,7 @@
   "vexi.only_mountains": "Only mountains are that high",
   "vexi.height": "Y %s",
   "vexi.veins": "Up to %s veins a chunk",
+  "vexi.vein": "Up to 1 vein a chunk",
   "vexi.vein_in": "1 vein in %s chunks",
   "vexi.vein_size": "%s, about %s blocks each",
   "vexi.size": "About %s blocks a vein",

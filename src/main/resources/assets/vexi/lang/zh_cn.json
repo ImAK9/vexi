@@ -323,6 +323,7 @@
   "vexi.only_mountains": "只有山地才有这么高",
   "vexi.height": "Y %s",
   "vexi.veins": "每区块最多 %s 个矿脉",
+  "vexi.vein": "每区块最多 1 个矿脉",
   "vexi.vein_in": "每 %s 个区块 1 个矿脉",
   "vexi.vein_size": "%s，每个约 %s 个方块",
   "vexi.size": "每个矿脉约 %s 个方块",
