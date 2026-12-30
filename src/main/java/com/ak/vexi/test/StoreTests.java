@@ -96,7 +96,7 @@ final class StoreTests {
         }
     }
 
-    private static Stores.Store store(int x, long seen, Object... things) {
+    static Stores.Store store(int x, long seen, Object... things) {
         return new Stores.Store(new Stores.Where("minecraft:overworld", new BlockPos(x, 64, 0)), "Chest " + x, seen, pool(things).rest());
     }
 
@@ -128,6 +128,16 @@ final class StoreTests {
         all.put(store(2, 70));
         all.forget(store(1, 0).where());
         same(h, all.all().size(), 2, "chests after one is empty and one is gone");
+        // furnaces and tables
+        var furnace = net.minecraft.resources.Identifier.withDefaultNamespace("furnace");
+        all.putMachine(store(5, 80, Items.RAW_IRON, 2));
+        all.use(furnace, store(5, 0).where());
+        all.use(furnace, store(6, 0).where());
+        all.use(furnace, store(5, 0).where());
+        again = Stores.read(JsonParser.parseString(all.write(registries).toString()).getAsJsonObject(), registries);
+        same(h, again.used(furnace).stream().map(w -> w.pos().getX()).toList() + " " + again.machines().size() + again.all().size(), "[6, 5] 12", "used furnaces after a round, the last one last");
+        again.lose(furnace, store(5, 0).where());
+        same(h, again.used(furnace).size() + " " + again.machines().size(), "1 0", "one is gone");
     }
 
     private static Trees trees(Object... goals) {
