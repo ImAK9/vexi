@@ -779,7 +779,7 @@ final class FactoryTests {
         same(h, ours(h, "mekanism", "mekanism:enriching", "mekanism:ultimate_enriching_factory"), "22.222 10000 J", "a factory");
         same(h, ours(h, "ae2", "ae2:inscriber", "ae2:inscriber", card + 1, card + 2, card + 3, card + 4).replaceAll(" \\d+(?=,| AE)", ""), "117, 83.002, 57.001, 37, 21 AE", "an inscriber");
         same(h, ours(h, "extendedae", "extendedae:circuit_cutter", "extendedae:circuit_cutter", card + 1, card + 2, card + 3, card + 4), "101 ENERGY, 68 ENERGY, 41 ENERGY, 21 ENERGY, 5 ENERGY AE".replace("ENERGY", "1600"), "a circuit cutter");
-        same(h, ours(h, "advanced_ae", "advanced_ae:reaction", "advanced_ae:reaction_chamber", card + 1, card + 2, card + 3, card + 4), "100 1600, 67 1600, 40 1600, 20 1600, 4 1600 AE", "a reaction chamber");
+        same(h, ours(h, "advanced_ae", "advanced_ae:react", "advanced_ae:reaction_chamber", card + 1, card + 2, card + 3, card + 4), "100 1600, 67 1600, 40 1600, 20 1600, 4 1600 AE", "a reaction chamber");
         same(h, ours(h, "farmersdelight", "farmersdelight:cooking", "farmersdelight:cooking_pot"), "200 0 ", "a cooking pot");
         same(h, ours(h, "enderio", "enderio:alloy_smelting", "enderio:alloy_smelter", "enderio:double_layer_capacitor", "enderio:octadic_capacitor"), "80 1600, 20 1600, 9 1600 FE", "an alloy smelter");
         same(h, ours(h, "enderio", "enderio:slicing", "enderio:slice_and_splice", "enderio:double_layer_capacitor", "enderio:octadic_capacitor"), "54 1600, 14 1600, 6 1600 FE", "a slice'n'splice");
