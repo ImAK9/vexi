@@ -18,13 +18,16 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 /** The trees a player keeps, in groups, and the recipes they chose. What can not be read, as its mod is gone, stays in the file as it is. */
 public final class Trees {
     /** name: empty for the thing's own. aside: not counted. alone: a multiblock's controller without the other blocks. ways: recipes chosen for this tree only.
      *  pinned: it shows while one plays, one at most.
      *  rate: how many the factory is to make each minute, 0 if nobody said. have: how many machines there are of what the factory would take more of, by {@link Factory.Line#key()}.
+     *  machines, power: as {@link Trees#machines}, for this tree only: it was sent by somebody else.
      *  start: what the rate comes from instead. building: its machines are ticked off. built: how many of them stand, by {@link Factory.Line#built()}. */
     public static final class Tree {
         public final Thing thing;
@@ -33,6 +36,7 @@ public final class Trees {
         public boolean aside, alone;
         private boolean pinned;
         public final Map<Thing, String> ways = new LinkedHashMap<>();
+        public final Map<String, String> machines = new LinkedHashMap<>(), power = new LinkedHashMap<>();
         public double rate;
         public final Map<String, Integer> have = new LinkedHashMap<>();
         public Factory.@Nullable Start start;
@@ -51,6 +55,8 @@ public final class Trees {
             t.aside = aside;
             t.alone = alone;
             t.ways.putAll(ways);
+            t.machines.putAll(machines);
+            t.power.putAll(power);
             t.rate = rate;
             t.have.putAll(have);
             t.start = start;
@@ -80,6 +86,8 @@ public final class Trees {
 
     /** Chosen in place of a recipe: it is not broken down. */
     public static final String NONE = "";
+    /** Chosen for a tree in place of a recipe or machine: the usual one, whatever is chosen for all trees. */
+    public static final String USUAL = "*";
 
     /** The first has no name and is always there. */
     public final List<Group> groups = new ArrayList<>(List.of(new Group("")));
@@ -95,6 +103,8 @@ public final class Trees {
     public boolean chests = true;
     /** On the right of the screen, not on the left. */
     public boolean pinRight;
+    /** What the planner's numbers are for. */
+    public Factory.Per per = Factory.Per.MINUTE;
     private final List<JsonElement> unreadWays = new ArrayList<>(), unreadPicks = new ArrayList<>();
 
     public List<Tree> all() {
@@ -149,7 +159,7 @@ public final class Trees {
     public @Nullable Way way(@Nullable Tree tree, Thing thing, Ways ways) {
         String id = tree == null ? null : tree.ways.get(thing);
         if (id == null) id = this.ways.get(thing);
-        if (id == null) return ways.usual(thing);
+        if (id == null || id.equals(USUAL)) return ways.usual(thing);
         if (id.equals(NONE)) return null;
         Way way = ways.byId(thing, id);
         return way != null ? way : ways.usual(thing);   // the recipe is gone
@@ -162,6 +172,28 @@ public final class Trees {
             for (Tree t : all()) t.ways.remove(thing);
             ways.put(thing, id);
         }
+    }
+
+    /** For all trees. */
+    public void machine(String kind, String id) {
+        for (Tree t : all()) t.machines.remove(kind);
+        machines.put(kind, id);
+    }
+
+    /** What makes the energy of a unit, for all trees. */
+    public void power(String unit, String id) {
+        for (Tree t : all()) t.power.remove(unit);
+        power.put(unit, id);
+    }
+
+    private static @Nullable String first(List<Tree> trees, Function<Tree, Map<String, String>> of, String key, Map<String, String> all) {
+        for (Tree t : trees) if (of.apply(t).get(key) instanceof String id) return id;
+        return all.get(key);
+    }
+
+    /** Whether there is something of a mod that is not here. */
+    public boolean hasUnread() {
+        return groups.stream().anyMatch(g -> !g.unread.isEmpty() || g.trees.stream().anyMatch(t -> !t.unread.isEmpty()));
     }
 
     /** Takes this wherever it is one of several. */
@@ -205,6 +237,7 @@ public final class Trees {
             if (trees.stream().noneMatch(t -> t.thing.equals(thing))) return null;
             id = null;   // what a tree is for is made
         }
+        if (USUAL.equals(id)) id = null;
         List<Way> planned = ways.planned(thing);
         Way way = id == null ? null : ways.byId(thing, id);
         if (way != null) return planned.stream().filter(p -> p.kind().equals(way.kind())).findFirst().orElse(way);
@@ -225,7 +258,7 @@ public final class Trees {
 
             @Override
             public @Nullable String machine(Way way) {
-                return machines.get(way.kind().toString());
+                return first(trees, t -> t.machines, way.kind().toString(), machines);
             }
 
             @Override
@@ -236,7 +269,7 @@ public final class Trees {
             @Override
             public @Nullable Way power(String unit) {
                 List<Way> all = ways.power(unit);
-                String id = power.get(unit);
+                String id = first(trees, t -> t.power, unit, power);
                 return all.stream().filter(w -> w.id().equals(id)).findFirst().orElse(all.isEmpty() ? null : all.getFirst());
             }
         };
@@ -346,6 +379,10 @@ public final class Trees {
         return j;
     }
 
+    private static void words(JsonObject j, String name, Map<String, String> to) {
+        if (j.has(name)) j.getAsJsonObject(name).entrySet().forEach(e -> to.put(e.getKey(), e.getValue().getAsString()));
+    }
+
     public JsonObject write(HolderLookup.Provider registries) {
         var ops = registries.createSerializationContext(JsonOps.INSTANCE);
         JsonObject j = new JsonObject();
@@ -370,6 +407,8 @@ public final class Trees {
                     t.have.forEach(have::addProperty);
                     tj.add("have", have);
                 }
+                if (!t.machines.isEmpty()) tj.add("machines", words(t.machines));
+                if (!t.power.isEmpty()) tj.add("power", words(t.power));
                 if (t.start != null) {
                     JsonObject start = new JsonObject();
                     if (t.start.line() != null) start.addProperty("line", t.start.line());
@@ -401,6 +440,7 @@ public final class Trees {
         j.add("picks", ps);
         if (pinnedAll) j.addProperty("pinned", true);
         if (pinRight) j.addProperty("pin_right", true);
+        if (per != Factory.Per.MINUTE) j.addProperty("per", per.name().toLowerCase(Locale.ROOT));
         if (!chests) j.addProperty("chests", false);
         return j;
     }
@@ -431,6 +471,8 @@ public final class Trees {
                     if (tj.has("pinned")) t.pinned = tj.get("pinned").getAsBoolean();
                     if (tj.has("rate")) t.rate = Math.clamp(tj.get("rate").getAsDouble(), 0, Sum.MOST);
                     if (tj.has("have")) tj.getAsJsonObject("have").entrySet().forEach(e -> t.have.put(e.getKey(), Math.max(1, e.getValue().getAsInt())));
+                    words(tj, "machines", t.machines);
+                    words(tj, "power", t.power);
                     if (tj.has("start")) {
                         JsonObject start = tj.getAsJsonObject("start");
                         Thing from = readThing(start.get("thing"), ops);
@@ -448,8 +490,8 @@ public final class Trees {
             if (all.groups.isEmpty() || !all.groups.getFirst().name.isEmpty()) all.groups.addFirst(new Group(""));
         }
         read(j.get("recipes"), all.ways, all.unreadWays, ops);
-        if (j.has("machines")) j.getAsJsonObject("machines").entrySet().forEach(e -> all.machines.put(e.getKey(), e.getValue().getAsString()));
-        if (j.has("power")) j.getAsJsonObject("power").entrySet().forEach(e -> all.power.put(e.getKey(), e.getValue().getAsString()));
+        words(j, "machines", all.machines);
+        words(j, "power", all.power);
         if (j.has("picks")) for (JsonElement e : j.getAsJsonArray("picks")) {
             Thing t = readThing(e, ops);
             if (t == null) all.unreadPicks.add(e);
@@ -457,6 +499,7 @@ public final class Trees {
         }
         all.pinnedAll = j.has("pinned") && j.get("pinned").getAsBoolean();
         all.chests = !j.has("chests") || j.get("chests").getAsBoolean();
+        if (j.has("per")) for (Factory.Per p : Factory.Per.values()) if (p.name().equalsIgnoreCase(j.get("per").getAsString())) all.per = p;
         all.pinRight = j.has("pin_right") && j.get("pin_right").getAsBoolean();
         return all;
     }

@@ -4,6 +4,7 @@ import com.ak.vexi.api.client.Source;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
+import com.ak.vexi.tree.Share;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Ways;
 import com.ak.vexi.loader.Loader;
@@ -46,6 +47,14 @@ final class MyTrees {
 
     static void save() {
         if (registries != null) Saved.write(FILE, trees.write(registries));
+    }
+
+    static String share(List<Trees.Tree> which) {
+        return registries == null ? "" : Share.write(trees, which, ways(), registries);
+    }
+
+    static Share.@Nullable Sent shared(String text) {
+        return registries == null ? null : Share.read(text, registries);
     }
 
     static void bookChanged() {

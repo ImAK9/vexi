@@ -23,6 +23,26 @@ public final class Factory {
     public static final double MINUTE = 1200;
     private static final double LITTLE = 1e-7;
 
+    /** What the numbers a player sees and types are for. Here inside everything is for a minute. */
+    public enum Per {
+        SECOND(1 / 60.0), MINUTE(1), HOUR(60);
+
+        private final double minutes;
+
+        Per(double minutes) {
+            this.minutes = minutes;
+        }
+
+        /** So many of what is each minute. */
+        public double of(double minute) {
+            return minute * minutes;
+        }
+
+        public double minute(double shown) {
+            return shown / minutes;
+        }
+    }
+
     /** rate: each minute. */
     public record Goal(Thing thing, double rate) {}
 

@@ -7,6 +7,7 @@ import com.ak.vexi.api.Work;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Flow;
 import com.ak.vexi.tree.Pace;
+import com.ak.vexi.tree.Share;
 import com.ak.vexi.tree.Sum;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
@@ -448,5 +449,83 @@ final class FactoryTests {
         same(h, again.start + " " + again.building + " " + again.built, first.start + " true " + first.built, "what it starts from and what is built");
         same(h, read.all().get(1).start + " " + read.all().get(1).building, second.start + " false", "what goes in to start from");
         same(h, Sum.exact("1/4") + " " + Sum.exact("0") + " " + Sum.of("1/4"), "0.25 -1.0 1", "small amounts");
+    }
+
+    /** A second, a minute or an hour is only how a number is shown. */
+    static void times(GameTestHelper h) {
+        same(h, n(Factory.Per.SECOND.of(24)) + " " + n(Factory.Per.MINUTE.of(24)) + " " + n(Factory.Per.HOUR.of(24)), "0.4 24 1440", "24 a minute");
+        for (Factory.Per p : Factory.Per.values()) {
+            check(h, Math.abs(p.minute(p.of(24)) - 24) < 1e-9, p + " and back");
+            Trees trees = trees(ELYTRA, 24);
+            trees.per = p;
+            Trees read = Trees.read(trees.write(h.getLevel().registryAccess()), h.getLevel().registryAccess());
+            same(h, read.per + " " + n(read.all().getFirst().rate), p + " 24", "saved");
+        }
+    }
+
+    /** What a friend gets is the same factory, whatever they chose themselves. */
+    static void shared(GameTestHelper h) {
+        var registries = h.getLevel().registryAccess();
+        Ways ways = ways(h, "50%");
+        Trees mine = trees(ELYTRA, 24);
+        Trees.Tree tree = mine.all().getFirst();
+        tree.name = "Wings";
+        tree.count = 3;
+        tree.have.put("t:forge>minecraft:trident", 1);
+        tree.building = true;
+        tree.built.put("t:loom>minecraft:elytra|minecraft:loom|3", 1);
+        mine.pin(tree, true);
+        mine.machines.put("t:loom", "minecraft:loom|3");
+        mine.machines.put("t:other", "minecraft:stick|1");
+        mine.choose(null, t(Items.BOOKSHELF), Trees.NONE);
+        mine.choose(null, t(SHELL), Trees.NONE);
+        String text = Share.write(mine, List.of(tree), ways, registries);
+        check(h, text.matches("vexi1:[A-Za-z0-9_-]+") && Share.isIn("look: " + text + " !"), "the text: " + text);
+        Share.Sent sent = Share.read("look: " + text + " !", registries);
+        check(h, sent != null && !sent.less() && sent.trees().all().size() == 1, "one tree is read");
+        Trees.Tree got = sent.trees().all().getFirst();
+        same(h, got.title() + " " + got.count + " " + n(got.rate) + " " + got.have + got.built + got.building + sent.trees().isPinned(got), "Wings 3 24 {}{}falsefalse", "what is the player's own stays out");
+        same(h, got.machines + " " + got.ways, "{t:loom=minecraft:loom|3} " + Map.of(t(SHELL), Trees.NONE), "only what has to do with it");
+        // the friend likes other machines and recipes: theirs stay, the tree that was sent does too
+        Trees friend = trees(ELYTRA, 24);
+        friend.machines.put("t:loom", "minecraft:cartography_table|4");
+        friend.machines.put("t:forge", "minecraft:anvil|1");
+        friend.choose(null, t(TRIDENT), Trees.NONE);
+        String before = lines(friend.factory(List.of(friend.all().getFirst()), ways, true));
+        Share.settle(sent.trees(), friend, ways);
+        friend.groups.getFirst().trees.add(got);
+        tree.have.clear();
+        same(h, lines(friend.factory(List.of(got), ways, true)), lines(mine.factory(List.of(tree), ways, true)), "the same factory");
+        same(h, lines(friend.factory(List.of(friend.all().getFirst()), ways, true)), before, "the friend's own");
+        check(h, !Share.isLess(sent, ways), "nothing is missing");
+        Trees again = Trees.read(friend.write(registries), registries);
+        same(h, lines(again.factory(List.of(again.all().get(1)), ways, true)), lines(mine.factory(List.of(tree), ways, true)), "saved");
+        friend.machine("t:loom", "minecraft:cartography_table|4");
+        check(h, !got.machines.containsKey("t:loom"), "picked anew it is for all trees");
+        // all trees, with their groups
+        Trees.Group later = new Trees.Group("Later");
+        later.aside = true;
+        later.trees.add(new Trees.Tree(t(Items.BOOKSHELF)));
+        mine.groups.add(later);
+        Share.Sent all = Share.read(Share.write(mine, mine.all(), ways, registries), registries);
+        same(h, all.trees().groups.stream().map(g -> g.name + g.aside + g.trees.size()).toList(), List.of("false1", "Latertrue1"), "groups");
+        same(h, all.trees().all().getLast().ways, Map.of(t(Items.BOOKSHELF), Trees.NONE), "a choice for all goes along");
+        // from a friend with other mods, and what is no tree at all
+        got.ways.put(t(TRIDENT), "gone:recipe");
+        check(h, Share.isLess(sent, ways), "a recipe that is gone");
+        for (String bad : List.of("", "hello", "vexi1:", "vexi1:abc", text.substring(0, text.length() / 2), sent("{}"), sent("[]"), sent("[1]"), sent("[{\"name\":\"\",\"trees\":[]}]"), sent("[".repeat(100000)), sent(" ".repeat(3 << 20) + "[]")))
+            check(h, Share.read(bad, registries) == null, "read: " + bad.substring(0, Math.min(40, bad.length())));
+        Share.Sent gone = Share.read(sent("[{\"name\":\"\",\"trees\":[{\"thing\":{\"id\":\"gone:thing\"}}]}]"), registries);
+        check(h, gone != null && gone.less() && gone.trees().all().isEmpty(), "a tree of a mod that is gone");
+    }
+
+    private static String sent(String json) {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var to = new java.util.zip.DeflaterOutputStream(bytes)) {
+            to.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return "vexi1:" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
     }
 }

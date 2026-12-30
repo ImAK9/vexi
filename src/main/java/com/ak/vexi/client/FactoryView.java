@@ -148,7 +148,7 @@ final class FactoryView {
     /** The line below: what it makes, and how many of what it is all for. */
     private Component second(Factory.Line l) {
         double n = factory.goals.stream().filter(g -> g.thing().equals(l.thing)).mapToDouble(Factory.Goal::rate).sum();
-        return n <= 0 ? product(l) : Component.literal("").append(amount(l.thing, n)).append(" ").append(product(l));
+        return n <= 0 ? product(l) : Component.literal("").append(each(l.thing, n)).append(" ").append(product(l));
     }
 
     private long stands(Factory.Line l) {
@@ -174,6 +174,20 @@ final class FactoryView {
         return average.equals(most) ? List.of(most) : List.of(Component.translatable("vexi.factory.average", average), Component.translatable("vexi.factory.most", most));
     }
 
+    /** So many each second, minute or hour; "in", "over" and the like. */
+    static Component text(String key, Object... with) {
+        return text(MyTrees.trees.per, key, with);
+    }
+
+    private static Component text(Factory.Per per, String key, Object... with) {
+        return Component.translatable("vexi.factory." + key + (per == Factory.Per.MINUTE ? "" : "_" + per.name().toLowerCase(Locale.ROOT)), with);
+    }
+
+    /** What is so many each minute, for the time the player wants to see. */
+    private static Component each(@Nullable Thing t, double minute) {
+        return amount(t, MyTrees.trees.per.of(minute));
+    }
+
     /** "300", "19.2", "0.25"; liquids "250 mB", "1.5 B". */
     static Component amount(@Nullable Thing t, double n) {
         if (t == null || !t.isFluid()) return Component.literal(number(n));
@@ -183,7 +197,7 @@ final class FactoryView {
 
     static String number(double n) {
         if (n >= 999_950) return String.format(Locale.ROOT, "%.1fM", n / 1_000_000);
-        String s = String.format(Locale.ROOT, n >= 99.95 ? "%,.0f" : n >= 9.95 ? "%.1f" : n >= 0.01 ? "%.2f" : "%.4f", n);
+        String s = String.format(Locale.ROOT, n >= 99.95 ? "%,.0f" : n >= 9.95 ? "%.1f" : n >= 0.0995 ? "%.2f" : n >= 0.00995 ? "%.3f" : "%.4f", n);
         return s.contains(".") ? s.replaceAll("\\.?0+$", "") : s;
     }
 
@@ -237,8 +251,8 @@ final class FactoryView {
             power(power.get(unit), unit).forEach(tip::note);
             in.add(new Foot(0, 0, false, unit, tick(power.get(unit).most(), unit), Component.translatable("vexi.factory.wanted"), tip));
         });
-        factory.in.forEach((t, n) -> in.add(foot(t, amount(t, n), false)));
-        factory.over.forEach((t, n) -> over.add(foot(t, amount(t, n), true)));
+        factory.in.forEach((t, n) -> in.add(foot(t, each(t, n), false)));
+        factory.over.forEach((t, n) -> over.add(foot(t, each(t, n), true)));
         int left = screen.left() + 8, end = buildX() - 6, high = GROUP, beside = left + Math.max(font.width(IN), wide(in)) + 2 * PAD + 4;
         if (over.isEmpty()) place(in, IN, left, 0, end);
         else if (beside + Math.max(font.width(BESIDE), wide(over)) + 2 * PAD <= end) {
@@ -255,15 +269,15 @@ final class FactoryView {
         groups.replaceAll(o -> new Group(o.x, o.y + top, o.w, o.title));
     }
 
-    private static final Component IN = Component.translatable("vexi.factory.in"), OVER = Component.translatable("vexi.factory.over"), BESIDE = Component.translatable("vexi.tree.over");
+    private final Component IN = text("in"), OVER = text("over"), BESIDE = Component.translatable("vexi.tree.over");
 
     private Foot foot(Thing t, Component text, boolean over) {
-        RowTip.Rows tip = new RowTip.Rows().fact(Component.translatable("vexi.factory.rate"), text).head(over ? "vexi.tip.from" : "vexi.tip.into");
+        RowTip.Rows tip = new RowTip.Rows().fact(text("rate"), text).head(over ? "vexi.tip.from" : "vexi.tip.into");
         Map<Factory.Line, Double> all = new IdentityHashMap<>();
         if (!over) for (Factory.Link k : factory.links) if (k.from() == null && k.to() != null && k.what().equals(t)) all.merge(k.to(), k.rate(), Double::sum);
         List<Factory.Line> lines = new ArrayList<>(factory.lines.stream().filter(l -> over ? l.makes(t) : all.containsKey(l)).toList());
         if (!over) lines.sort(Comparator.comparingDouble(l -> -all.get(l)));
-        for (Factory.Line l : lines.subList(0, Math.min(6, lines.size()))) tip.part(icon(l.way, l.work)::draw, machine(l), over ? product(l) : amount(t, all.get(l)));
+        for (Factory.Line l : lines.subList(0, Math.min(6, lines.size()))) tip.part(icon(l.way, l.work)::draw, machine(l), over ? product(l) : each(t, all.get(l)));
         if (lines.size() > 6) tip.part(null, Component.translatable("vexi.tree.into_more", lines.size() - 6), Component.empty());
         return new Foot(0, 0, over, t, text, t.name(), tip.hint("click", "recipe"));
     }
@@ -360,7 +374,7 @@ final class FactoryView {
         int end = screen.right() - 10;
         Factory.Goal goal = factory.goals.getFirst();
         Component stand = Component.translatable("vexi.factory.built", number(built.built()), number(built.all()));
-        Component makes = Component.translatable("vexi.factory.now", amount(goal.thing(), goal.rate() * built.rate()), amount(goal.thing(), goal.rate()));
+        Component makes = text("now", each(goal.thing(), goal.rate() * built.rate()), each(goal.thing(), goal.rate()));
         g.text(font, stand, left, top, Draw.TEXT, false);
         if (left + font.width(stand) + 10 + font.width(makes) <= end) g.text(font, makes, end - font.width(makes), top, Draw.SOFT, false);
         g.fill(left, top + 13, end, top + 16, 0xFFA8A8A8);
@@ -375,7 +389,7 @@ final class FactoryView {
         }
         icon(next.way, next.work).draw(g, left + 1, y + 1, now);
         words(g, Component.translatable("vexi.factory.next", number(built.more()), machine(next)), x, y, most, Draw.TEXT);
-        words(g, built.rate() >= 1 ? Component.translatable("vexi.factory.then_all") : built.then() - built.rate() > 1e-9 ? Component.translatable("vexi.factory.then", amount(goal.thing(), goal.rate() * built.then())) : product(next), x, y + 10, most, Draw.SOFT);
+        words(g, built.rate() >= 1 ? Component.translatable("vexi.factory.then_all") : built.then() - built.rate() > 1e-9 ? text("then", each(goal.thing(), goal.rate() * built.then())) : product(next), x, y + 10, most, Draw.SOFT);
     }
 
     /** In one line, small if it would not fit. */
@@ -480,14 +494,14 @@ final class FactoryView {
         RowTip.Rows rows = new RowTip.Rows();
         if (s.raw() >= 0) {
             Raw r = raws.get(l).get(s.raw());
-            rows.fact(Component.translatable("vexi.factory.rate"), amount(r.thing, r.rate));
+            rows.fact(text("rate"), each(r.thing, r.rate));
             if (r.from != null) rows.fact(Component.translatable("vexi.tip.from"), machine(r.from));
             if (raws.get(l).size() > ICONS) rows.note(Component.translatable("vexi.tree.into_more", raws.get(l).size() - ICONS));
             screen.tip(g, r.thing, rows.hint("click", "recipe"), mx, my);
             return;
         }
         if (l.thing == null) rows.fact(Component.translatable("vexi.factory.power"), tick(l.made / Factory.MINUTE, l.unit));
-        else rows.fact(screen.picture(l.thing), l.thing.name(), Component.translatable("vexi.factory.each", amount(l.thing, l.made)));
+        else rows.fact(screen.picture(l.thing), l.thing.name(), text("each", each(l.thing, l.made)));
         if (l.thing != null && !l.thing.isFluid()) for (Factory.Goal goal : factory.goals)
             if (goal.thing().equals(l.thing)) rows.fact(Component.translatable("vexi.tip.take", 64), Pace.time(64 / goal.rate() * Factory.MINUTE));
         if (l.work == null) rows.note(Component.translatable("vexi.factory.unknown"));
@@ -506,7 +520,7 @@ final class FactoryView {
         // what is left over elsewhere, and what comes from outside for the rest
         List<Factory.Link> burns = factory.links.stream().filter(k -> k.to() == l && l.support && k.what() instanceof Thing t && !t.isFluid()).toList();
         if (!burns.isEmpty()) rows.head("vexi.tip.burns");
-        for (Factory.Link k : burns) if (k.what() instanceof Thing t) rows.part(screen.picture(t), t.name(), amount(t, k.rate()));
+        for (Factory.Link k : burns) if (k.what() instanceof Thing t) rows.part(screen.picture(t), t.name(), each(t, k.rate()));
         into(l, rows);
         if (built != null && l.work != null) {
             rows.hint("click", "more").hint("right", "less");
@@ -539,7 +553,7 @@ final class FactoryView {
                 break;
             }
             Factory.Line line = by.get(e.getKey());
-            rows.part(line == null ? null : line.thing == null ? icon(line.way, line.work)::draw : screen.picture(line.thing), e.getKey(), amount(l.thing, e.getValue()));
+            rows.part(line == null ? null : line.thing == null ? icon(line.way, line.work)::draw : screen.picture(line.thing), e.getKey(), each(l.thing, e.getValue()));
         }
     }
 
@@ -551,22 +565,27 @@ final class FactoryView {
     }
 
     Component name(Factory.@Nullable Start s) {
-        if (s == null) return Component.translatable("vexi.factory.rate");
+        if (s == null) return text("rate");
         if (s.thing() != null) return s.thing().name();
         if (s.unit() != null) return Component.translatable("vexi.factory.power");
         return factory.lines.stream().filter(l -> l.key().equals(s.line())).findFirst().map(FactoryView::machine).orElse(Component.empty());
     }
 
+    /** Its number as the player sees and types it. */
+    static double shown(Factory.Start s) {
+        return s.thing() == null ? s.n() : MyTrees.trees.per.of(s.n());
+    }
+
     static Component value(Factory.Start s) {
-        return s.unit() != null ? tick(s.n(), s.unit()) : Component.literal(number(s.n()) + (s.thing() == null ? "" : " " + s.thing().unit()).stripTrailing());
+        return s.unit() != null ? tick(s.n(), s.unit()) : Component.literal(number(shown(s)) + (s.thing() == null ? "" : " " + s.thing().unit()).stripTrailing());
     }
 
     /** What the player may know: how many come out, how many machines there are, how much power, how much of something goes in. */
     final class Starts extends TreeScreen.Popup {
         private static final int LINE = 20;
 
-        /** start: null for the rate. more: what the machine makes, if there are others like it. */
-        private record Entry(Factory.@Nullable Start start, Component name, @Nullable Component more, Component value, Draw.@Nullable Icon icon, @Nullable Thing thing) {}
+        /** start: null for the rate, per: what for. more: what the machine makes, if there are others like it. */
+        private record Entry(Factory.@Nullable Start start, Factory.@Nullable Per per, Component name, @Nullable Component more, Component value, Draw.@Nullable Icon icon, @Nullable Thing thing) {}
 
         private final List<Entry> all = new ArrayList<>();
         private final int shown;
@@ -576,22 +595,22 @@ final class FactoryView {
             screen.super();
             Factory f = factory.full;
             Factory.Goal goal = f.goals.getFirst();
-            all.add(new Entry(null, name(null), null, amount(goal.thing(), goal.rate()), null, goal.thing()));
+            for (Factory.Per p : Factory.Per.values()) all.add(new Entry(null, p, text(p, "rate"), null, amount(goal.thing(), p.of(goal.rate())), null, goal.thing()));
             List<Factory.Line> known = f.lines.stream().filter(l -> l.work != null && !l.support).toList();
             for (Factory.Line l : known) {
                 boolean like = known.stream().anyMatch(o -> o != l && o.work.id().equals(l.work.id()));
                 Factory.Start s = new Factory.Start(l.key(), null, null, l.count());
-                all.add(new Entry(s, machine(l), like ? product(l) : null, value(s), icon(l.way, l.work), null));
+                all.add(new Entry(s, null, machine(l), like ? product(l) : null, value(s), icon(l.way, l.work), null));
             }
             f.power().forEach((unit, p) -> {
                 Factory.Start s = new Factory.Start(null, unit, null, p.most());
                 Factory.Line by = f.of(unit);
-                all.add(new Entry(s, name(s), null, value(s), by == null || by.work == null ? POWER : icon(by.way, by.work), null));
+                all.add(new Entry(s, null, name(s), null, value(s), by == null || by.work == null ? POWER : icon(by.way, by.work), null));
             });
             f.in.forEach((t, n) -> {
                 if (t.isFluid() && Ways.isGathered(t)) return;
                 Factory.Start s = new Factory.Start(null, null, t, n);
-                all.add(new Entry(s, t.name(), null, value(s), null, t));
+                all.add(new Entry(s, null, t.name(), null, value(s), null, t));
             });
             shown = Math.min(all.size(), Math.min(8, (screen.height - top - 8) / LINE));
             for (Entry e : all) w = Math.max(w, 25 + font.width(e.name) + (e.more == null ? 0 : 5 + font.width(e.more)) + 14 + font.width(e.value) + 8);
@@ -603,7 +622,7 @@ final class FactoryView {
 
         private boolean isChosen(Entry e) {
             Factory.Start now = start();
-            return e.start == null ? now == null : e.start.isLike(now);
+            return e.start == null ? now == null && e.per == MyTrees.trees.per : e.start.isLike(now);
         }
 
         private int entry(double mx, double my) {
@@ -627,6 +646,8 @@ final class FactoryView {
                 if (e.more != null) g.text(font, e.more, x + 30 + font.width(e.name), at + 6, Draw.SOFT, false);
                 g.text(font, e.value, x + w - 8 - font.width(e.value), at + 6, chosen ? Draw.TEXT : Draw.SOFT, false);
             }
+            int line = Factory.Per.values().length - first;   // below the times
+            if (line > 0 && line < shown) g.fill(x + 5, y + line * LINE, x + w - 5, y + line * LINE + 1, Draw.LINE);
             if (all.size() > shown) {
                 int track = shown * LINE - 2, bar = Math.max(6, track * shown / all.size()), from = y + 2 + (track - bar) * first / (all.size() - shown);
                 g.fill(x + w - 4, from, x + w - 2, from + bar, Draw.MID);
@@ -636,7 +657,10 @@ final class FactoryView {
         @Override
         void click(double mx, double my) {
             int i = entry(mx, my);
-            if (i >= 0) screen.startFrom(all.get(i).start == null ? null : isChosen(all.get(i)) ? start() : all.get(i).start);
+            if (i < 0) return;
+            Entry e = all.get(i);
+            if (e.per != null) MyTrees.trees.per = e.per;
+            screen.startFrom(e.start == null ? null : isChosen(e) ? start() : e.start);
         }
 
         @Override
@@ -729,8 +753,8 @@ final class FactoryView {
             int i = entry(mx, my);
             if (i >= 0) {
                 Entry e = all.get(i);
-                if (line.unit != null) MyTrees.trees.power.put(line.unit, e.way.id());
-                MyTrees.trees.machines.put(e.way.kind().toString(), e.work.id());
+                if (line.unit != null) MyTrees.trees.power(line.unit, e.way.id());
+                MyTrees.trees.machine(e.way.kind().toString(), e.work.id());
                 screen.done(null);
             } else if (onHave(mx, my)) {
                 Integer n = tree.have.get(line.key());

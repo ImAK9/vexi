@@ -109,6 +109,8 @@ final class Tests {
         add("factory_of_everything", FactoryTests::everything);
         add("factory_places", FactoryTests::places);
         add("factory_is_saved", FactoryTests::saved);
+        add("factory_times", FactoryTests::times);
+        add("trees_are_shared", FactoryTests::shared);
         add("plugin_recipes", ApiTests::recipes);
         add("plugin_chances", ApiTests::chances);
         add("plugin_changes_others", ApiTests::changed);
