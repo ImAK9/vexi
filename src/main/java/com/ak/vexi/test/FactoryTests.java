@@ -5,6 +5,7 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.api.Upgrade;
 import com.ak.vexi.api.Work;
+import com.ak.vexi.compat.Create;
 import com.ak.vexi.compat.ModernIndustrialization;
 import com.ak.vexi.tree.Factory;
 import com.ak.vexi.tree.Flow;
@@ -787,6 +788,24 @@ final class FactoryTests {
         String of = "industrialforegoing:", s1 = of + "speed_addon_tier_1", s2 = of + "speed_addon_tier_2", e1 = of + "efficiency_addon_tier_1", e2 = of + "efficiency_addon_tier_2", p2 = of + "processing_addon_tier_2";
         same(h, ours(h, "industrialforegoing", of + "dummy/latex_processing", of + "latex_processing_unit", s1, s2, e1, e2, s2 + ", " + e2, s2 + ", " + e2 + ", " + p2), "100 2000, 50 1000, 34 680, 90 1800, 80 1600, 27 540, 9 180 FE", "a latex processing unit");
         same(h, ours(h, "industrialforegoing", of + "dissolution", of + "dissolution_chamber", s1, s2, e1, e2, s2 + ", " + e2, p2), "200 18000, 100 9000, 67 6030, 180 16200, 160 14400, 54 4860, 66.667 6000 FE", "a dissolution chamber");
+    }
+
+    /** Create's machines at 16 to 256 turns a minute, against what the real ones did. */
+    static void create(GameTestHelper h) {
+        Map<Create.Does, Integer> takes = new java.util.LinkedHashMap<>();
+        takes.put(Create.Does.MILL, 50);
+        takes.put(Create.Does.CRUSH, 250);
+        takes.put(Create.Does.PRESS, 0);
+        takes.put(Create.Does.PACK, 0);
+        takes.put(Create.Does.MIX, 0);
+        takes.put(Create.Does.SAW, 50);
+        takes.put(Create.Does.DEPLOY, 0);
+        takes.put(Create.Does.FILL, 0);
+        List<String> all = new ArrayList<>();
+        takes.forEach((does, duration) -> all.add(java.util.Arrays.stream(new int[]{16, 32, 64, 128, 256}).mapToObj(rpm -> Create.ticks(does, rpm, duration)).filter(n -> !Double.isNaN(n)).map(FactoryTests::n).collect(Collectors.joining(" "))));
+        same(h, all, List.of("51 26 14 8 5", "13", "123 63 33 19 13", "122 62 32 18 10", "62 47 32 17", "66 50 25 13 7", "66 34 18 14 12", "25"), "ticks for one");
+        same(h, n(Create.ticks(Create.Does.MILL, 64, 150)) + " " + n(Create.ticks(Create.Does.MIX, 64, 200)), "39 92", "other recipes");
+        same(h, Double.isNaN(Create.ticks(Create.Does.MILL, 64, Double.NaN)) + " " + n(Create.ticks(Create.Does.MIX, 64, Double.NaN)), "true 47", "a recipe that does not say");
     }
 
     /** Another mod's recipe after an update: a number is called something else, is no number any more, or its method fails. */

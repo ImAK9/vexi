@@ -166,13 +166,13 @@ final class FactoryView {
     }
 
     private static Component tick(double n, String unit) {
-        return Component.literal(number(n) + " " + unit + "/t");
+        return Component.literal(number(n) + " " + unit + (Pace.isStress(unit) ? "" : "/t"));
     }
 
     /** "20 EU/t on average", "24 EU/t at most"; one line if that is the same. */
     private static List<Component> power(Factory.Power p, String unit) {
         Component average = tick(p.average(), unit), most = tick(p.most(), unit);
-        return average.equals(most) ? List.of(most) : List.of(Component.translatable("vexi.factory.average", average), Component.translatable("vexi.factory.most", most));
+        return average.equals(most) || Pace.isStress(unit) ? List.of(most) : List.of(Component.translatable("vexi.factory.average", average), Component.translatable("vexi.factory.most", most));
     }
 
     /** So many each second, minute or hour; "in", "over" and the like. */
@@ -531,7 +531,7 @@ final class FactoryView {
                 energy += k.rate();
                 unit = u;
             }
-            if (energy > 0) rows.fact(Component.translatable("vexi.factory.power"), tick(energy / Factory.MINUTE, unit));
+            if (energy > 0) rows.fact(Component.translatable("vexi.factory.power"), tick(Pace.isStress(unit) ? l.work.energy() / l.work.ticks() * l.count() : energy / Factory.MINUTE, unit));
             rows.fact(Component.translatable("vexi.tip.busy"), Component.literal(Math.round(100 * l.load()) + "%"));
             if (built != null) rows.fact(Component.translatable("vexi.tip.built"), Component.literal(number(stands(l)) + " / " + number(l.count())));
             if (l.work.unit() == null) rows.note(Component.translatable("vexi.factory.unknown_fuel"));

@@ -174,6 +174,7 @@ public final class ClientBook {
                 Map<ResourceLocation, ItemStack> stations = new HashMap<>();
                 for (Kind<?> k : made.kinds()) if (!k.stations().isEmpty()) stations.put(k.id(), k.stations().getFirst());
                 com.ak.vexi.compat.ModernIndustrialization.addTo(ours);
+                com.ak.vexi.compat.Create.addTo(ours);
                 works = Machines.workers(event.works(), event.machines(), ours, files, stations);
                 upgrades = Machines.upgrades(event.upgrades(), ours, files);
                 keeps = Machines.keeps(ours, files);
