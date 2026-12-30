@@ -11,6 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -73,6 +74,8 @@ public final class Factory {
         public final boolean support;
         /** How many come out each minute of what it is there for. */
         public double made;
+        /** How many work while all the others run at once, of what makes their power and the like; else as {@link #machines()}. */
+        private double most;
         private final List<Run> runs = new ArrayList<>();
         /** What it must make enough of. */
         private final Set<Object> mains = Collections.newSetFromMap(new LinkedHashMap<>());
@@ -93,9 +96,9 @@ public final class Factory {
             return n;
         }
 
-        /** Whole machines. */
+        /** Whole machines. What makes power is enough for all to run at once. */
         public long count() {
-            return work == null ? 0 : Math.max(1, (long) Math.ceil(machines() - 1e-6));
+            return work == null ? 0 : whole(most);
         }
 
         /** How much of the time they work, up to 1. */
@@ -105,7 +108,12 @@ public final class Factory {
 
         /** How many it would take of another machine. */
         public long count(Work other) {
-            return Math.max(1, (long) Math.ceil(machines() * other.ticks() / work.ticks() - 1e-6));
+            return Math.max(1, (long) Math.ceil(most * other.ticks() / work.ticks() - 1e-6));
+        }
+
+        /** What it gives each tick of the energy it is there for while all run at once. */
+        public double gives() {
+            return work == null ? 0 : -work.energy() * most / work.ticks();
         }
 
         /** How often each minute, all ways. */
@@ -117,7 +125,29 @@ public final class Factory {
         public String key() {
             return way.kind() + ">" + (thing == null ? unit : thing);
         }
+
+        /** Its machines as they are kept once built: another machine in their place is not built yet. */
+        public String built() {
+            return key() + "|" + (work == null ? "" : work.id());
+        }
     }
+
+    /** What the player knows and the rate comes from: so many machines of a line ({@link Line#key()}), so much energy a tick while all run at once, or so many of a thing each minute. One of the three is there. */
+    public record Start(@Nullable String line, @Nullable String unit, @Nullable Thing thing, double n) {
+        public Start with(double n) {
+            return new Start(line, unit, thing, n);
+        }
+
+        public boolean isLike(@Nullable Start o) {
+            return o != null && Objects.equals(line, o.line) && Objects.equals(unit, o.unit) && Objects.equals(thing, o.thing);
+        }
+    }
+
+    /** What the machines take of a unit each tick, on average and while all run at once. */
+    public record Power(double average, double most) {}
+
+    /** How far it is built. rate: how much of the factory works with what stands, up to 1. next: what holds it back the most, and so many more of it until something else does; then: how much works after that. */
+    public record Built(long built, long all, double rate, @Nullable Line next, long more, double then) {}
 
     /** So much goes from one line to another each minute. from: null if it comes from outside; to: null for what the factory is for. fuel: the machine runs on it. what: a Thing, or a unit of energy. */
     public record Link(@Nullable Line from, @Nullable Line to, Object what, double rate, boolean fuel) {}
@@ -186,6 +216,8 @@ public final class Factory {
         link(ins, overs);
         in = sorted(ins);
         over = sorted(overs);
+        Map<Line, Double> most = most(1);
+        for (Line l : lines) l.most = most.get(l);
     }
 
     /** One machine of the last step, kept busy; if nobody knows how long it takes, ten, or a bucket. */
@@ -215,6 +247,113 @@ public final class Factory {
         String key = least.key();
         f.held = f.lines.stream().filter(l -> l.key().equals(key)).findFirst().orElse(null);
         return f;
+    }
+
+    private static long whole(double machines) {
+        return Math.max(1, (long) Math.ceil(machines - 1e-6));
+    }
+
+    // ---- all at once ----
+
+    /** How many machines of each line work at once at so many times the rate: all there are, and of what makes their power as many as that takes. */
+    private Map<Line, Double> most(double times) {
+        Map<Line, Double> all = new IdentityHashMap<>();
+        for (Line l : lines) most(l, times, all);
+        return all;
+    }
+
+    private double most(Line l, double times, Map<Line, Double> all) {
+        Double known = all.get(l);
+        if (known != null) return known;
+        double n = l.machines() * times;
+        all.put(l, n);   // what runs on what it makes itself
+        if (!l.support || l.work == null) return n;
+        Run main = l.runs.getFirst();
+        for (Object m : l.mains) {
+            double each = main.out.getOrDefault(m, 0.0) / l.work.ticks(), want = 0;
+            if (each <= 0) continue;
+            for (Line c : lines) {
+                double steady = 0, most = 0;
+                for (Run r : c.runs) {
+                    double in = r.in.getOrDefault(m, 0.0);
+                    if (c == l || in > 0 && r.work != null && (c.support || r.fuel.contains(m))) most = Math.max(most, in / (r.work == null ? 1 : r.work.ticks()));
+                    else steady += in * r.times * times / MINUTE;
+                    if (c != l) steady -= r.out.getOrDefault(m, 0.0) * r.times * times / MINUTE;
+                }
+                want += steady;
+                if (most > 0) want += most * (c == l ? n : c.support ? most(c, times, all) : whole(c.machines() * times));
+            }
+            n = Math.max(n, want / each);
+        }
+        all.put(l, n);
+        return n;
+    }
+
+    /** What the machines take, by unit. */
+    public Map<String, Power> power() {
+        Map<String, Power> all = new LinkedHashMap<>();
+        for (Line l : lines) if (l.work != null && l.work.unit() != null && l.work.energy() > 0) {
+            double each = l.work.energy() / l.work.ticks();
+            all.merge(l.work.unit(), new Power(each * l.machines(), each * (l.support ? l.most : l.count())), (a, b) -> new Power(a.average + b.average, a.most + b.most));
+        }
+        return all;
+    }
+
+    private double power(String unit, double times) {
+        Map<Line, Double> most = most(times);
+        double n = 0;
+        for (Line l : lines) if (l.work != null && unit.equals(l.work.unit()) && l.work.energy() > 0) n += l.work.energy() / l.work.ticks() * (l.support ? most.get(l) : whole(most.get(l)));
+        return n;
+    }
+
+    // ---- from what the player knows ----
+
+    /** How many times this rate it would be, or 0 if there is no such thing here. */
+    public double times(Start start) {
+        double n = 0;
+        if (start.line != null) {
+            for (Line l : lines) if (l.work != null && l.key().equals(start.line)) n = l.machines();
+        } else if (start.thing != null) n = in.getOrDefault(start.thing, 0.0);
+        else {
+            Power all = power().get(start.unit);
+            if (all == null || all.average <= 0) return 0;
+            double turns = start.n / all.average, one = power(start.unit, 0), most = Math.max(start.n, one);   // with less than for one of each they take turns
+            double least = 0, not = most / all.average * (1 + 1e-9);
+            for (int i = 0; i < 60; i++) {
+                double half = (least + not) / 2;
+                if (power(start.unit, half) <= most + 1e-6) least = half;
+                else not = half;
+            }
+            return Math.min(turns, least * (1 - 1e-6));   // not a hair more than the last machine can
+        }
+        return n <= 0 ? 0 : start.n / n;
+    }
+
+    // ---- building it ----
+
+    /** built: how many stand, by {@link Line#built()}. */
+    public Built built(Map<String, Integer> built) {
+        long stand = 0, all = 0, more;
+        double least = 1, second = 1;
+        Line next = null;
+        for (int i = lines.size() - 1; i >= 0; i--) {   // of two alike the one that others wait for
+            Line l = lines.get(i);
+            if (l.work == null) continue;
+            long n = Math.min(l.count(), built.getOrDefault(l.built(), 0));
+            stand += n;
+            all += l.count();
+            double part = Math.min(1, n / l.machines());
+            if (n < l.count() && (next == null || part < least - 1e-9)) {
+                second = next == null ? second : least;
+                least = part;
+                next = l;
+            } else second = Math.min(second, part);
+        }
+        if (next == null) return new Built(stand, all, 1, null, 0, 1);
+        long n = built.getOrDefault(next.built(), 0);
+        if (least < 1) more = Math.clamp((long) Math.ceil(second * next.machines() - 1e-6) - n, 1, next.count() - n);
+        else more = next.count() - n;   // it is only missing while all run at once
+        return new Built(stand, all, least, next, more, Math.min(second, Math.min(1, (n + more) / next.machines())));
     }
 
     /** The line that makes a thing, or energy of a unit. */

@@ -547,4 +547,14 @@ final class Draw {
         if (!stack.isEmpty()) stack.getTooltipImage().ifPresent(image -> all.add(Math.min(1, all.size()), Either.right(image)));
         ClientLoader.show(g, font, all, stack, mx, my);
     }
+
+    /** With rows of facts right below its name, and what a click does at the end, but for the mod's name. */
+    static void show(GuiGraphicsExtractor g, Font font, ItemStack stack, List<Component> lines, RowTip.Rows rows, int mx, int my) {
+        List<Either<FormattedText, TooltipComponent>> all = new ArrayList<>();
+        for (Component line : lines) all.add(Either.left(line));
+        if (!rows.hints.isEmpty()) all.add(all.size() > 1 && lines.getLast() == named ? all.size() - 1 : all.size(), Either.right(new RowTip.Of(rows.hints)));
+        if (!stack.isEmpty()) stack.getTooltipImage().ifPresent(image -> all.add(1, Either.right(image)));
+        if (!rows.facts.isEmpty()) all.add(1, Either.right(new RowTip.Of(rows.facts)));
+        ClientLoader.show(g, font, all, stack, mx, my);
+    }
 }

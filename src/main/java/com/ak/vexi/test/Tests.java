@@ -102,6 +102,8 @@ final class Tests {
         add("factory_machines", FactoryTests::machines);
         add("factory_pace", FactoryTests::pace);
         add("factory_choices", FactoryTests::choices);
+        add("factory_starts", FactoryTests::starts);
+        add("factory_is_built", FactoryTests::built);
         add("factory_circles", FactoryTests::circles);
         add("factory_of_everything", FactoryTests::everything);
         add("factory_places", FactoryTests::places);

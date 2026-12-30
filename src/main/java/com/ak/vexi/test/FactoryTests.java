@@ -163,10 +163,10 @@ final class FactoryTests {
         second.rate = 40;
         trees.groups.getFirst().trees.add(second);
         f = factory(trees, ways);
-        same(h, lines(f), "2 cartography_table 1.042, 2 damaged_anvil 2, 1 observer 0.646, 3 cauldron 2.067", "two trees together");
+        same(h, lines(f), "2 cartography_table 1.042, 2 damaged_anvil 2, 2 observer 0.646, 4 cauldron 2.067", "two trees together");
         // the machines as trees
         Trees.Group group = trees.build(f, "Factory");
-        same(h, group.trees.stream().map(t -> t.thing.id().getPath() + " " + t.count).toList(), List.of("cartography_table 2", "damaged_anvil 2", "observer 1", "cauldron 3"), "the machines as trees");
+        same(h, group.trees.stream().map(t -> t.thing.id().getPath() + " " + t.count).toList(), List.of("cartography_table 2", "damaged_anvil 2", "observer 2", "cauldron 4"), "the machines as trees");
         check(h, group.folded && trees.build(f, "Factory") == group && group.trees.size() == 4 && trees.groups.size() == 2, "the same factory twice");
         trees.groups.remove(group);
         // nothing is broken down that is gathered
@@ -174,6 +174,86 @@ final class FactoryTests {
         same(h, all(factory(trees, ways).in), "nautilus_shell 240, rabbit_hide 100", "a trident is what a tree is for, so it is made");
         trees.groups.getFirst().trees.remove(second);
         same(h, all(factory(trees, ways).in), "trident 200, rabbit_hide 100, coal 20", "tridents from outside");
+    }
+
+    private static String said(Factory f) {
+        Factory.Power p = f.power().get(EU);
+        return n(f.goals.getFirst().rate()) + ": " + n(p.average()) + " to " + n(p.most());
+    }
+
+    /** From so many machines, so much power or so much that goes in. */
+    static void starts(GameTestHelper h) {
+        Ways ways = ways(h, "");
+        Trees trees = trees(ELYTRA, 100);
+        Trees.Tree tree = trees.all().getFirst();
+        Factory f = factory(trees, ways);
+        // 100 x 25 / 1,200 = 2.08 looms at 8 EU, 200 x 10 / 1,200 = 1.67 forges at 2: 20 on average, 3 x 8 + 2 x 2 at once
+        same(h, said(f) + " " + lines(f), "100: 20 to 28 3 loom 2.083, 2 damaged_anvil 1.667, 1 observer 0.625, 3 cauldron 2", "the power of 100");
+        String loom = f.of(t(ELYTRA)).key(), forge = f.of(t(TRIDENT)).key();
+        tree.start = new Factory.Start(loom, null, null, 3);
+        same(h, said(factory(trees, ways)), "144: 28.8 to 30", "three looms kept busy");
+        tree.start = new Factory.Start(forge, null, null, 1);
+        same(h, said(factory(trees, ways)), "60: 12 to 18", "one forge kept busy");
+        tree.start = new Factory.Start(null, null, t(SHELL), 30);
+        same(h, said(factory(trees, ways)), "15: 3 to 10", "30 shells each minute");
+        for (var e : Map.of(28, "120: 24 to 28", 10, "48: 9.6 to 10", 18, "60: 12 to 18", 5, "25: 5 to 10").entrySet()) {
+            tree.start = new Factory.Start(null, EU, null, e.getKey());
+            f = factory(trees, ways);
+            same(h, said(f), e.getValue(), "from " + e.getKey() + " EU");
+            // any more would take more
+            if (e.getKey() >= 10) check(h, new Factory(List.of(new Factory.Goal(t(ELYTRA), f.goals.getFirst().rate() * 1.001)), trees.factory(trees.active(), ways)).power().get(EU).most() > e.getKey() + 1e-3, "more than " + said(f) + " goes from " + e.getKey());
+        }
+        // more power never makes less
+        double before = 0;
+        for (int n = 1; n <= 60; n++) {
+            tree.start = new Factory.Start(null, EU, null, n);
+            double rate = factory(trees, ways).goals.getFirst().rate();
+            check(h, rate >= before - 1e-3, n + " EU make " + n(rate) + ", one less " + n(before));
+            before = rate;
+        }
+        // it stays what the player knows when the machine is another
+        tree.start = new Factory.Start(loom, null, null, 1);
+        trees.machines.put("t:loom", "minecraft:cartography_table|4");
+        same(h, n(factory(trees, ways).goals.getFirst().rate()), "96", "one better loom kept busy");
+        tree.start = new Factory.Start("gone>gone", null, null, 7);
+        same(h, n(factory(trees, ways).goals.getFirst().rate()), "100", "from a machine that is not there");
+    }
+
+    private static String told(Factory f, Map<String, Integer> built) {
+        Factory.Built b = f.built(built);
+        return b.built() + " of " + b.all() + ", " + n(b.rate() * f.goals.getFirst().rate()) + (b.next() == null ? "" : ", " + b.more() + " " + BuiltInRegistries.ITEM.getKey(b.next().work.machine().getItem()).getPath() + ", " + n(b.then() * f.goals.getFirst().rate()));
+    }
+
+    /** What stands, what that makes, and what to build next. */
+    static void built(GameTestHelper h) {
+        Ways ways = ways(h, "");
+        Trees trees = trees(ELYTRA, 100);
+        Factory f = factory(trees, ways);
+        Map<String, Integer> built = new HashMap<>();
+        String loom = f.of(t(ELYTRA)).built(), forge = f.of(t(TRIDENT)).built(), turbine = f.of(EU).built(), boiler = f.of(Thing.of(Fluids.LAVA)).built();
+        same(h, told(f, built), "0 of 9, 0, 1 cauldron, 0", "nothing");
+        built.putAll(Map.of(boiler, 3, turbine, 1, forge, 1));
+        same(h, told(f, built), "5 of 9, 0, 2 loom, 60", "no loom");
+        built.put(loom, 1);
+        same(h, told(f, built), "6 of 9, 48, 1 loom, 60", "one loom, then the forge is the slowest");
+        built.put(loom, 2);
+        same(h, told(f, built), "7 of 9, 60, 1 damaged_anvil, 96", "two looms");
+        built.put(forge, 5);
+        same(h, told(f, built), "8 of 9, 96, 1 loom, 100", "more forges than it takes");
+        built.putAll(Map.of(loom, 3, boiler, 2));
+        same(h, told(f, built), "8 of 9, 100, 1 cauldron, 100", "a boiler for when all run at once");
+        built.put(boiler, 3);
+        same(h, told(f, built), "9 of 9, 100", "all");
+        // the machines of the group are those that are missing
+        Trees.Group group = trees.build(f, "Factory", Map.of(loom, 1, forge, 2));
+        List<Trees.Tree> before = List.copyOf(group.trees);
+        same(h, before.stream().map(t -> t.thing.id().getPath() + " " + t.count).toList(), List.of("loom 2", "observer 1", "cauldron 3"), "what is still to be built");
+        check(h, trees.build(f, "Factory", Map.of(loom, 1, forge, 2)).trees.equals(before), "the same trees were made anew");
+        // a better machine is not built yet
+        trees.groups.remove(group);
+        trees.machines.put("t:loom", "minecraft:cartography_table|4");
+        f = factory(trees, ways);
+        check(h, f.built(Map.of(loom, 3)).built() == 0, "a loom counts as a better one");
     }
 
     /** What a page says of its machines. */
@@ -344,8 +424,17 @@ final class FactoryTests {
         trees.all().getFirst().have.put("t:forge>minecraft:trident", 3);
         trees.machines.put("t:loom", "minecraft:loom|3");
         trees.power.put(EU, "plan:t:turbine|0");
+        Trees.Tree first = trees.all().getFirst(), second = new Trees.Tree(t(TRIDENT));
+        first.start = new Factory.Start("t:loom>minecraft:elytra", null, null, 2.5);
+        first.building = true;
+        first.built.put("t:loom>minecraft:elytra|minecraft:loom|3", 1);
+        second.start = new Factory.Start(null, null, t(SHELL), 30);
+        trees.groups.getFirst().trees.add(second);
         Trees read = Trees.read(JsonParser.parseString(trees.write(h.getLevel().registryAccess()).toString()).getAsJsonObject(), h.getLevel().registryAccess());
         same(h, read.all().getFirst().rate + " " + read.all().getFirst().have + " " + read.machines + " " + read.power, "2.5 {t:forge>minecraft:trident=3} {t:loom=minecraft:loom|3} {EU=plan:t:turbine|0}", "read again");
+        Trees.Tree again = read.all().getFirst();
+        same(h, again.start + " " + again.building + " " + again.built, first.start + " true " + first.built, "what it starts from and what is built");
+        same(h, read.all().get(1).start + " " + read.all().get(1).building, second.start + " false", "what goes in to start from");
         same(h, Sum.exact("1/4") + " " + Sum.exact("0") + " " + Sum.of("1/4"), "0.25 -1.0 1", "small amounts");
     }
 }
