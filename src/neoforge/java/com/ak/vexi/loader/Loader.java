@@ -1,6 +1,8 @@
 package com.ak.vexi.loader;
 
+import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -10,11 +12,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.BlockHitResult;
@@ -22,7 +27,9 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.ItemAbility;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -30,6 +37,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.resource.NeoForgeReloadListeners;
 import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -37,6 +45,8 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -113,13 +123,47 @@ public final class Loader {
 
     /** What an axe makes of this block, or null. */
     public static @Nullable Block stripped(BlockState block) {
+        return with(Items.IRON_AXE, ItemAbilities.AXE_STRIP, block, AxeItem.getAxeStrippingState(block));
+    }
+
+    /** What a hoe makes of this block, or null. */
+    public static @Nullable Block tilled(BlockState block) {
+        return with(Items.IRON_HOE, ItemAbilities.HOE_TILL, block, Tilling.of(block));
+    }
+
+    /** What a shovel makes of this block, or null. */
+    public static @Nullable Block flattened(BlockState block) {
+        return with(Items.IRON_SHOVEL, ItemAbilities.SHOVEL_FLATTEN, block, ShovelItem.getShovelPathingState(block));
+    }
+
+    /** otherwise: what the game's own list says. */
+    private static @Nullable Block with(Item tool, ItemAbility does, BlockState block, @Nullable BlockState otherwise) {
         BlockState to = null;
-        try {   // a block may answer by itself; there is no world to ask about here
-            to = block.getToolModifiedState(new UseOnContext(null, null, InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE), new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false)), ItemAbilities.AXE_STRIP, true);
+        try {   // the block itself, not mods' listeners: there is no world here, and they fail without one
+            to = block.getBlock().getToolModifiedState(block, new UseOnContext(null, null, InteractionHand.MAIN_HAND, new ItemStack(tool), new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false)), does, true);
         } catch (RuntimeException | LinkageError e) {
-            // then what the game's own list says
+            // it wanted to look at the world
         }
-        if (to == null) to = AxeItem.getAxeStrippingState(block);
+        if (to == null) to = otherwise;
         return to == null ? null : to.getBlock();
+    }
+
+    /** How likely this makes a composter fuller, 0 to 1; 0 or less if it does not go in. */
+    public static float composts(ItemStack stack) {
+        return ComposterBlock.getValue(stack);
+    }
+
+    /** What mods add to loot tables while they are rolled, as their files say it. */
+    public static List<JsonObject> lootChanges(MinecraftServer server) {
+        List<JsonObject> all = new ArrayList<>();
+        var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        for (IGlobalLootModifier m : server.getServerResources().managers().getListener(NeoForgeReloadListeners.LOOT_MODIFIERS_KEY).getSortedModifiers()) {
+            try {
+                if (IGlobalLootModifier.DIRECT_CODEC.encodeStart(ops, m).getOrThrow() instanceof JsonObject o) all.add(o);
+            } catch (RuntimeException | LinkageError e) {
+                // it can only be read, not written
+            }
+        }
+        return all;
     }
 }

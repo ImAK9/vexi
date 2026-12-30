@@ -39,9 +39,16 @@ Hidden recipes are also left out of trees and the planner. Players can still cra
 | Crafting, furnaces etc. | `minecraft:crafting`, `minecraft:smelting`, `minecraft:blasting`, `minecraft:smoking`, `minecraft:campfire_cooking`, `minecraft:stonecutting`, `minecraft:smithing` |
 | Brewing | `minecraft:brewing` |
 | Fuel | `minecraft:fuel` |
+| Composter | `minecraft:compostable` |
+| Stripping, tilling, paths | `vexi:stripping`, `vexi:tilling`, `vexi:paths` |
+| Waxing and ageing copper | `vexi:copper` |
+| Feeding animals | `vexi:feeding` |
 | Info pages | `vexi:about` |
 | Ores | `vexi:ores` |
 | Block and mob drops | `vexi:blocks`, `vexi:mobs` |
+| What mobs give | `vexi:gifts` |
+| Fishing, bartering, brushing | `vexi:fishing`, `vexi:barter`, `vexi:brushing` |
+| Trades | `vexi:trades` |
 | Chest loot | `vexi:chests` |
 | Multiblock parts | `vexi:multiblock` |
 | Other mods | the recipe type's id, or whatever their plugin uses |
