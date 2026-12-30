@@ -234,17 +234,22 @@ final class Draw {
         g.outline(x, y, 16, 16, on || hot ? WHITE : 0xFFA0A0A0);
     }
 
-    /** The small + on a cell that holds several. */
+    /** Around the small + and -, so that they show on white things too. */
+    private static final int EDGE = 0xFF202020;
+
+    /** The small + on a cell that holds several: in its lower corner, to cover as little as can be. */
     static void many(GuiGraphicsExtractor g, int x, int y) {
-        g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
-        g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
-        g.fill(x + 13, y + 10, x + 14, y + 15, WHITE);
+        fewer(g, x, y);
+        g.fill(x + 13, y + 12, x + 16, y + 13, EDGE);
+        g.fill(x + 13, y + 16, x + 16, y + 17, EDGE);
+        g.fill(x + 14, y + 13, x + 15, y + 14, WHITE);
+        g.fill(x + 14, y + 15, x + 15, y + 16, 0xFFD0D0D0);
     }
 
     /** The small - on the first cell of an open group. */
     static void fewer(GuiGraphicsExtractor g, int x, int y) {
-        g.fill(x + 11, y + 13, x + 16, y + 14, 0xFF202020);
-        g.fill(x + 11, y + 12, x + 16, y + 13, WHITE);
+        g.fill(x + 12, y + 13, x + 17, y + 16, EDGE);
+        g.fill(x + 13, y + 14, x + 16, y + 15, WHITE);
     }
 
     /** One cell of an open group: a light ground, and the border where the group ends. */
