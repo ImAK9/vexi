@@ -230,6 +230,8 @@
   "vexi.count_one": "レシピ 1件",
   "vexi.page": "%s / %s ページ",
   "vexi.fuel": "燃料",
+  "vexi.stripping": "樹皮剥ぎ",
+  "vexi.any_axe": "どの斧でも可",
   "vexi.burns": "%s秒燃える、%s個精錬",
   "vexi.experience": "経験値 %s",
   "vexi.sponge_bucket": "燃料スロットのバケツに水が入ります",

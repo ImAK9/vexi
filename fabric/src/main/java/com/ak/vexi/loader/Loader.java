@@ -16,6 +16,8 @@ import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.BlockTransformer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
@@ -31,6 +33,7 @@ import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -120,5 +123,15 @@ public final class Loader {
             byKey.put(r.id(), r);
         }
         return com.ak.vexi.mixin.fabric.RecipeMapMaker.vexi$make(byType.build(), byKey.build());
+    }
+
+    /** What a tool does to blocks: what its file says and what mods add. */
+    public static Iterable<BlockTransformer.BlockTransformData> changes(Holder<BlockTransformer> tool) {
+        return tool.value().transforms();
+    }
+
+    /** What mods add to loot tables while they are rolled. Nothing here: they change the tables as those are read. */
+    public static List<JsonObject> lootChanges(MinecraftServer server) {
+        return List.of();
     }
 }

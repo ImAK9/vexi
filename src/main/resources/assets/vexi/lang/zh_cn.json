@@ -230,6 +230,8 @@
   "vexi.count_one": "1 个配方",
   "vexi.page": "第 %s / %s 页",
   "vexi.fuel": "燃料",
+  "vexi.stripping": "去皮",
+  "vexi.any_axe": "任意斧",
   "vexi.burns": "燃烧 %s 秒，可烧炼 %s 个物品",
   "vexi.experience": "%s 经验",
   "vexi.sponge_bucket": "燃料槽中的桶会装满水",

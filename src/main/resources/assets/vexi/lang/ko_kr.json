@@ -230,6 +230,8 @@
   "vexi.count_one": "제작법 1개",
   "vexi.page": "%s / %s 페이지",
   "vexi.fuel": "연료",
+  "vexi.stripping": "껍질 벗기기",
+  "vexi.any_axe": "아무 도끼",
   "vexi.burns": "%s초 연소, %s개 제련",
   "vexi.experience": "경험치 %s",
   "vexi.sponge_bucket": "연료 칸의 양동이에 물이 채워집니다",

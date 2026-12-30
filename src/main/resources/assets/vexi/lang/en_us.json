@@ -230,6 +230,8 @@
   "vexi.count_one": "1 recipe",
   "vexi.page": "Page %s of %s",
   "vexi.fuel": "Fuel",
+  "vexi.stripping": "Stripping",
+  "vexi.any_axe": "Any axe",
   "vexi.burns": "Burns %s s, smelts %s items",
   "vexi.experience": "%s experience",
   "vexi.sponge_bucket": "A bucket in the fuel slot fills with water",
