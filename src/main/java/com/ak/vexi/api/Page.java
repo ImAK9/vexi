@@ -2,6 +2,7 @@ package com.ak.vexi.api;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -64,6 +65,9 @@ public record Page(int width, int height, List<Slot> slots, int arrowX, int arro
 
         /** An empty slot, 18 pixels wide. For slots the machine has but this recipe doesn't use. */
         record Cell(int x, int y) implements Part {}
+
+        /** An item without a slot, scaled to this size. Only a picture: use a slot if players should be able to click it. */
+        record Item(int x, int y, ItemStack item, int size) implements Part {}
 
         /** An area with a tooltip. */
         record Hover(Area area, List<Component> tip) implements Part {}

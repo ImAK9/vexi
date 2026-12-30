@@ -1,5 +1,6 @@
 package com.ak.vexi.test;
 
+import com.ak.vexi.book.ByHand;
 import com.ak.vexi.book.Fuels;
 import com.ak.vexi.api.AddItems;
 import com.ak.vexi.api.AddRecipes;
@@ -79,7 +80,7 @@ final class ApiTests {
                 new PressRecipe(Ingredient.of(Items.IRON_INGOT), 2, Ingredient.of(Items.BRICK, Items.NETHER_BRICK), new ItemStack(Items.HEAVY_WEIGHTED_PRESSURE_PLATE), 80)));
         AddRecipes recipes = new AddRecipes(level.registryAccess(), com.ak.vexi.loader.Loader.map(all));
         Plugins.each(plugins, "recipes", p -> p.recipes(recipes));
-        List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(recipes, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, items));
+        List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(recipes, SlotDisplayContext.fromLevel(level), Fuels.read(level)::get, ByHand.composts(level), items));
         Builds.of(recipes.builds()).forEach(k -> kinds.add(recipes.finished(k)));
         kinds.addAll(Abouts.of(recipes.abouts()));
         return new Made(told, recipes, Book.make(items, told.words(), told.families(), recipes.sorted(kinds), id -> id));

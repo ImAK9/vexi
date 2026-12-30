@@ -4,24 +4,32 @@ import com.ak.vexi.Viewer;
 import com.ak.vexi.api.Kind;
 import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
+import com.ak.vexi.api.Stuff;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** The pages about where things are found: ores by height, drops, chests. Made from what the server sent. */
 public final class FindKinds {
-    private static final Set<String> PLACES = Set.of("ores", "blocks", "mobs", "chests"), OTHER_PLACES = Set.of("worldgen", "plant", "mob", "dungeon");
+    private static final Set<String> PLACES = Set.of("ores", "blocks", "mobs", "gifts", "fishing", "trades", "barter", "brushing", "chests"), OTHER_PLACES = Set.of("worldgen", "plant", "mob", "dungeon", "villager");
 
     /** One thing that one block, mob or chest gives. */
     private record Given(Finds.Source source, Finds.Loot loot) {
@@ -58,13 +66,18 @@ public final class FindKinds {
         if (!finds.ores().isEmpty()) kinds.add(new Kind<>(Viewer.id("ores"), Component.translatable("vexi.found_anywhere"), new ItemStack(Items.GRASS_BLOCK), List.of(), finds.ores(), FindKinds::ore, o -> null));
         add(kinds, finds, Finds.Where.BLOCK, "blocks", "vexi.dropped_by_blocks", new ItemStack(Items.IRON_PICKAXE));
         add(kinds, finds, Finds.Where.MOB, "mobs", "vexi.dropped_by_mobs", new ItemStack(Items.ZOMBIE_HEAD));
+        add(kinds, finds, Finds.Where.GIFT, "gifts", "vexi.given_by_mobs", new ItemStack(Items.SHEARS));
+        add(kinds, finds, Finds.Where.FISHING, "fishing", "vexi.fishing", new ItemStack(Items.FISHING_ROD));
+        if (!finds.trades().isEmpty()) kinds.add(new Kind<>(Viewer.id("trades"), Component.translatable("vexi.trading"), new ItemStack(Items.EMERALD), List.of(), offers(finds.trades()), FindKinds::trade, o -> null));
+        add(kinds, finds, Finds.Where.BARTER, "barter", "vexi.bartering", new ItemStack(Items.GOLD_INGOT));
+        add(kinds, finds, Finds.Where.BRUSH, "brushing", "vexi.brushing", new ItemStack(Items.BRUSH));
         add(kinds, finds, Finds.Where.CHEST, "chests", "vexi.in_chests", new ItemStack(Items.CHEST));
         return kinds;
     }
 
     private static void add(List<Kind<?>> kinds, Finds finds, Finds.Where where, String id, String title, ItemStack icon) {
         List<Given> all = new ArrayList<>();
-        for (Finds.Source s : finds.sources()) if (s.where() == where) for (Finds.Loot l : s.loot()) all.add(new Given(s, l));
+        for (Finds.Source s : finds.sources()) if (s.where() == where && (where != Finds.Where.GIFT || giver(s.id()).known())) for (Finds.Loot l : s.loot()) all.add(new Given(s, l));
         if (all.isEmpty()) return;
         all.sort(BEST);
         kinds.add(new Kind<>(Viewer.id(id), Component.translatable(title), icon, List.of(), all, where == Finds.Where.CHEST ? FindKinds::chest : FindKinds::drop, g -> null));
@@ -136,6 +149,18 @@ public final class FindKinds {
         return List.of(best);
     }
 
+    /** "Only in Desert", or how many if they are too many to name. */
+    private static Component places(List<Identifier> biomes) {
+        if (biomes.size() > 1 && biomes.stream().allMatch(b -> b.getPath().endsWith("jungle"))) return Component.translatable("vexi.only_jungles");
+        return biomes.size() > 3 ? Component.translatable("vexi.only_in_biomes", biomes.size()) : Component.translatable("vexi.only_in", joined(biomes.stream().map(FindKinds::biome).toList()));
+    }
+
+    private static Component joined(List<Component> names) {
+        MutableComponent all = Component.empty();
+        for (Component n : names) all.append(all.getSiblings().isEmpty() ? "" : ", ").append(n);
+        return all;
+    }
+
     private static Component biome(Identifier id) {
         return Component.translatableWithFallback(id.toLanguageKey("biome"), words(id.getPath()));
     }
@@ -153,43 +178,255 @@ public final class FindKinds {
         Finds.Loot l = g.loot;
         boolean unsure = l.is(Finds.UNSURE);
         Finds.Level plain = l.levels().getFirst();
-        List<Slot> unseen = new ArrayList<>();
-        Slot in;
-        Component name;
-        ItemStack icon;
-        if (g.source.where() == Finds.Where.MOB) {
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(g.source.id());
-            name = type.getDescription();
-            icon = SpawnEggItem.byId(type).map(ItemStack::new).orElse(ItemStack.EMPTY);
-            in = Slot.item(Slot.Role.SHOWN, icon);
-            unseen.add(Slot.item(Slot.Role.IN, icon));   // its egg finds what it drops
-        } else {
-            var block = BuiltInRegistries.BLOCK.getValue(g.source.id());
-            name = block.getName();
-            icon = new ItemStack(block);
-            in = Slot.item(Slot.Role.IN, icon);
+        List<Slot> unseen = new ArrayList<>(), in = new ArrayList<>();
+        Component name, title = null, when = null;
+        switch (g.source.where()) {
+            case MOB -> {
+                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(g.source.id());
+                name = type.getDescription();
+                egg(type, in, unseen);
+            }
+            case GIFT -> {
+                Giver giver = giver(g.source.id());
+                name = giver.name;
+                title = Component.translatable("vexi.given_by", name);
+                when = giver.when;
+                if (giver.type != null) egg(giver.type, in, unseen);
+                if (giver.tool != null) in.add(Slot.item(Slot.Role.KEPT, new ItemStack(giver.tool)));
+            }
+            case FISHING -> {
+                name = part("vexi.fishing.", g.source.id());
+                title = name;
+                in.add(Slot.item(Slot.Role.KEPT, new ItemStack(Items.FISHING_ROD)));
+            }
+            case BARTER -> {
+                name = g.source.id().equals(BARTER) ? net.minecraft.world.entity.EntityTypes.PIGLIN.getDescription() : chest(g.source.id());
+                title = name;
+                in.add(Slot.item(Slot.Role.IN, new ItemStack(Items.GOLD_INGOT)));
+                SpawnEggItem.byId(net.minecraft.world.entity.EntityTypes.PIGLIN).ifPresent(e -> unseen.add(Slot.item(Slot.Role.IN, new ItemStack(e))));
+            }
+            case BRUSH -> {
+                name = part("vexi.brush.", g.source.id());
+                title = name;
+                in.add(Slot.items(Slot.Role.IN, suspicious(g.source.id())));
+                in.add(Slot.item(Slot.Role.KEPT, new ItemStack(Items.BRUSH)));
+            }
+            default -> {
+                Block block = BuiltInRegistries.BLOCK.getValue(g.source.id());
+                name = block.getName();
+                Slot item = Slot.item(Slot.Role.IN, new ItemStack(block));
+                if (isPlant(block)) {
+                    in.add(Slot.stuff(Slot.Role.IN, new Plant(block), 0));
+                    unseen.add(item);
+                } else in.add(item);
+            }
         }
+        if (title == null) title = Component.translatable("vexi.dropped_by", name);
 
         String count = count(plain);
         List<Component> lines = new ArrayList<>();
         List<Page.Row> rows = new ArrayList<>();
         Component mark = count != null ? Component.literal(count) : !unsure && plain.chance() < 1 ? Component.literal(percent(plain.chance())) : null;
         if (count != null && !unsure && plain.chance() < 1) lines.add(Component.translatable("vexi.chance", percent(plain.chance())));
+        if (when != null) lines.add(when);
         if (unsure) lines.add(Component.translatable("vexi.sometimes"));
-        if (l.is(Finds.PLAYER)) lines.add(Component.translatable("vexi.only_player"));
+        if (l.is(Finds.KIND)) lines.add(Component.translatable("vexi.only_kind"));
+        if (l.is(Finds.PLAYER)) lines.add(Component.translatable(g.source.where() == Finds.Where.FISHING ? "vexi.only_open_water" : "vexi.only_player"));
         if (l.is(Finds.SILK)) lines.add(Component.translatable(l.is(Finds.SHEARS) ? "vexi.only_silk_or_shears" : "vexi.only_silk"));
         else if (l.is(Finds.SHEARS)) lines.add(Component.translatable("vexi.only_shears"));
         if (l.is(Finds.TOOL)) lines.add(Component.translatable("vexi.only_tool"));
         if (l.is(Finds.GROWN)) lines.add(Component.translatable("vexi.only_grown"));
         if (l.is(Finds.STATE)) lines.add(Component.translatable("vexi.only_state"));
+        if (!l.biomes().isEmpty()) lines.add(places(l.biomes()));
         if (l.levels().size() > 1) levels(g, unsure, lines, rows);
         Component note = !unsure && plain.low() == 0 && l.any() < 1 ? Component.translatable("vexi.at_least_one", percent(l.any())) : null;
-        return Page.flow(List.of(in), List.of(Slot.item(Slot.Role.OUT, l.item()).marked(mark, note)), 0, lines).with(new Page.From(Component.translatable("vexi.dropped_by", name), name), unseen, rows);
+        return Page.flow(in, List.of(Slot.item(Slot.Role.OUT, l.item()).marked(mark, note)), 0, lines).with(new Page.From(title, name), unseen, rows);
+    }
+
+    /** A block whose item is something else, as wheat's is its seeds: it stands there as it grows. */
+    public record Plant(Block block) implements Stuff {
+        @Override
+        public Identifier id() {
+            return BuiltInRegistries.BLOCK.getKey(block).withPrefix("block/");
+        }
+
+        @Override
+        public Component name() {
+            return block.getName();
+        }
+
+        @Override
+        public Icon icon() {
+            return new Icon.OfBlock(block);
+        }
+
+        @Override
+        public String unit() {
+            return "";
+        }
+    }
+
+    /** An item that is the block in the hand has the block's name; seeds, carrots and nether wart have their own. */
+    static boolean isPlant(Block block) {
+        return !block.asItem().getDescriptionId().equals(block.getDescriptionId());
+    }
+
+    /** A mob stands there as its egg, which finds what it drops. */
+    private static void egg(EntityType<?> type, List<Slot> in, List<Slot> unseen) {
+        ItemStack egg = SpawnEggItem.byId(type).map(ItemStack::new).orElse(ItemStack.EMPTY);
+        in.add(Slot.item(Slot.Role.SHOWN, egg));
+        unseen.add(Slot.item(Slot.Role.IN, egg));
+    }
+
+    private static final Identifier BARTER = Identifier.withDefaultNamespace("gameplay/piglin_bartering");
+
+    /** Who gives what a table holds, with which tool, and when it is by itself. */
+    private record Giver(@Nullable EntityType<?> type, Component name, @Nullable Item tool, @Nullable Component when) {
+        /** Mods have such tables for other things too: rewards, what falls into a machine. */
+        boolean known() {
+            return type != null || tool != null;
+        }
+    }
+
+    /** The game only says it by the tables' names: "shearing/sheep/white", "brush/armadillo", "gameplay/chicken_lay". */
+    private static Giver giver(Identifier table) {
+        String[] parts = table.getPath().split("/");
+        String last = parts[parts.length - 1];
+        if (parts.length > 2 && parts[1].equals("hero_of_the_village")) {
+            String job = last.replaceAll("_gifts?$", "");
+            Component name = job.equals("baby") ? Component.translatable("vexi.baby_villager") : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(table.withPath(job)).map(VillagerProfession::name).orElse(net.minecraft.world.entity.EntityTypes.VILLAGER.getDescription());
+            return new Giver(net.minecraft.world.entity.EntityTypes.VILLAGER, name, null, Component.translatable("vexi.gift.raid"));
+        }
+        Item tool = parts[0].equals("shearing") ? Items.SHEARS : parts[0].equals("brush") ? Items.BRUSH : null;
+        String name = parts.length > 1 ? parts[1] : last;
+        for (String mob = name; ; mob = mob.substring(0, mob.lastIndexOf('_'))) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getOptional(table.withPath(mob));
+            if (type.isPresent()) return new Giver(type.get(), type.get().getDescription(), tool, !table.getNamespace().equals("minecraft") || !GIFTS.contains(last) ? null : Component.translatable("vexi.gift." + last));
+            if (mob.lastIndexOf('_') <= 0) return new Giver(null, Component.literal(words(name)), tool, null);
+        }
+    }
+
+    private static final Set<String> GIFTS = Set.of("chicken_lay", "armadillo_shed", "cat_morning_gift", "sniffer_digging", "panda_sneeze", "turtle_grow");
+
+    /** Ours for the game's tables, else the last word of the table's own name. */
+    private static Component part(String key, Identifier table) {
+        String last = table.getPath().substring(table.getPath().lastIndexOf('/') + 1);
+        return table.getNamespace().equals("minecraft") ? Component.translatableWithFallback(key + last, words(last)) : Component.literal(words(last));
+    }
+
+    /** The sand or gravel these lie in; another mod only says it if the name does. */
+    private static List<ItemStack> suspicious(Identifier table) {
+        ItemStack sand = new ItemStack(Items.SUSPICIOUS_SAND), gravel = new ItemStack(Items.SUSPICIOUS_GRAVEL);
+        String path = table.getPath();
+        if (!table.getNamespace().equals("minecraft")) return path.contains("gravel") ? List.of(gravel) : path.contains("sand") ? List.of(sand) : List.of(sand, gravel);
+        return path.contains("desert") || path.endsWith("_warm") ? List.of(sand) : path.contains("trail_ruins") || path.endsWith("_cold") ? List.of(gravel) : List.of(sand, gravel);
+    }
+
+    // ---- trades ----
+
+    /** A trade with the levels that offer it alike, and all that this villager trades. */
+    private record Offer(List<Finds.Trade> levels, List<Finds.Trade> all) {
+        Finds.Trade trade() {
+            return levels.getFirst();
+        }
+    }
+
+    private static List<Offer> offers(List<Finds.Trade> trades) {
+        Map<Identifier, List<Finds.Trade>> by = new LinkedHashMap<>();
+        for (Finds.Trade t : trades) by.computeIfAbsent(t.who(), w -> new ArrayList<>()).add(t);
+        List<Offer> offers = new ArrayList<>();
+        for (List<Finds.Trade> all : by.values()) {
+            int from = offers.size();
+            for (Finds.Trade t : all) {
+                Offer same = null;
+                for (int i = from; i < offers.size() && same == null; i++) if (alike(offers.get(i).trade(), t) && offers.get(i).levels.getLast().level() < t.level()) same = offers.get(i);
+                if (same != null) same.levels.add(t);
+                else offers.add(new Offer(new ArrayList<>(List.of(t)), all));
+            }
+        }
+        return offers;
+    }
+
+    private static boolean alike(Finds.Trade a, Finds.Trade b) {
+        if (a.wants().size() != b.wants().size() || a.low() != b.low() || a.high() != b.high() || a.with() != b.with() || a.uses() != b.uses() || !a.origins().equals(b.origins()) || !ItemStack.matches(a.gives(), b.gives())) return false;
+        for (int i = 0; i < a.wants().size(); i++) if (!ItemStack.matches(a.wants().get(i), b.wants().get(i))) return false;
+        return true;
+    }
+
+    private static boolean wanders(Finds.Trade t) {
+        return t.level() == 0;
+    }
+
+    private static Component trader(Finds.Trade t) {
+        return wanders(t) ? net.minecraft.world.entity.EntityTypes.WANDERING_TRADER.getDescription() : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(t.who()).map(VillagerProfession::name).orElse(Component.literal(words(t.who().getPath())));
+    }
+
+    private static Component level(Finds.Trade t) {
+        return Component.translatable("merchant.level." + t.level());
+    }
+
+    private static List<Slot> wants(Finds.Trade t) {
+        List<Slot> in = new ArrayList<>();
+        for (int i = 0; i < t.wants().size(); i++) {
+            ItemStack s = t.wants().get(i);
+            in.add(i == 0 && t.low() != t.high() ? Slot.item(Slot.Role.IN, s.copyWithCount(1)).marked(Component.literal(t.low() + "-" + t.high()), null) : Slot.item(Slot.Role.IN, s));
+        }
+        return in;
+    }
+
+    /** How many of these villagers offer it: "67%", "50-67%" if that hangs on where they are from, or null if it is not known. */
+    private static @Nullable String offered(Finds.Trade t) {
+        return t.to() <= 0 ? null : range(t.from(), t.to());
+    }
+
+    private static String range(float least, float most) {
+        String from = percent(least), to = percent(most);
+        return from.equals(to) ? to : from.replace("%", "") + "-" + to;
+    }
+
+    /** What is not certain about what is given, and who only offers it. */
+    private static List<Component> notes(Finds.Trade t) {
+        List<Component> lines = new ArrayList<>();
+        if ((t.with() & Finds.Trade.ENCHANTED) != 0) lines.add(Component.translatable("vexi.trade.enchanted"));
+        if ((t.with() & Finds.Trade.RANDOM) != 0) lines.add(Component.translatable("vexi.trade.random"));
+        if (!t.origins().isEmpty()) lines.add(Component.translatable("vexi.trade.only_from", joined(t.origins().stream()
+                .map(o -> o.getNamespace().equals("minecraft") ? biome(o.getPath().equals("snow") ? o.withPath("snowy_plains") : o) : Component.literal(words(o.getPath()))).toList())));
+        return lines;
+    }
+
+    private static Page trade(Offer o) {
+        Finds.Trade t = o.trade();
+        Component who = trader(t);
+        List<Component> lines = notes(t);
+        if (t.uses() > 0) lines.add(Component.translatable(wanders(t) ? "vexi.trade.once" : "vexi.trade.restocks", t.uses()));
+        List<Page.Row> rows = new ArrayList<>();
+        String some = offered(t);
+        if (o.levels.size() > 1) {
+            lines.add(Component.translatable("vexi.trade.how_many"));
+            for (Finds.Trade l : o.levels) rows.add(new Page.Row(level(l), null, Component.literal(offered(l) == null ? "?" : offered(l)), List.of()));
+        } else if (!wanders(t)) lines.add(some == null ? level(t) : Component.translatable("vexi.trade.offered_at", level(t), some));
+        else if (some != null) lines.add(Component.translatable("vexi.trade.offered", some));
+        List<Slot> unseen = new ArrayList<>();
+        egg(wanders(t) ? net.minecraft.world.entity.EntityTypes.WANDERING_TRADER : net.minecraft.world.entity.EntityTypes.VILLAGER, new ArrayList<>(), unseen);   // the egg finds all they offer
+        return Page.flow(wants(t), List.of(Slot.item(Slot.Role.OUT, t.gives())), 0, lines).with(new Page.From(who, who), unseen, rows);
+    }
+
+    /** The block a villager works at, which makes it one of these; none for the wandering trader. */
+    public static ItemStack job(@Nullable Object recipe) {
+        if (!(recipe instanceof Offer o)) return ItemStack.EMPTY;
+        VillagerProfession job = wanders(o.trade()) ? null : BuiltInRegistries.VILLAGER_PROFESSION.getOptional(o.trade().who()).orElse(null);
+        if (job == null) return ItemStack.EMPTY;
+        return BuiltInRegistries.POINT_OF_INTEREST_TYPE.listElements().filter(job.heldJobSite()).flatMap(p -> p.value().matchingStates().stream()).map(BlockBehaviour.BlockStateBase::getBlock).distinct()
+                .filter(b -> b.asItem() != Items.AIR).min(Comparator.comparingInt(BuiltInRegistries.BLOCK::getId)).map(ItemStack::new).orElse(ItemStack.EMPTY);
     }
 
     /** What Fortune or Looting does: a table if the chances change, a line if there are only more. */
     private static void levels(Given g, boolean unsure, List<Component> lines, List<Page.Row> rows) {
-        Component enchantment = Component.translatable(g.source.where() == Finds.Where.MOB ? "enchantment.minecraft.looting" : "enchantment.minecraft.fortune");
+        Component enchantment = Component.translatable(switch (g.source.where()) {
+            case MOB -> "enchantment.minecraft.looting";
+            case FISHING -> "enchantment.minecraft.luck_of_the_sea";
+            default -> "enchantment.minecraft.fortune";
+        });
         List<Finds.Level> l = g.loot.levels();
         boolean chances = !unsure && l.stream().anyMatch(x -> !percent(x.chance()).equals(percent(l.getFirst().chance()))), counts = l.stream().anyMatch(x -> x.high() != l.getFirst().high() || x.low() != l.getFirst().low());
         int more = l.get(1).high() - l.getFirst().high();
@@ -220,21 +457,94 @@ public final class FindKinds {
                 new Page.From(Component.translatable("vexi.in_chests"), name), List.of(Slot.item(Slot.Role.OUT, g.loot.item())));
     }
 
-    /** One thing in a chest. count: null for one, chance: "?" if it is not known, note: a line for its tooltip. */
-    public record Thing(ItemStack item, @Nullable String count, String chance, @Nullable Component note) {}
+    /** A line of such a list. */
+    public sealed interface Line permits Head, Thing, Deal {}
 
-    /** All that can lie in one chest, the likeliest first. */
-    public record Inside(Identifier id, Component name, List<Thing> things) {}
+    /** A word over the lines below it. */
+    public record Head(Component text) implements Line {}
 
-    /** What else lies in the chest this recipe is about, or null if it is about something else. */
+    /** One thing that is given. count: null for one, chance: "?" if it is not known, note: a line for its tooltip. */
+    public record Thing(ItemStack item, @Nullable String count, String chance, @Nullable Component note) implements Line {}
+
+    /** One trade: the thing and what it costs, or (gain) what is paid for it. tip: more about it. */
+    public record Deal(Slot item, Component name, List<Price> price, boolean gain, List<Component> tip) implements Line {}
+
+    /** count: null for one of what is no emerald. */
+    public record Price(@Nullable String count, ItemStack item) {}
+
+    /** All that one chest, mob, catch or villager gives, the likeliest first; trades by level. */
+    public record Inside(Identifier id, Component name, ItemStack icon, List<Line> lines) {
+        public List<Thing> things() {
+            return lines.stream().filter(l -> l instanceof Thing).map(l -> (Thing) l).toList();
+        }
+    }
+
+    /** Whether a click shows what else comes from the same place. What a block drops is found by the block itself. */
+    public static boolean opens(@Nullable Object recipe) {
+        return recipe instanceof Offer o ? o.all.size() > 1 : recipe instanceof Given g && (g.source.where() == Finds.Where.CHEST || g.source.where() != Finds.Where.BLOCK && g.source.loot().size() > 1);
+    }
+
+    /** All there is where this recipe's thing is from, or null if there is no such list. */
     public static @Nullable Inside inside(@Nullable Object recipe) {
-        if (!(recipe instanceof Given g) || g.source.where() != Finds.Where.CHEST) return null;
-        List<Thing> things = g.source.loot().stream().map(l -> new Given(g.source, l)).sorted(BEST).map(o -> {
-            boolean unsure = o.loot.is(Finds.UNSURE);
-            String count = count(o.loot.levels().getFirst());
-            return new Thing(o.loot.item(), count, unsure ? "?" : percent(o.chance()), unsure ? Component.translatable("vexi.sometimes") : count == null ? null : Component.translatable("vexi.in_a_stack", count));
-        }).toList();
-        return new Inside(g.source.id(), chest(g.source.id()), things);
+        if (!opens(recipe)) return null;
+        if (recipe instanceof Offer o) {
+            List<Line> lines = new ArrayList<>();
+            int level = 0;
+            for (Finds.Trade t : o.all) {
+                if (t.level() != level) lines.add(new Head(level(t)));
+                level = t.level();
+                lines.add(deal(t));
+            }
+            ItemStack job = job(o);
+            return new Inside(o.trade().who().withPrefix("trades/"), trader(o.trade()), job.isEmpty() ? new ItemStack(Items.EMERALD) : job, lines);
+        }
+        Given g = (Given) recipe;
+        boolean chest = g.source.where() == Finds.Where.CHEST;
+        List<Line> things = new ArrayList<>();
+        g.source.loot().stream().map(l -> new Given(g.source, l)).sorted(BEST).forEach(o -> things.add(thing(o, chest)));
+        if (chest) return new Inside(g.source.id(), chest(g.source.id()), new ItemStack(Items.CHEST), things);
+        Page page = drop(g);
+        List<ItemStack> from = page.slots().getFirst().items();
+        return new Inside(g.source.id(), page.extra().from().name(), from.isEmpty() ? new ItemStack(Items.ZOMBIE_HEAD) : from.getFirst(), things);
+    }
+
+    /** Nearly all trades have emeralds on one side: that is the price, the other side is the thing. */
+    private static Deal deal(Finds.Trade t) {
+        boolean gain = t.gives().is(Items.EMERALD);
+        List<Price> wants = new ArrayList<>();
+        for (int i = 0; i < t.wants().size(); i++) wants.add(price(t.wants().get(i), i == 0 ? t.low() : t.wants().get(i).getCount(), i == 0 ? t.high() : t.wants().get(i).getCount()));
+        ItemStack thing = gain ? t.wants().getFirst() : t.gives();
+        String count = gain ? wants.getFirst().count : thing.getCount() == 1 ? null : String.valueOf(thing.getCount());
+        MutableComponent name = Component.literal(count == null ? "" : count + " ").append(thing.getHoverName());
+        if (gain) for (Price also : wants.subList(1, wants.size())) name.append(" + ").append(said(also));
+        List<Price> price = gain ? List.of(price(t.gives(), t.gives().getCount(), t.gives().getCount())) : wants;
+        MutableComponent all = Component.literal(gain ? "+" : "");
+        for (Price p : price) all.append(p == price.getFirst() ? "" : " + ").append(said(p));
+        List<Component> tip = new ArrayList<>(List.of(all));
+        tip.addAll(notes(t));
+        String some = offered(t);
+        if (some != null) tip.add(Component.translatable("vexi.trade.offered", some));
+        if (t.uses() > 0) tip.add(Component.translatable(wanders(t) ? "vexi.trade.once" : "vexi.trade.restocks", t.uses()));
+        List<Component> notes = notes(t);
+        return new Deal(Slot.item(gain ? Slot.Role.IN : Slot.Role.OUT, thing.copyWithCount(1)).marked(null, notes.isEmpty() ? null : joined(notes)), name, price, gain, tip);
+    }
+
+    private static Price price(ItemStack item, int low, int high) {
+        return new Price(low != high ? low + "-" + high : low == 1 && !item.is(Items.EMERALD) ? null : String.valueOf(low), item);
+    }
+
+    private static Component said(Price p) {
+        return Component.literal(p.count == null ? "" : p.count + " ").append(p.item.getHoverName());
+    }
+
+    private static Thing thing(Given g, boolean chest) {
+        Finds.Loot l = g.loot;
+        Finds.Level plain = l.levels().getFirst();
+        if (l.is(Finds.UNSURE)) return new Thing(l.item(), count(plain), "?", Component.translatable("vexi.sometimes"));
+        if (chest) return new Thing(l.item(), count(plain), percent(g.chance()), count(plain) == null ? null : Component.translatable("vexi.in_a_stack", count(plain)));
+        Component note = !l.biomes().isEmpty() ? places(l.biomes()) : l.is(Finds.KIND) ? Component.translatable("vexi.only_kind") : l.is(Finds.PLAYER) ? Component.translatable(g.source.where() == Finds.Where.FISHING ? "vexi.only_open_water" : "vexi.only_player") : null;
+        // none at all counts as not given
+        return new Thing(l.item(), count(new Finds.Level(1, Math.max(1, plain.low()), plain.high())), percent(plain.low() == 0 ? l.any() : plain.chance()), note);
     }
 
     /** The game has no names for its chests: ours for some, else the words of the loot table's own name. */

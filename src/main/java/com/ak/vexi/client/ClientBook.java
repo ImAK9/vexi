@@ -8,6 +8,7 @@ import com.ak.vexi.api.Work;
 import com.ak.vexi.book.Abouts;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.book.Builds;
+import com.ak.vexi.book.ByHand;
 import com.ak.vexi.book.Fuels;
 import com.ak.vexi.book.GameKinds;
 import com.ak.vexi.book.Own;
@@ -142,7 +143,8 @@ public final class ClientBook {
         busy = true;
         CompletableFuture.supplyAsync(() -> {
             long from = System.nanoTime();
-            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, i -> found.burns().isEmpty() ? Fuels.usual(i, id -> file(files, id)) : found.burns().get(i), items));
+            List<Kind<?>> kinds = new ArrayList<>(GameKinds.addTo(event, context, i -> found.burns().isEmpty() ? Fuels.usual(i, id -> file(files, id)) : found.burns().get(i),
+                    i -> found.composts().isEmpty() ? ByHand.composts(i, id -> file(files, id.withPath(p -> "context_int_provider/" + p + ".json"))) : found.composts().getOrDefault(i, 0F), items));
             Builds.of(event.builds()).forEach(k -> kinds.add(event.finished(k)));
             FindKinds.of(found).forEach(k -> kinds.add(event.finished(k)));
             kinds.addAll(Abouts.of(event.abouts()));

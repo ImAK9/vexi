@@ -23,6 +23,17 @@ import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.joml.Matrix3x2f;
@@ -364,8 +375,88 @@ final class Draw {
                 if (icon == null || !ItemStack.isSameItemSameComponents(icon.stack, like)) STUFF.put(stuff.id(), icon = new Icon(like));
                 icon.draw(g, x, y, now);
             }
+            case Stuff.Icon.OfBlock(Block block) -> block(g, block, x, y);
             case Stuff.Icon.Texture(var texture, int colour) -> g.blit(GuiPipeline.TEXTURED, texture, x, y, 0, 0, 16, 16, 16, 16, colour);
         }
+    }
+
+    /** One side of a plant: a part of its texture in pixels, u and v from the corner of the whole file. */
+    private record Side(net.minecraft.resources.Identifier file, int fileW, int fileH, int u, int v, int w, int h, int colour) {}
+
+    private static final java.util.Map<Block, Side> SIDES = new java.util.IdentityHashMap<>();
+    /** The models the sides are from: others after a resource pack changed. */
+    private static @Nullable BlockStateModelSet models;
+
+    /** A plant seen from the side, as large as a slot. */
+    private static void block(GuiGraphicsExtractor g, Block block, int x, int y) {
+        Minecraft mc = Minecraft.getInstance();
+        BlockStateModelSet now = mc.getModelManager().getBlockStateModelSet();
+        if (models != now) {
+            models = now;
+            SIDES.clear();
+        }
+        try {
+            Side s = SIDES.computeIfAbsent(block, b -> side(mc, now, grown(b)));
+            int most = Math.max(s.w, s.h), w = Math.max(1, Math.round(16F * s.w / most)), h = Math.max(1, Math.round(16F * s.h / most));
+            g.blit(GuiPipeline.TEXTURED, s.file, x + (16 - w) / 2, y + 16 - h, s.u, s.v, w, h, s.w, s.h, s.fileW, s.fileH, s.colour);
+        } catch (RuntimeException | LinkageError e) {
+            broken(new ItemStack(block), e);
+        }
+    }
+
+    /** The largest upright picture in its model; a pack can make a crop two blocks high and keep other things in the same texture. */
+    private static Side side(Minecraft mc, BlockStateModelSet models, BlockState state) {
+        List<BlockStateModelPart> parts = new ArrayList<>();
+        models.get(state).collectParts(RandomSource.create(0), parts);
+        Side best = null;
+        for (BlockStateModelPart part : parts) for (int d = -1; d < 6; d++) for (BakedQuad q : part.getQuads(d < 0 ? null : Direction.values()[d])) {
+            if (q.direction().getAxis().isVertical()) continue;
+            float u0 = 1, u1 = 0, v0 = 1, v1 = 0;
+            for (int i = 0; i < 4; i++) {
+                float u = UVPair.unpackU(q.packedUV(i)), v = UVPair.unpackV(q.packedUV(i));
+                u0 = Math.min(u0, u);
+                u1 = Math.max(u1, u);
+                v0 = Math.min(v0, v);
+                v1 = Math.max(v1, v);
+            }
+            Side s = side(mc, state, q.materialInfo().sprite(), q.materialInfo().tintIndex(), u0, u1, v0, v1);
+            if (s.w > 0 && s.h > 0 && (best == null || s.w * s.h > best.w * best.h)) best = s;
+        }
+        if (best != null) return best;
+        TextureAtlasSprite sprite = models.getParticleMaterial(state).sprite();
+        return side(mc, state, sprite, 0, sprite.getU0(), sprite.getU1(), sprite.getV0(), sprite.getV1());
+    }
+
+    private static Side side(Minecraft mc, BlockState state, TextureAtlasSprite sprite, int tint, float u0, float u1, float v0, float v1) {
+        int fileW = Math.round(sprite.contents().width() / (sprite.getU1() - sprite.getU0())), fileH = Math.round(sprite.contents().height() / (sprite.getV1() - sprite.getV0())), u = Math.round(u0 * fileW), v = Math.round(v0 * fileH);
+        var colour = tint < 0 ? null : mc.getBlockColors().getTintSource(state, tint);
+        int w = Math.round(u1 * fileW) - u, h = Math.round(v1 * fileH) - v, left = u - Math.round(sprite.getU0() * fileW), top = v - Math.round(sprite.getV0() * fileH);
+        if (w > 16 || h > 16) {   // empty edges would only make it small
+            while (h > 1 && empty(sprite, left, top, w, 1)) {
+                top++;
+                v++;
+                h--;
+            }
+            while (h > 1 && empty(sprite, left, top + h - 1, w, 1)) h--;
+            while (w > 1 && empty(sprite, left, top, 1, h)) {
+                left++;
+                u++;
+                w--;
+            }
+            while (w > 1 && empty(sprite, left + w - 1, top, 1, h)) w--;
+        }
+        return new Side(sprite.atlasLocation(), fileW, fileH, u, v, w, h, colour == null ? WHITE : 0xFF000000 | colour.color(state));
+    }
+
+    private static boolean empty(TextureAtlasSprite sprite, int x, int y, int w, int h) {
+        for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) if (!sprite.contents().isTransparent(0, i, j)) return false;
+        return true;
+    }
+
+    private static BlockState grown(Block block) {
+        BlockState state = block.defaultBlockState();
+        for (var p : state.getProperties()) if (p instanceof IntegerProperty age && age.getName().equals("age")) state = state.setValue(age, java.util.Collections.max(age.getPossibleValues()));
+        return state.hasProperty(BlockStateProperties.BERRIES) ? state.setValue(BlockStateProperties.BERRIES, true) : state;
     }
 
     /** What a mod draws on its page. x and y: the page's corner. */
@@ -385,6 +476,13 @@ final class Draw {
                 if (n > 0) image(g, i, x, y, way == Page.Part.Way.LEFT ? all - n : 0, way == Page.Part.Way.UP ? all - n : 0, across ? n : i.w(), across ? i.h() : n);
             }
             case Page.Part.Cell c -> slot(g, x + c.x(), y + c.y(), 18);
+            case Page.Part.Item i -> {
+                g.pose().pushMatrix();
+                g.pose().translate(x + i.x(), y + i.y());
+                g.pose().scale(i.size() / 16F);
+                new Icon(i.item()).draw(g, 0, 0, now);
+                g.pose().popMatrix();
+            }
             case Page.Part.Hover h -> {}
         }
     }

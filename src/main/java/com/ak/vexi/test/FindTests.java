@@ -267,7 +267,7 @@ final class FindTests {
 
     static void pages(GameTestHelper h) {
         Book b = book(h);
-        same(h, b.kinds().stream().map(k -> k.id().getPath()).toList(), List.of("ores", "blocks", "mobs", "chests"), "kinds");
+        same(h, b.kinds().stream().map(k -> k.id().getPath()).toList(), List.of("ores", "blocks", "mobs", "gifts", "fishing", "trades", "barter", "brushing", "chests"), "kinds");
         check(h, b.kinds().stream().allMatch(k -> FindKinds.isPlace(k.id())), "a kind counts as a recipe");
         same(h, java.util.stream.Stream.of("vexi:build", "minecraft:crafting", "jeresources:worldgen", "jeresources:enchantment", "jei_biome:biome_blocks", "twilightforest:ores").filter(t -> FindKinds.isPlace(net.minecraft.resources.Identifier.parse(t))).toList(), List.of("jeresources:worldgen", "jei_biome:biome_blocks"), "other tabs");
         same(h, java.util.stream.Stream.of("minecraft:tag_recipes/block", "jeresources:worldgen", "minecraft:crafting").sorted(java.util.Comparator.comparingInt(t -> FindKinds.rank(net.minecraft.resources.Identifier.parse(t)))).toList(), List.of("minecraft:crafting", "jeresources:worldgen", "minecraft:tag_recipes/block"), "the order of the tabs");
@@ -276,7 +276,7 @@ final class FindTests {
             check(h, p != null && p.extra().from() != null, "a page says not where it is from");
             check(h, p.width() <= 174 && p.height() <= 90, "a page is " + p.width() + " by " + p.height());
         }
-        same(h, b.kinds().stream().map(k -> k.icon().getItem()).toList(), List.of(Items.GRASS_BLOCK, Items.IRON_PICKAXE, Items.ZOMBIE_HEAD, Items.CHEST), "the tabs");
+        same(h, b.kinds().stream().map(k -> k.icon().getItem()).toList(), List.of(Items.GRASS_BLOCK, Items.IRON_PICKAXE, Items.ZOMBIE_HEAD, Items.SHEARS, Items.FISHING_ROD, Items.EMERALD, Items.GOLD_INGOT, Items.BRUSH, Items.CHEST), "the tabs");
         List<Page> ingot = pages(h, Items.IRON_INGOT, "chests");
         check(h, ingot.size() > 15, "few chests with iron");
         same(h, ingot.getFirst().extra().rows().getFirst().name().getString(), "Buried Treasure", "the best chest for iron");
@@ -290,6 +290,37 @@ final class FindTests {
         same(h, rod.lines().stream().map(net.minecraft.network.chat.Component::getString).toList(), List.of("Only if a player kills it", "Looting: up to 1 more a level"), "about a blaze rod");
         Page flint = pages(h, Items.FLINT, "blocks").getFirst();
         same(h, flint.extra().rows().stream().map(r -> r.name().getString() + " " + r.value().getString()).toList(), List.of("Fortune I 14%", "Fortune II 25%", "Fortune III 100%"), "flint with Fortune");
+        same(h, page(h, Items.NAME_TAG, "fishing"), "Treasure: 0.8% | Only in open water | Luck of the Sea I 1.2%, Luck of the Sea II 1.5%, Luck of the Sea III 1.9%", "a name tag");
+        same(h, page(h, Items.ENDER_PEARL, "barter"), "Piglin: 2-4 | 2.1% chance | ", "an ender pearl");
+        same(h, java.util.stream.IntStream.range(0, b.size()).mapToObj(b::page).flatMap(p -> p.slots().stream()).filter(s -> s.stuff() != null).map(s -> s.stuff().id().getPath().substring(6)).distinct().sorted().toList(), List.of("beetroots", "carrots", "cave_vines", "nether_wart", "pitcher_crop", "potatoes", "sweet_berry_bush", "wheat"), "blocks that are drawn as they grow");
+        Page wheat = pages(h, Items.WHEAT, "blocks").getFirst();
+        same(h, wheat.slots().getFirst().stuff().name().getString(), "Wheat Crops", "what wheat is from");
+        same(h, b.using(com.ak.vexi.api.Ask.of(wheat.slots().getFirst().stuff())).size(), 2, "what wheat crops drop");
+        check(h, b.using(com.ak.vexi.api.Ask.of(Items.WHEAT_SEEDS)).size() >= 2, "seeds do not find what they grow into");
+        same(h, page(h, Items.WOOL.white(), "gifts"), "Sheep: 1-3 |  | ", "white wool");
+        same(h, pages(h, Items.EGG, "gifts").getFirst().lines().stream().map(net.minecraft.network.chat.Component::getString).toList(), List.of("Lays one now and then", "Depends on its kind"), "an egg");
+        same(h, page(h, Items.SLIME_BALL, "gifts"), "Panda: 0.1% | When a baby sneezes | ", "a panda's slime");
+        same(h, page(h, Items.ARCHER_POTTERY_SHERD, "brushing").replaceAll(":.*", ""), "Desert Pyramid", "where an archer's sherd is");
+        same(h, page(h, Items.PUMPKIN_SEEDS, "blocks").contains("Only with shears"), true, "pumpkin seeds from a pumpkin");
+        check(h, pages(h, Items.HONEYCOMB, "blocks").stream().anyMatch(p -> p.extra().from().name().getString().equals("Bee Nest")), "no honeycomb in a nest");
+        same(h, page(h, Items.BAMBOO, "fishing"), "Junk: 0.9% | Only in jungles | Luck of the Sea I 0.7%, Luck of the Sea II 0.6%, Luck of the Sea III 0.4%", "bamboo");
+        FindKinds.Inside junk = list(b, "gameplay/fishing/junk"), piglin = list(b, "gameplay/piglin_bartering"), librarian = list(b, "trades/librarian");
+        same(h, junk.things().getFirst().item().getItem() + " " + junk.things().getFirst().chance(), "minecraft:lily_pad 1.7%", "the likeliest junk");
+        check(h, junk.things().stream().noneMatch(t -> t.chance().equals("?")), "junk nobody knows the chance of");
+        same(h, junk.things().stream().filter(t -> t.item().is(Items.BAMBOO)).map(t -> t.note().getString()).toList(), List.of("Only in jungles"), "bamboo in the list");
+        same(h, piglin.things().stream().filter(t -> t.item().is(Items.CRYING_OBSIDIAN)).map(t -> t.count() + " " + t.chance()).toList(), List.of("1-3 8.5%"), "crying obsidian from a piglin");
+        same(h, librarian.icon().getItem(), Items.LECTERN, "a librarian's block");
+        same(h, librarian.lines().stream().filter(l -> l instanceof FindKinds.Head).map(l -> ((FindKinds.Head) l).text().getString()).toList(), List.of("Novice", "Apprentice", "Journeyman", "Expert", "Master"), "a librarian's levels");
+        same(h, librarian.lines().stream().filter(l -> l instanceof FindKinds.Deal d && (d.item().items().getFirst().is(Items.PAPER) || d.item().items().getFirst().is(Items.BOOKSHELF))).map(l -> ((FindKinds.Deal) l).name().getString() + ": " + ((FindKinds.Deal) l).tip().stream().map(net.minecraft.network.chat.Component::getString).toList()).toList(),
+                List.of("24 Paper: [+1 Emerald, 67% of them offer it, Restocks after 16 trades]", "Bookshelf: [9 Emerald, 67% of them offer it, Restocks after 12 trades]"), "a librarian's prices");
+        Page book = pages(h, Items.ENCHANTED_BOOK, "trades").stream().filter(p -> p.extra().from().name().getString().equals("Librarian")).findFirst().orElseThrow();
+        same(h, book.lines().stream().map(net.minecraft.network.chat.Component::getString).filter(l -> !l.startsWith("Only from")).toList(), List.of("With a random enchantment", "Restocks after 12 trades", "How many of them offer it:"), "about a librarian's book");   // the tests' world has the game's trial trades, by biome
+        check(h, book.extra().rows().size() > 1 && book.extra().rows().getFirst().name().getString().equals("Novice") && book.extra().rows().stream().allMatch(r -> r.value().getString().endsWith("%")), "which librarians sell books: " + book.extra().rows());
+        same(h, pages(h, Items.BOOKSHELF, "trades").getFirst().lines().stream().map(net.minecraft.network.chat.Component::getString).toList(), List.of("Restocks after 12 trades", "Novice: 67% of them offer it"), "about a librarian's bookshelf");
+        for (var job : BuiltInRegistries.VILLAGER_PROFESSION.keySet()) if (!List.of("none", "nitwit").contains(job.getPath())) check(h, !list(b, "trades/" + job.getPath()).icon().is(Items.EMERALD), "no block for a " + job);
+        check(h, list(b, "zombie") != null && list(b, "trades/wandering_trader").lines().stream().allMatch(l -> l instanceof FindKinds.Deal), "lists of a zombie and the wandering trader");
+        for (int i = 0; i < b.size(); i++) check(h, FindKinds.opens(b.recipe(i)) == (FindKinds.inside(b.recipe(i)) != null), "a name that opens nothing");
+        check(h, b.uses(Ask.of(new ItemStack(Items.VILLAGER_SPAWN_EGG))).stream().anyMatch(t -> t.kind().id().getPath().equals("trades") && t.recipes().length > 200), "a villager's egg finds few trades");
         // the other way round: what does a blaze give, what comes of gravel
         check(h, !b.uses(Ask.of(new ItemStack(Items.BLAZE_SPAWN_EGG))).isEmpty(), "a blaze's egg finds no drops");
         check(h, !b.uses(Ask.of(new ItemStack(Items.GRAVEL))).isEmpty(), "gravel finds no flint");
