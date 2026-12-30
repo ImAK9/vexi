@@ -230,6 +230,8 @@
   "vexi.count_one": "Receptury: 1",
   "vexi.page": "Strona %s z %s",
   "vexi.fuel": "Paliwo",
+  "vexi.stripping": "Korowanie",
+  "vexi.any_axe": "Dowolna siekiera",
   "vexi.burns": "Pali się %s s, przetapia: %s",
   "vexi.experience": "Doświadczenie: %s",
   "vexi.sponge_bucket": "Wiadro w miejscu na paliwo napełnia się wodą",

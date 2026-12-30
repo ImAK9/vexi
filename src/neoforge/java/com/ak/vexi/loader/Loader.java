@@ -1,9 +1,13 @@
 package com.ak.vexi.loader;
 
+import com.google.gson.JsonObject;
 import java.util.List;
 import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.BlockTransformer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
@@ -13,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.DataMapHooks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -100,5 +105,24 @@ public final class Loader {
     /** These recipes, sorted as the game does it. */
     public static RecipeMap map(java.util.Collection<RecipeHolder<?>> recipes) {
         return RecipeMap.createClient(List.copyOf(recipes));
+    }
+
+    /** What a tool does to blocks: what its file says and what mods add. */
+    public static Iterable<BlockTransformer.BlockTransformData> changes(Holder<BlockTransformer> tool) {
+        return DataMapHooks.getAllTransformers(tool);
+    }
+
+    /** What mods add to loot tables while they are rolled, as their files say it. */
+    public static List<JsonObject> lootChanges(MinecraftServer server) {
+        List<JsonObject> all = new ArrayList<>();
+        var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        for (IGlobalLootModifier m : server.getServerResources().managers().getListener(NeoForgeReloadListeners.LOOT_MODIFIERS_KEY).getSortedModifiers()) {
+            try {
+                if (IGlobalLootModifier.DIRECT_CODEC.encodeStart(ops, m).getOrThrow() instanceof JsonObject o) all.add(o);
+            } catch (RuntimeException | LinkageError e) {
+                // it can only be read, not written
+            }
+        }
+        return all;
     }
 }
