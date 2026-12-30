@@ -161,7 +161,7 @@ public final class Ways {
     public static List<Work> ask(Work.Worker worker, ResourceLocation kind, Object recipe, Page page) {
         try {
             List<Work> all = worker.of(recipe, page);
-            return all == null ? List.of() : all.stream().sorted(Comparator.comparingInt(Work::tier)).toList();
+            return all == null ? List.of() : all.stream().filter(w -> Double.isFinite(w.ticks()) && Double.isFinite(w.energy())).sorted(Comparator.comparingInt(Work::tier)).toList();
         } catch (RuntimeException | LinkageError e) {
             if (SILENT.add(kind)) Viewer.LOG.warn("The machines of {} can not say how fast they are", kind, e);
             return List.of();

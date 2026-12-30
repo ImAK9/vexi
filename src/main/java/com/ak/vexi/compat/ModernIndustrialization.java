@@ -102,6 +102,13 @@ public final class ModernIndustrialization {
         return Class.forName(name, true, ModernIndustrialization.class.getClassLoader());
     }
 
+    /** A number that has to be there: without it no machine is better than a wrong one. */
+    private static long number(Object of, String name) {
+        double n = Look.number(of, name);
+        if (Double.isNaN(n)) throw new IllegalStateException(of.getClass().getName() + " has no number " + name);
+        return (long) n;
+    }
+
     public static void addTo(Machines.Files to) {
         if (!Loader.has(MOD)) return;
         try {
@@ -130,13 +137,23 @@ public final class ModernIndustrialization {
         private final Rules rules;
 
         Mod() throws ReflectiveOperationException {
-            Method extra = upgrade.getMethod("getExtraEu", ItemLike.class);
             Map<Item, Long> found = new LinkedHashMap<>();
-            for (Item i : BuiltInRegistries.ITEM) if (extra.invoke(null, i) instanceof Long n && n > 0) found.put(i, n);
+            try {
+                Method extra = upgrade.getMethod("getExtraEu", ItemLike.class);
+                for (Item i : BuiltInRegistries.ITEM) if (extra.invoke(null, i) instanceof Long n && n > 0) found.put(i, n);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                Viewer.LOG.warn("Modern Industrialization does not say what its upgrades do, the usual numbers are taken", e);
+                found.clear();
+            }
             if (found.isEmpty()) KNOWN.forEach((id, n) -> BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(MOD, id)).ifPresent(i -> found.put(i, n)));
             found.entrySet().stream().sorted(Map.Entry.comparingByValue()).forEach(e -> adds.put(e.getKey(), e.getValue()));
-            if (furnace.getField("tiers").get(null) instanceof List<?> all) for (Object t : all)
-                coils.add(new Coil((long) Look.number(t, "maxBaseEu"), Look.get(t, "getDisplayName") instanceof Component c ? c : Component.empty()));
+            try {
+                if (furnace.getField("tiers").get(null) instanceof List<?> all) for (Object t : all)
+                    coils.add(new Coil(number(t, "maxBaseEu"), Look.get(t, "getDisplayName") instanceof Component c ? c : Component.empty()));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                Viewer.LOG.warn("The coils of the electric blast furnace are not known", e);
+                coils.clear();
+            }
             coils.sort(Comparator.comparingLong(Coil::most));
             rules = rules();
         }
@@ -151,6 +168,8 @@ public final class ModernIndustrialization {
                 return new Rules(steady, Look.get(said, "useCasingMaxOverclockOverrides") == Boolean.TRUE ? casings(said) : 0);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 Viewer.LOG.warn("MI Tweaks' settings can not be read, factories are planned without them", e);
+                hulls.clear();
+                hatches.clear();
                 return Rules.NONE;
             }
         }
@@ -181,7 +200,7 @@ public final class ModernIndustrialization {
                     Object does = Look.get(parts, "getBehavior");
                     if (!(Look.get(does, "recipeType.getId") instanceof ResourceLocation type)) continue;
                     boolean steam = steamOne.isInstance(machine) || steamMany.isInstance(machine), multi = many.isInstance(machine);
-                    Machine m = new Machine(b.asItem(), null, (long) Look.number(does, "getBaseRecipeEu"), (long) Look.number(does, "getMaxRecipeEu"), steam, multi);
+                    Machine m = new Machine(b.asItem(), null, number(does, "getBaseRecipeEu"), number(does, "getMaxRecipeEu"), steam, multi);
                     all.computeIfAbsent(type, k -> new ArrayList<>()).add(m);
                     List<Upgrade> fit = fit(m, machine);
                     if (!fit.isEmpty()) to.fit(m.item, new Upgrade.Slots(0, fit));
@@ -201,7 +220,7 @@ public final class ModernIndustrialization {
             try {
                 if (furnace.getField("tiers").get(null) instanceof List<?> tiers) for (Object t : tiers)
                     if (Look.get(t, "coilBlockId") instanceof ResourceLocation coil) to.add(type.withPath("electric_blast_furnace_" + coil.getPath()), worker);
-            } catch (ReflectiveOperationException e) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 Viewer.LOG.warn("The coils of the electric blast furnace are not known", e);
             }
         }
