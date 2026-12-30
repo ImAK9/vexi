@@ -87,7 +87,8 @@ public final class FabricTests implements ModInitializer {
     private static void parts(GameTestHelper h) {
         var registries = h.getLevel().registryAccess();
         Finds finds = new Finds(List.of(), Stream.of(Items.STICK, Items.APPLE, Items.DIAMOND).map(i -> new Finds.Source(Finds.Where.CHEST, BuiltInRegistries.ITEM.getKey(i),
-                List.of(new Finds.Loot(new ItemStack(i), List.of(new Finds.Level(0.5F, 1, 3)), 0.5F, 0)))).toList());
+                List.of(new Finds.Loot(new ItemStack(i), List.of(new Finds.Level(0.5F, 1, 3)), 0.5F, 0, List.of())))).toList(),
+                List.of(new Finds.Trade(Finds.Trade.WANDERER, 0, List.of(new ItemStack(Items.EMERALD, 2)), 2, 5, new ItemStack(Items.FERN), 0.5F, 0.5F, 12, 0, List.of())));
         for (int size : new int[]{1, 7, 1 << 19}) {
             List<Parts> parts = Parts.cut(finds, registries, size);
             check(h, size > 7 ? parts.size() == 1 : parts.size() > 5, parts.size() + " parts of " + size);
@@ -96,6 +97,7 @@ public final class FabricTests implements ModInitializer {
                 Finds got = whole.add(part, registries);
                 same(h, got == null, part.left() > 0, "done with " + part.left() + " left");
                 if (got != null) same(h, got.sources().stream().map(s -> s.id() + " " + s.loot().getFirst().levels()).toList(), finds.sources().stream().map(s -> s.id() + " " + s.loot().getFirst().levels()).toList(), "what came");
+                if (got != null) same(h, got.trades().size() + " " + got.trades().getFirst().gives(), "1 1 minecraft:fern", "the trade that came");
             }
         }
     }

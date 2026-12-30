@@ -60,7 +60,7 @@ import java.util.Set;
  */
 final class RecipeScreen extends Screen {
     static final int WIDTH = 190;
-    private static final int TABS = 7, TAB = 26, MOST = 257, LEAST = 90, FOOT = 21, GAP = 15, HEAD = 19, NAMED = 32, PAGER = 13, SIDE = 4, PLUS = 21, FRAME = 5, AROUND = 12;   // the buttons beside a recipe with the room before them; HEAD: the line with the machine; NAMED: with the thing's name too; FRAME: from a recipe to the line around it; AROUND: above and below all of them, with that; MOST: three crafting recipes
+    private static final int TABS = 7, TAB = 26, MOST = 257, LEAST = 90, FOOT = 21, GAP = 15, HEAD = 19, NAMED = 32, PAGER = 13, SIDE = 4, PLUS = 21, FRAME = 5, AROUND = 12, NAME = 12;   // the buttons beside a recipe with the room before them; HEAD: the line with the machine; NAMED: with the thing's name too; FRAME: from a recipe to the line around it; AROUND: above and below all of them, with that; MOST: three crafting recipes
 
     private static final Ask NOTHING = new Ask(ItemStack.EMPTY, net.minecraft.world.level.material.Fluids.EMPTY);
 
@@ -281,7 +281,7 @@ final class RecipeScreen extends Screen {
     }
 
     /** One recipe on screen. icons: every choice of every slot. fixed: the choice that was asked for, -1 to go through them all. */
-    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way, Pace pace, int under, List<ItemStack> kept) {
+    private record Shown(Page page, Source.@Nullable Live live, List<Painter> painters, @Nullable Object recipe, int x, int y, Draw.Icon[][] icons, int[] fixed, List<FormattedCharSequence> lines, Filler.@Nullable Offer offer, @Nullable Way way, Pace pace, int under, List<ItemStack> kept, @Nullable Component name, Draw.@Nullable Icon job) {
         int plusX() {
             return x + page.width() + 8;
         }
@@ -296,7 +296,17 @@ final class RecipeScreen extends Screen {
         }
 
         Shown at(int x, int y) {
-            return new Shown(page, live, painters, recipe, x, y, icons, fixed, lines, offer, way, pace, under, kept);
+            return new Shown(page, live, painters, recipe, x, y, icons, fixed, lines, offer, way, pace, under, kept, name, job);
+        }
+
+        /** Whether a click on its name shows all there is. */
+        boolean opens() {
+            return name != null && FindKinds.opens(recipe);
+        }
+
+        /** Where its box starts: at the name over it, if it has one. */
+        int from() {
+            return y - (name == null ? 0 : NAME);
         }
 
         Painter.Shown painted(double mx, double my) {
@@ -358,7 +368,7 @@ final class RecipeScreen extends Screen {
     }
 
     static void open(Ask ask, boolean uses) {
-        if (!ask.isEmpty()) open(new Look(ask, null, null, uses));
+        if (!ask.isEmpty()) open(new Look(ask, null, null, uses || ask.stuff() instanceof FindKinds.Plant));   // nothing makes a plant, but it drops things
     }
 
     /** A recipe that is a favourite: the page it is on, or the thing's recipes if it is gone. */
@@ -534,6 +544,8 @@ final class RecipeScreen extends Screen {
             if (from == null) continue;
             String name = from.title().getString();
             mixed[i] = look.uses && tabs.get(i).kind != null && tabs.get(i).kind.id().equals(Builds.ID);   // what a block helps to build, not what it is built from
+            mixed[i] |= from.title() == from.name();   // a name alone does not say what is done there: the tab's own title stays
+            mixed[i] |= !look.uses && !page(recipes[0]).isListed() && FindKinds.opens(ClientBook.book().recipe(recipes[0]));   // the name is there to be clicked
             for (int r = 1; r < Math.min(recipes.length, 200) && !mixed[i]; r++) {
                 Page.From other = page(recipes[r]).extra().from();
                 mixed[i] = other == null || !other.title().getString().equals(name);
@@ -554,7 +566,7 @@ final class RecipeScreen extends Screen {
     private void size(List<Tab> tabs) {
         for (Tab t : tabs) if (t.count() > 0) widest = Math.max(widest, needs(t.page(0)));
         for (Tab t : tabs) {
-            if (!t.more.isEmpty()) higher(tall(t.page(t.own.length), lines(t.page(t.own.length), false)));
+            if (!t.more.isEmpty()) higher(tall(t.page(t.own.length), lines(t.page(t.own.length))));
             for (int r : t.own) higher(ClientBook.book().height(r) + t.under(ClientBook.book().height(r)) + (ClientBook.book().texts(r) == 0 ? 0 : 3 + ClientBook.book().texts(r) * line()));
         }
     }
@@ -581,7 +593,8 @@ final class RecipeScreen extends Screen {
 
     /** How wide the window must be for this page, with room for the buttons beside it. */
     private int needs(Page p) {
-        return p.width() + (p.isListed() ? 16 : 20 + PLUS);
+        boolean found = !p.slots().isEmpty() && p.slots().stream().allMatch(s -> s.role() == Slot.Role.OUT);   // nothing to make it of, so no buttons
+        return p.width() + (p.isListed() ? 16 : found ? 20 : 20 + PLUS);
     }
 
     /** A single recipe that is higher than usual. */
@@ -658,7 +671,7 @@ final class RecipeScreen extends Screen {
             Page p = tab.page(i);
             pages.add(p);
             lines.add(lines(p));
-            used += tall(p, lines.getLast()) + (i < tab.own.length ? tab.under(p.height()) : 0) + (i > look.first ? gap(p) : 0);
+            used += rise(p, mixed[look.tab]) + tall(p, lines.getLast()) + (i < tab.own.length ? tab.under(p.height()) : 0) + (i > look.first ? gap(p) : 0);
         }
         for (int n = 0; n < pages.size(); n++) {
             Filler.Offer offer = parent instanceof AbstractContainerScreen<?> c ? ViewerClient.offer(c, tab.kind, tab.key(look.first + n), tab.recipe(look.first + n)) : null;
@@ -683,6 +696,7 @@ final class RecipeScreen extends Screen {
         List<Shown> all = new ArrayList<>();
         for (int n = 0; n < pages.size(); n++) {
             Page p = pages.get(n);
+            y += rise(p, mixed[look.tab]);
             Shown one = show(tab, look.first + n, x, y, lines.get(n), offers.get(n), ways.get(n), kept(tab, look.first + n));
             if (one.live != null) one.live.place(x, y);
             all.add(one);
@@ -701,7 +715,8 @@ final class RecipeScreen extends Screen {
             fixed[s] = look.kind != null || look.topic != null || (slot.role() == Slot.Role.OUT) == look.uses ? -1 : asked(slot);
         }
         Object own = tab.own(i);
-        return new Shown(p, tab.recipe(i).live(), own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines, offer, way, tab.pace(i), own == null ? 0 : tab.under(p.height()), kept);
+        ItemStack job = FindKinds.job(own);
+        return new Shown(p, tab.recipe(i).live(), own == null ? List.of() : ViewerClient.painters(tab.kind.id()), own, x, y, icons, fixed, lines, offer, way, tab.pace(i), own == null ? 0 : tab.under(p.height()), kept, name(p, mixed[look.tab]), job.isEmpty() ? null : new Draw.Icon(job));
     }
 
     /** How high each recipe of a tab is with its texts, and what is between it and the one before. */
@@ -716,7 +731,7 @@ final class RecipeScreen extends Screen {
         for (int n = 0; n < own; n++) {
             int texts = book.texts(tab.own[n]);
             boolean look = mixed || texts > 0 && own <= 500;   // a text may take several lines; of very many, one is assumed
-            tab.high[n] = tab.under(book.height(tab.own[n])) + (look ? tall(page(tab.own[n]), lines(page(tab.own[n]), mixed)) : book.height(tab.own[n]) + (texts == 0 ? 0 : 3 + texts * line()));
+            tab.high[n] = tab.under(book.height(tab.own[n])) + (look ? rise(page(tab.own[n]), mixed) + tall(page(tab.own[n]), lines(page(tab.own[n]))) : book.height(tab.own[n]) + (texts == 0 ? 0 : 3 + texts * line()));
             tab.gap[n] = book.isListed(tab.own[n]) ? 1 : GAP;
             tab.empty = Math.min(tab.empty, book.empty(tab.own[n]));
         }
@@ -725,7 +740,7 @@ final class RecipeScreen extends Screen {
             boolean each = tab.recipe(i).live() == null && f.count() <= 500;   // another viewer's pages of one kind are all as high as the first
             for (int n = 0; n < f.count(); n++) {
                 Page p = tab.page(each ? i + n : i);
-                tab.high[i + n] = tall(p, lines(p, mixed));
+                tab.high[i + n] = rise(p, mixed) + tall(p, lines(p));
                 tab.gap[i + n] = gap(p);
                 tab.empty = Math.min(tab.empty, tab.recipe(i).live() == null ? Places.empty(p) : 0);
             }
@@ -751,18 +766,28 @@ final class RecipeScreen extends Screen {
     }
 
     private List<FormattedCharSequence> lines(Page p) {
-        return lines(p, mixed[look.tab]);
-    }
-
-    private List<FormattedCharSequence> lines(Page p, boolean mixed) {
         List<FormattedCharSequence> all = new ArrayList<>();
-        if (mixed && !p.isListed() && p.extra().from() != null) all.addAll(font.split(p.extra().from().name(), (int) ((widest - 24) / Draw.small())));
         for (Component c : p.lines()) all.addAll(font.split(c, (int) ((widest - 24) / Draw.small())));
         return all;
     }
 
+    /** The mob, block or dimension this recipe is about, written over it if each one of a tab has another. */
+    private static @Nullable Component name(Page p, boolean mixed) {
+        return mixed && !p.isListed() && p.extra().from() != null ? p.extra().from().name() : null;
+    }
+
+    /** The room that name takes. */
+    private static int rise(Page p, boolean mixed) {
+        return name(p, mixed) == null ? 0 : NAME;
+    }
+
     private static int line() {
         return (int) Math.ceil(9 * Draw.small()) + 1;
+    }
+
+    /** How much of a page its small table takes; the texts stand over it. */
+    private static int table(Page p) {
+        return p.isListed() || p.extra().rows().isEmpty() ? 0 : 7 + p.extra().rows().size() * Page.ROW;
     }
 
     private static int tall(Page p, List<FormattedCharSequence> lines) {
@@ -791,10 +816,12 @@ final class RecipeScreen extends Screen {
             int length = top + high - FOOT - first() - 2, bar = Math.max(12, length * length / (length + over)), at = first() + 1 + (length - bar) * slid / over;
             g.fill(left + wide - 6, at, left + wide - 4, at + bar, 0xFF8B8B8B);
         }
-        for (Shown s : shown) if (!s.page.isListed()) Draw.frame(g, left + 7, s.y - FRAME, wide - 14, tall(s.page, s.lines) + s.under + 2 * FRAME);
+        for (Shown s : shown) if (!s.page.isListed()) Draw.frame(g, left + 7, s.from() - FRAME, wide - 14, s.y - s.from() + tall(s.page, s.lines) + s.under + 2 * FRAME);
         for (int i = 0; i < shown.size(); i++) {
             if (shown.get(i).page.isListed() && (look.first + i) % 2 == 0) g.fill(shown.get(i).x, shown.get(i).y, shown.get(i).x + Page.LIST_W, shown.get(i).y + Page.LIST_ROW, Draw.STRIPE);
-            recipe(g, shown.get(i), px, py, now);
+            Shown s = shown.get(i);
+            if (s.name != null) name(g, s, px, py);
+            recipe(g, s, px, py, now);
         }
         if (over > 0) g.disableScissor();
         if (tabs.isEmpty() && look.both()) {
@@ -803,6 +830,33 @@ final class RecipeScreen extends Screen {
         }
         foot(g, mx, my);
         if (tabAt(mx, my) >= 0) Draw.tip(g, font, tabs.get(tabAt(mx, my)).title, mx, my);
+    }
+
+    /** Where a recipe's name begins and how wide it is, with the block of its job before it. */
+    private int[] nameAt(Shown s) {
+        int job = s.job == null ? 0 : 19, w = Math.min(font.width(plain(s.name)), wide - 24 - job);
+        return new int[]{left + (wide - w + job) / 2, w};
+    }
+
+    private boolean onName(Shown s, double mx, double my) {
+        if (!s.opens() || my < s.from() - 2 || my >= s.from() + 11) return false;
+        int[] at = nameAt(s);
+        return mx >= at[0] - 2 && mx < at[0] + at[1] + 2;
+    }
+
+    private boolean onJob(Shown s, double mx, double my) {
+        return s.job != null && over(mx, my, nameAt(s)[0] - 19, s.from() - 4, 16);
+    }
+
+    private void name(GuiGraphics g, Shown s, int mx, int my) {
+        int[] at = nameAt(s);
+        boolean on = onName(s, mx, my);
+        Draw.line(g, font, plain(s.name), at[0], s.from(), at[1], on ? 0xFF000000 : Draw.TEXT);
+        if (s.opens()) g.fill(at[0], s.from() + 9, at[0] + at[1], s.from() + 10, on ? 0xFF000000 : Draw.MID);
+        if (on && ViewerClient.OVERLAY.saved().hints) Draw.tip(g, font, Component.translatable("vexi.click_inside"), mx, my);
+        if (s.job == null) return;
+        s.job.draw(g, at[0] - 19, s.from() - 4, 0);
+        if (onJob(s, mx, my)) Draw.tip(g, font, Draw.tooltip(s.job.stack), mx, my);
     }
 
     /** Whether the server has no VEXI: then nobody says where things are found. */
@@ -959,7 +1013,7 @@ final class RecipeScreen extends Screen {
         paint(g, s, (painter, page) -> painter.over(g, page), mx, my);
         for (int i = 0; i < s.lines.size(); i++) {
             float w = font.width(s.lines.get(i)) * Draw.small();
-            Draw.smallText(g, font, s.lines.get(i), left + (wide - w) / 2, s.y + p.height() + s.under + 4 + i * line(), 0xFF6A6A6A, false);
+            Draw.smallText(g, font, s.lines.get(i), left + (wide - w) / 2, s.y + p.height() - table(p) + s.under + 4 + i * line(), 0xFF6A6A6A, false);
         }
         if (s.way != null) {
             boolean on = over(mx, my, s.plusX(), s.treeY(), 13);
@@ -1091,19 +1145,31 @@ final class RecipeScreen extends Screen {
         List<Page.Row> rows = p.extra().rows();
         if (p.isListed()) {
             Page.Row r = rows.getFirst();
+            boolean on = mx >= s.x && mx < s.x + p.width() && my >= s.y && my < s.y + p.height(), opens = on && FindKinds.opens(s.recipe);
+            if (opens) g.fill(s.x, s.y, s.x + p.width(), s.y + p.height(), Draw.HOVER);
             int right = s.x + p.width() - 4, count = right - 31;
             Component text = r.name();
             int room = count - (r.count() == null ? 0 : font.width(r.count()) + 4) - s.x - 4;
             Draw.line(g, font, text, s.x + 4, s.y + 4, room, Draw.TEXT);
             if (r.count() != null) g.drawString(font, r.count(), count - font.width(r.count()), s.y + 4, Draw.SOFT, false);
             g.drawString(font, r.value(), right - font.width(r.value()), s.y + 4, Draw.TEXT, false);
-            if (mx >= s.x && mx < s.x + p.width() && my >= s.y && my < s.y + p.height()) Draw.tip(g, font, r.tip(), mx, my);
+            if (on) {
+                List<Component> tip = new ArrayList<>(r.tip());
+                if (opens && ViewerClient.OVERLAY.saved().hints) tip.add(Component.translatable("vexi.click_inside").withStyle(ChatFormatting.GRAY));
+                Draw.tip(g, font, tip, mx, my);
+            }
             return;
         }
+        int names = 0, values = 0;
+        for (Page.Row r : rows) {
+            names = Math.max(names, font.width(r.name()));
+            values = Math.max(values, font.width(r.value()) + (r.count() == null ? 0 : 34 - font.width(r.value()) + font.width(r.count())));
+        }
+        int broad = Math.min(wide - 24, Math.max(102, names + 10 + values)), x = left + (wide - broad) / 2, right = x + broad;
         for (int i = 0; i < rows.size(); i++) {
             Page.Row r = rows.get(i);
-            int y = s.y + p.height() - (rows.size() - i) * Page.ROW + 2, x = left + 44, right = left + 146;
-            g.drawString(font, r.name(), x, y, Draw.SOFT, false);
+            int y = s.y + tall(p, s.lines) - (rows.size() - i) * Page.ROW + 2;
+            Draw.line(g, font, r.name(), x, y, broad - values - 4, Draw.SOFT);
             g.drawString(font, r.value(), right - font.width(r.value()), y, Draw.TEXT, false);
             if (r.count() != null) g.drawString(font, r.count(), right - 34 - font.width(r.count()), y, Draw.SOFT, false);
         }
@@ -1258,6 +1324,7 @@ final class RecipeScreen extends Screen {
                 Draw.Icon item = choice(s, i, now);
                 return Ask.of(slot, item == null ? ItemStack.EMPTY : item.stack);
             }
+        if (seen(my)) for (Shown s : shown) if (onJob(s, mx, my)) return Ask.of(s.job.stack);
         Source.Live live = liveAt(mx, my);
         if (live != null) return live.under(mx, my);
         int machine = mx < left ? side.at(mx - left + side.width(), my - top - SIDE) : -1;
@@ -1323,6 +1390,11 @@ final class RecipeScreen extends Screen {
             return true;
         }
         if (seen(my)) for (Shown s : shown) if (s.on(mx, my) && under(mx, my) == null && painted(s, mx, my, e.button())) return true;
+        if (seen(my) && e.button() == 0) for (Shown s : shown) if ((s.page.isListed() ? s.on(mx, my) : onName(s, mx, my)) && FindKinds.inside(s.recipe) instanceof FindKinds.Inside all) {
+            click();
+            open(Inside.topic(all, font, Math.max(54, Math.min(MOST, height - 56) - HEAD - FOOT - AROUND - PAGER)), false);
+            return true;
+        }
         Ask under = under(mx, my);
         if (under != null && !under.isEmpty() && (e.button() == 0 || e.button() == 1)) {
             open(under, e.button() == 1);

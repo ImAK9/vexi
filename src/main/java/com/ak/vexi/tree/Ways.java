@@ -53,7 +53,7 @@ public final class Ways {
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about");
     /** Machines nobody means unless they say so, as they make what the world gives as well, or take finished things apart. */
-    private static final Set<String> SELDOM = Set.of("hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging");
+    private static final Set<String> SELDOM = Set.of("minecraft:compostable", "hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging");
     /** Recipes few mean, though what goes in is only gathered: most have wood, not bamboo. */
     private static final Set<String> RARE = Set.of("minecraft:crafting|minecraft:stick_from_bamboo_item");
 

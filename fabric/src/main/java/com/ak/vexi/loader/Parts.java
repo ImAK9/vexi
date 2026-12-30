@@ -19,7 +19,8 @@ import java.util.List;
 
 /** The ores, drops and chests of a big pack are too much for one packet, and Fabric does not cut them up here. left: how many parts come after this one. */
 public record Parts(byte[] bytes, int left) implements CustomPacketPayload {
-    public static final Type<Parts> TYPE = new Type<>(Viewer.id("parts"));
+    /** The number is that of {@link Finds#TYPE}. */
+    public static final Type<Parts> TYPE = new Type<>(Viewer.id("parts_2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, Parts> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BYTE_ARRAY, Parts::bytes, ByteBufCodecs.VAR_INT, Parts::left, Parts::new);
     private static final int SIZE = 1 << 19;
 

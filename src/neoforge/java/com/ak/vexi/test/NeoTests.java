@@ -1,5 +1,6 @@
 package com.ak.vexi.test;
 
+import com.ak.vexi.loader.Loader;
 import com.ak.vexi.test.example.PressRecipe;
 import cpw.mods.modlauncher.Launcher;
 import net.minecraft.core.registries.Registries;
@@ -45,6 +46,7 @@ public final class NeoTests {
         // a server may not load the client's classes, but some tests look at them
         if (Launcher.INSTANCE.environment().findLaunchPlugin("runtimedistcleaner").orElseThrow() instanceof RuntimeDistCleaner guard) guard.setDistribution(null);
         Tests.add("craft_steps_with_a_worn_tool", CraftTests::hammer);
+        Tests.add("loot_changes_of_mods", h -> BookTests.check(h, Loader.changes() != null, "NeoForge keeps what mods add to loot somewhere else"));
         bus.addListener((RegisterEvent event) -> {
             event.register(Registries.ITEM, CraftTests.HAMMER, () -> new Hammer(new Item.Properties().durability(20)));
             event.register(Registries.RECIPE_TYPE, ResourceLocation.parse("example:press"), PressRecipe.TYPE::get);

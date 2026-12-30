@@ -15,7 +15,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 // The same code as for NeoForge. Fabric has no class for so much of a liquid, so ours stands there, in the api.
 var shared = tasks.register('shared', Sync) {
     from(rootProject.file('src/main/java')) {
-        exclude 'com/ak/vexi/test/**', 'com/ak/vexi/mixin/**'   // the game's own methods for text are others than NeoForge's
+        exclude 'com/ak/vexi/test/**', 'com/ak/vexi/mixin/GuiTextMixin.java'   // the game's own methods for text are others than NeoForge's
         filter { it.replace('net.neoforged.neoforge.fluids.FluidStack', 'com.ak.vexi.api.FluidStack') }
     }
     filteringCharset = 'UTF-8'

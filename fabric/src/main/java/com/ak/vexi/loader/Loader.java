@@ -2,6 +2,7 @@ package com.ak.vexi.loader;
 
 import com.ak.vexi.api.FluidStack;
 import com.ak.vexi.find.Finds;
+import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -19,13 +20,20 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -104,5 +112,53 @@ public final class Loader {
     /** What is left of it in the grid once something is crafted. */
     public static ItemStack left(ItemStack used) {
         return used.getRecipeRemainder();
+    }
+
+    /** What an axe makes of this block, or null. */
+    public static @Nullable Block stripped(BlockState block) {
+        return Axe.all().get(block.getBlock());
+    }
+
+    /** What a hoe makes of this block, or null. */
+    public static @Nullable Block tilled(BlockState block) {
+        BlockState to = Tilling.of(block);
+        return to == null ? null : to.getBlock();
+    }
+
+    /** What a shovel makes of this block, or null. */
+    public static @Nullable Block flattened(BlockState block) {
+        BlockState to = Shovel.all().get(block.getBlock());
+        return to == null ? null : to.getBlock();
+    }
+
+    /** These two are only here to see the game's lists, which mods add to. */
+    private abstract static class Axe extends AxeItem {
+        private Axe() {
+            super(null, null);
+        }
+
+        static Map<Block, Block> all() {
+            return STRIPPABLES;
+        }
+    }
+
+    private abstract static class Shovel extends ShovelItem {
+        private Shovel() {
+            super(null, null);
+        }
+
+        static Map<Block, BlockState> all() {
+            return FLATTENABLES;
+        }
+    }
+
+    /** How likely this makes a composter fuller, 0 to 1; 0 or less if it does not go in. */
+    public static float composts(ItemStack stack) {
+        return ComposterBlock.COMPOSTABLES.getFloat(stack.getItem());
+    }
+
+    /** What mods add to loot tables while they are rolled. Nothing here: they change the tables as those are read. */
+    public static List<JsonObject> lootChanges(MinecraftServer server) {
+        return List.of();
     }
 }

@@ -24,7 +24,7 @@ Slot.stuff(Slot.Role.IN, MANA, 500)
 Players can click it to see its recipes and uses, and it's counted in trees, materials and the planner like everything else.
 
 - The `id` decides if two are the same, not the object.
-- The icon is a 16x16 texture. Use `Stuff.Icon.OfItem` if you want it to look like an item.
+- The icon is a 16x16 texture. Use `Stuff.Icon.OfItem` if you want it to look like an item, or `Stuff.Icon.OfBlock` for a block without one, like a crop.
 - The unit goes after the amount, so `"mB"` shows "250 mB". Leave it empty for just the number.
 - Want more tooltip lines? Implement `Stuff` yourself and override `tip()`.
 - To make it clickable in your own screen, see [tanks and other things that aren't slots](Screens#tanks-and-other-things-that-arent-slots).
