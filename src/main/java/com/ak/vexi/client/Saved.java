@@ -2,8 +2,6 @@ package com.ak.vexi.client;
 
 import com.ak.vexi.Viewer;
 import com.ak.vexi.book.Places;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -33,7 +31,6 @@ import java.util.function.Consumer;
  * that can not be read in this world, stays in the file as it is.
  */
 final class Saved {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Path FILE = Loader.config().resolve(Viewer.ID + ".json");
 
     /** With its bridge to JEI the viewer takes JEI's place. Without it JEI's list can not make room, so the viewer waits for its key. */
@@ -124,6 +121,7 @@ final class Saved {
 
     /** Reads a file if there is one. One that can not be read is kept beside it, as the next save writes over it. */
     static void read(Path file, Consumer<JsonObject> to) {
+        Disk.finish();
         if (!Files.exists(file)) return;
         try {
             to.accept(JsonParser.parseString(Files.readString(file)).getAsJsonObject());
@@ -249,12 +247,6 @@ final class Saved {
     }
 
     static void write(Path file, JsonObject j) {
-        try {
-            Path to = file.resolveSibling(file.getFileName() + ".new");   // whole or not at all
-            Files.writeString(to, GSON.toJson(j));
-            Files.move(to, file, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            Viewer.LOG.error("{} can not be written", file, e);
-        }
+        Disk.write(file, j);
     }
 }

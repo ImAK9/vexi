@@ -1,8 +1,15 @@
 package com.ak.vexi.test;
 
 import com.ak.vexi.Viewer;
+import com.ak.vexi.client.Disk;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTestHelper;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -35,5 +42,25 @@ final class EarlyTests {
     static void classes(GameTestHelper h) {
         check(h, loaded > 100, "only " + loaded + " classes were loaded");
         check(h, WRONG.isEmpty(), "can not be loaded before there is a world: " + WRONG);
+    }
+
+    /** Files are written beside the game: the last one counts, and all are there once it waited. */
+    static void saves(GameTestHelper h) {
+        try {
+            Path dir = Files.createTempDirectory("vexi");
+            for (int i = 0; i < 200; i++) for (String name : List.of("a.json", "b.json")) {
+                JsonObject j = new JsonObject();
+                j.addProperty("n", i);
+                Disk.write(dir.resolve(name), j);
+            }
+            Disk.finish();
+            for (String name : List.of("a.json", "b.json")) {
+                check(h, JsonParser.parseString(Files.readString(dir.resolve(name))).getAsJsonObject().get("n").getAsInt() == 199, name + " is not the newest");
+                Files.delete(dir.resolve(name));
+            }
+            Files.delete(dir);   // fails if anything else is left
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

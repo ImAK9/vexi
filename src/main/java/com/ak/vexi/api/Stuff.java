@@ -11,7 +11,7 @@ import java.util.List;
  * Something that isn't an item or a fluid, like mana, souls or your own gas. It works in slots, can be looked up and is counted in recipe trees and the
  * planner. Two are the same if their {@link #id} is the same. If your gas is a registered fluid use {@link Slot#fluid} instead.
  *
- * <p>Create one with {@link #of}, or implement this yourself.
+ * <p>Create one with {@link #of}, or implement this yourself. To draw the icon with code see {@code DrawnStuff} in the client package.
  */
 public interface Stuff {
     /** Its id. The tooltip shows the name of the mod before the colon. */

@@ -108,7 +108,7 @@ public final class Plan {
             Map<Way.Part, Long> all = new LinkedHashMap<>();
             for (Way.Part p : way.in()) {
                 if (p.any().getFirst().isFluid()) continue;
-                long need = p.kept() ? p.count() : times(runsLeft, p.count()), lack = need - whole.take(p.any(), need);
+                long need = p.kept() ? p.count() : p.times(runsLeft), lack = need - whole.take(p.any(), need);
                 if (once.take(p.any(), p.count()) < p.count()) all.put(p, lack);
             }
             return all;
@@ -236,7 +236,7 @@ public final class Plan {
                 c.need = Math.max(c.need, p.count());
                 c.by.merge(goal, p.count(), Math::max);
                 c.into.merge(n.thing, p.count(), Math::max);
-            } else build(kid, times(n.runs, p.count()));
+            } else build(kid, p.times(n.runs));
         }
         path.remove(n.thing);
         Make m = make(n);
@@ -280,7 +280,7 @@ public final class Plan {
                 kid.left -= kid.fetched;
                 Cost c = cost(kid);
                 c.left = Math.max(c.left, kid.left);
-            } else settle(kid, times(n.runsLeft, kid.part.count()));
+            } else settle(kid, kid.part.times(n.runsLeft));
         }
         Make m = make(n);
         m.left = plus(m.left, made(n, n.runsLeft));

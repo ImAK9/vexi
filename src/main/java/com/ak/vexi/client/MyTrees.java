@@ -3,6 +3,7 @@ package com.ak.vexi.client;
 import com.ak.vexi.Viewer;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
+import com.ak.vexi.tree.Share;
 import com.ak.vexi.tree.Trees;
 import com.ak.vexi.tree.Ways;
 import com.ak.vexi.loader.Loader;
@@ -47,13 +48,21 @@ final class MyTrees {
         if (registries != null) Saved.write(FILE, trees.write(registries));
     }
 
+    static String share(List<Trees.Tree> which) {
+        return registries == null ? "" : Share.write(trees, which, ways(), registries);
+    }
+
+    static Share.@Nullable Sent shared(String text) {
+        return registries == null ? null : Share.read(text, registries);
+    }
+
     static void bookChanged() {
         ways = null;
         Pinned.stale();
     }
 
     static Ways ways() {
-        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Lookups.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds()).working(ClientBook.works(), ClientBook.planned());
+        if (ways == null) ways = new Ways(ClientBook.book(), (thing, to) -> Lookups.give(ViewerClient.find(thing.ask(), false), thing, ClientBook.book(), to)).building(ClientBook.builds()).working(ClientBook.works(), ClientBook.planned()).upgrading(ClientBook.upgrades()).keeping(ClientBook.keeps());
         return ways;
     }
 
