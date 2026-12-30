@@ -185,15 +185,10 @@ public final class ClientBook {
         try {
             // the same question the creative screen asks, so the two never make each other build the tabs again
             HolderLookup.Provider registries = mc.player.level().registryAccess();
-            boolean operator = mc.player.canUseGameMasterBlocks() && mc.options.operatorItemsTab().get(), built;
-            try { built = CreativeModeTabs.tryRebuildTabContents(mc.player.connection.enabledFeatures(), operator, registries); }
+            boolean operator = mc.player.canUseGameMasterBlocks() && mc.options.operatorItemsTab().get();
+            try { CreativeModeTabs.tryRebuildTabContents(mc.player.connection.enabledFeatures(), operator, registries); }
             catch (RuntimeException | LinkageError e) {
                 Tabs.fill(CreativeModeTabs.allTabs(), new CreativeModeTab.ItemDisplayParameters(mc.player.connection.enabledFeatures(), operator, registries));
-                built = true;
-            }
-            if (built) {
-                // the creative screen fills its search only when it built the tabs itself, so it is done here for it
-                CreativeModeTabs.allTabs().stream().filter(ClientLoader::searched).forEach(tab -> ClientLoader.search(tab, List.copyOf(tab.getDisplayItems())));
             }
         } catch (RuntimeException | LinkageError e) {
             Viewer.LOG.error("The creative tabs could not be read, so the item list may lack items", e);

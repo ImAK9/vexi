@@ -22,10 +22,8 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.client.CreativeModeTabSearchRegistry;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ContainerScreenEvent;
 import net.minecraftforge.client.event.RecipesUpdatedEvent;
@@ -110,12 +108,6 @@ public final class ClientLoader {
         });
     }
 
-    /** Fills the search of a creative tab, as the creative screen does. */
-    public static void search(CreativeModeTab tab, List<ItemStack> in) {
-        Minecraft.getInstance().populateSearchTree(CreativeModeTabSearchRegistry.getNameSearchKey(tab), in);
-        Minecraft.getInstance().populateSearchTree(CreativeModeTabSearchRegistry.getTagSearchKey(tab), in);
-    }
-
     /** The names of the classes that carry this mark, if all mods are there that they need. */
     public static List<String> marked(Class<? extends Annotation> mark) {
         String name = Type.getDescriptor(mark);
@@ -179,11 +171,6 @@ public final class ClientLoader {
     /** Whether the server takes this; only while the player is in a world. */
     public static boolean hears(CustomPacketPayload.Type<?> type) {
         return Net.CHANNEL.isRemotePresent(Minecraft.getInstance().getConnection().getConnection());
-    }
-
-    /** Whether the creative tab has a search bar. */
-    public static boolean searched(CreativeModeTab tab) {
-        return tab.hasSearchBar();
     }
 
     /** Where the window of a screen with slots lies. */
