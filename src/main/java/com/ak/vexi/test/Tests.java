@@ -115,6 +115,7 @@ final class Tests {
         add("machines_from_files", FactoryTests::files);
         add("machines_keep_things", FactoryTests::kept);
         add("machines_that_come_with_it", FactoryTests::ours);
+        add("machines_that_changed", FactoryTests::changed);
         add("machines_read_the_recipe", FactoryTests::named);
         add("parts_that_last", FactoryTests::lasting);
         add("near_liquids_first", FactoryTests::near);

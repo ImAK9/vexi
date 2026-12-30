@@ -4,6 +4,7 @@
   },
   "machines": [
     {"item": "ae2:inscriber", "tabs": ["ae2:inscriber"], "tier": 1, "ticks": 117, "power": 17.265, "unit": "AE", "upgrades": ["ae2:speed_card"],
-     "keeps": ["ae2:silicon_press", "ae2:logic_processor_press", "ae2:calculation_processor_press", "ae2:engineering_processor_press", "ae2:name_press"]}
+     "keeps": ["ae2:silicon_press", "ae2:logic_processor_press", "ae2:calculation_processor_press", "ae2:engineering_processor_press", "ae2:name_press"]},
+    {"item": "extendedae:ex_inscriber", "tabs": ["ae2:inscriber"], "tier": 2, "ticks": 117, "at_once": 4, "power": 69.06, "unit": "AE", "upgrades": ["ae2:speed_card"]}
   ]
 }
