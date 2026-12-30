@@ -46,7 +46,7 @@ public record Pin(List<Plan.Cost> missing, List<Map.Entry<Thing, Long>> fetch, f
         Pool rest = new Pool(owned);
         boolean carried = false;   // what is made of water alone is no news
         for (Way.Part p : m.way.in()) {
-            long need = p.kept() ? p.count() : Plan.times(runs, p.count());
+            long need = p.kept() ? p.count() : p.times(runs);
             if (rest.take(p.any(), need) >= need) {
                 carried |= !p.kept();
                 continue;

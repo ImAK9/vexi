@@ -182,7 +182,7 @@ A 16x16 icon.
 
 #### Source.Made
 
-One recipe. page is a normal page. If live is set it draws itself, and the page only gives the size. plus is its + button, or null. holds gives the slots of a live recipe so recipe trees can use it, their positions don't matter.
+One recipe. page is a normal page. If live is set it draws itself, and the page only gives the size. plus is its + button, or null. holds gives the slots of a live recipe so recipe trees can use it, their positions don't matter. recipe is the recipe itself, for whoever knows its machines.
 
 Fields:
 
@@ -190,11 +190,14 @@ Fields:
 - `live` (`Live`, or null)
 - `plus` (`Plus`, or null)
 - `holds` (`Supplier<Page>`, or null)
+- `recipe` (`Object`, or null)
 
+- **`Made(Page page, @Nullable Live live, @Nullable Plus plus, @Nullable Supplier<@Nullable Page> holds)`**
 - **`static Made of(Page page)`**
 - **`static Made of(Live live, int width, int height)`**
 - **`Made with(Plus plus)`**
 - **`Made holding(Supplier<@Nullable Page> holds)`**
+- **`Made showing(Object recipe)`**
 - **`@Nullable Page contents()`**<br>What goes in and out, or null if it's not known.
 
 #### Source.Plus
@@ -235,6 +238,12 @@ A recipe that draws itself and handles the mouse. All positions are for the whol
 - **`boolean press(double mx, double my, InputConstants.Key key, InputWithModifiers with, boolean down)`**<br>A mouse button or key was pressed or released. Return true if you used it.
 - **`boolean drag(double mx, double my, InputConstants.Key button, double dx, double dy)`**
 - **`boolean scroll(double mx, double my, double dx, double dy)`**
+
+### DrawnStuff
+
+`Stuff` that draws its own icon, for when an item, a block or a texture isn't enough. If it throws an error it's drawn as nothing.
+
+- **`void draw(GuiGraphicsExtractor g, int x, int y)`**<br>Draws the 16x16 icon with its top left corner at x and y.
 
 ### Vexi
 
@@ -279,6 +288,10 @@ Everything you do to a tab here works on vanilla tabs and tabs from any plugin, 
 - **`void addAbout(ItemLike item, Component... text)`**
 - **`void addAbout(List<Ask> things, Component... text)`**<br>One info page for several things.
 - **`void addWork(Identifier kind, Work.Worker worker)`**<br>Sets how fast each machine is and what it runs on. Without it the planner uses the page's time and the first station. If two plugins set it for the same tab, the last one wins. The recipe window shows it too: the power under the time if every machine uses the same, and each machine's speed when you hover the arrow.
+- **`void addMachines(Identifier kind, Work.Worker worker)`**<br>Adds your machines to a tab without touching the ones it already has. Use this if your machine does recipes of vanilla or another mod, like a powered furnace. If one of the items is already there, yours is used.
+- **`void addUpgrades(ItemLike machine, Upgrade... upgrades)`**<br>Sets which upgrades fit into a machine, in all its tabs. Players pick how many they use, and the planner counts them in and adds them to what the factory costs.
+- **`void addUpgrades(ItemLike machine, int slots, Upgrade... upgrades)`**<br>The same for a machine where all upgrades share the slots.
+  - `slots`: how many upgrades fit in total
 - **`void addPlanned(Kind<?> kind)`**<br>Adds ways to make something that only the planner knows about, like a tree tap or a turbine. They need `addWork` too. If the tab also has normal pages, the planner uses these instead. The first way to make something is the default, more of the same kind are used for leftovers, like a second fuel.
 - **`void claim(RecipeType<?> type)`**<br>Tells VEXI that you show this recipe type yourself, so it doesn't add its own tab for it. You don't need this if your tab has the recipe type's id.
 - **`void hideKind(Identifier kind)`**<br>Hides a whole tab.
@@ -606,7 +619,7 @@ What the recipe does with it.
 
 Something that isn't an item or a fluid, like mana, souls or your own gas. It works in slots, can be looked up and is counted in recipe trees and the planner. Two are the same if their `id` is the same. If your gas is a registered fluid use `Slot.fluid` instead.
 
-Create one with `of`, or implement this yourself.
+Create one with `of`, or implement this yourself. To draw the icon with code see `DrawnStuff` in the client package.
 
 - **`Identifier id()`**<br>Its id. The tooltip shows the name of the mod before the colon.
 - **`Component name()`**
@@ -703,18 +716,65 @@ Fields:
 - `unit` (`String`, or null): name of the energy, like "EU". Empty if it uses none, null if you don't know
 - `fluid` (`FluidStack`): a fluid one recipe needs that isn't on the page, like steam
 - `build` (`List<ItemStack>`): the blocks it's built from if it's a multiblock, otherwise empty
+- `upgraded` (`Upgraded`, or null): what upgrades do to it if that depends on the recipe, see `upgraded`. Usually null
 
+- **`Work(ItemStack machine, @Nullable Component name, int tier, double ticks, double energy, @Nullable String unit, FluidStack fluid, List<ItemStack> build)`**
 - **`static Work timed(ItemStack machine, double ticks)`**<br>For a machine where you only know the time.
 - **`static Work free(ItemStack machine, int tier, double ticks)`**<br>For a machine that doesn't use any power.
+- **`Work with(double speed, double power)`**<br>The same machine with upgrades in it.
+  - `speed`: how many times as fast it is
+  - `power`: how many times the power it uses each tick. This also counts for the fluid it runs on
+- **`Work upgraded(Upgraded how)`**<br>The same machine, but you work out yourself what its upgrades do. Use it if that depends on the recipe, or if the upgrades change each other. Their own effects aren't used then.
 - **`Component title()`**
 - **`String id()`**<br>An id for saving it.
+
+#### Work.Upgraded
+
+Returns the machine with these upgrades in it, and how many of each. Only the time, the energy and the fluid are used.
+
+- **`Work with(Map<Upgrade, Integer> upgrades)`**
 
 #### Work.Worker
 
 Returns the machines for the recipes of a tab.
 
 - **`@Nullable List<Work> of(Object recipe, Page page)`**<br>Every machine that can do this recipe. Return null if there's no fixed time, like for things done by hand. The planner won't guess a number then.
-  - `recipe`: the object the tab was made with. For a page from another viewer it's the page itself
+  - `recipe`: the object the tab was made with. For a page from another viewer it's the recipe that viewer has, or the page itself if it doesn't say
+
+### Upgrade
+
+An upgrade that goes into a machine, for the factory planner. Players pick how many they put in where they pick the machine. See `AddRecipes.addUpgrades`.
+
+Fields:
+
+- `item` (`ItemStack`): the upgrade
+- `most` (`int`): how many of it fit into one machine
+- `place` (`String`, or null): upgrades with the same place take turns, only one kind fits. Null if it goes in next to all others
+- `effect` (`Effect`): what it does to the machine
+
+- **`static Upgrade of(ItemLike item, int most, Effect effect)`**<br>For your own formula.
+- **`static Upgrade of(ItemLike item, int most)`**<br>For machines that work out themselves what their upgrades do, see `Work.upgraded`.
+- **`Upgrade in(String place)`**<br>The same upgrade, but only one kind with this place fits into a machine. The name can be anything.
+- **`static Upgrade of(ItemLike item, int most, double speed, double power)`**<br>An upgrade that multiplies: every one you add helps by the same factor. For example, 8 of them make it 10 times as fast.
+  - `speed`: how many times as fast it is with all of them in, 1 if it doesn't change
+  - `power`: how many times the power it uses each tick with all of them in, 1 if it doesn't change
+- **`static Upgrade even(ItemLike item, int most, double speed, double power)`**<br>The same, but every one you add gives the same amount. For example, each one adds 50% speed: with 4 of them the speed is 3.
+
+#### Upgrade.Effect
+
+What an upgrade does to a machine.
+
+- **`Work with(Work work, int count)`**<br>Returns the machine with this many of the upgrade in it. Several kinds of upgrades run one after the other. Only the time, the energy and the fluid are used, the machine itself stays the same. `Work.with` does the maths for you.
+  - `count`: how many are in the machine, at least 1
+
+#### Upgrade.Slots
+
+The upgrades of one machine.
+
+Fields:
+
+- `slots` (`int`): how many fit in total, or 0 if only each one's own limit counts
+- `upgrades` (`List<Upgrade>`)
 
 ### Area
 

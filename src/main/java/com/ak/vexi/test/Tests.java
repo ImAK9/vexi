@@ -19,6 +19,7 @@ final class Tests {
 
     static {
         add("loads_before_a_world", EarlyTests::classes);
+        add("saves_the_newest", EarlyTests::saves);
         add("long_lines_fit", FitTests::fits);
         add("text_apart", FitTests::apart);
         add("long_lines_are_caught", FitTests::caught);
@@ -103,10 +104,22 @@ final class Tests {
         add("factory_machines", FactoryTests::machines);
         add("factory_pace", FactoryTests::pace);
         add("factory_choices", FactoryTests::choices);
+        add("factory_starts", FactoryTests::starts);
+        add("factory_is_built", FactoryTests::built);
         add("factory_circles", FactoryTests::circles);
         add("factory_of_everything", FactoryTests::everything);
         add("factory_places", FactoryTests::places);
         add("factory_is_saved", FactoryTests::saved);
+        add("factory_times", FactoryTests::times);
+        add("trees_are_shared", FactoryTests::shared);
+        add("factory_upgrades", FactoryTests::upgrades);
+        add("machines_from_files", FactoryTests::files);
+        add("machines_keep_things", FactoryTests::kept);
+        add("machines_that_come_with_it", FactoryTests::ours);
+        add("machines_read_the_recipe", FactoryTests::named);
+        add("parts_that_last", FactoryTests::lasting);
+        add("near_liquids_first", FactoryTests::near);
+        add("modern_industrialization", FactoryTests::industrial);
         add("plugin_recipes", ApiTests::recipes);
         add("plugin_chances", ApiTests::chances);
         add("plugin_changes_others", ApiTests::changed);
