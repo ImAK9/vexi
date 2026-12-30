@@ -1,0 +1,15 @@
+{
+  "upgrades": {
+    "industrialforegoing:speed_addon_tier_1": {"speed": 2, "place": "speed"},
+    "industrialforegoing:speed_addon_tier_2": {"speed": 3, "place": "speed"},
+    "industrialforegoing:efficiency_addon_tier_1": {"speed": 1.1111111111111112, "place": "efficiency"},
+    "industrialforegoing:efficiency_addon_tier_2": {"speed": 1.25, "place": "efficiency"},
+    "industrialforegoing:processing_addon_tier_1": {"at_once": 2, "place": "processing"},
+    "industrialforegoing:processing_addon_tier_2": {"at_once": 3, "place": "processing"}
+  },
+  "machines": [
+    {"item": "industrialforegoing:latex_processing_unit", "tabs": ["industrialforegoing:dummy/latex_processing"], "tier": 1, "ticks": 100, "whole": true, "power": 20, "upgrades": ["industrialforegoing:speed_addon_tier_1", "industrialforegoing:speed_addon_tier_2", "industrialforegoing:efficiency_addon_tier_1", "industrialforegoing:efficiency_addon_tier_2", "industrialforegoing:processing_addon_tier_1", "industrialforegoing:processing_addon_tier_2"]},
+    {"item": "industrialforegoing:dissolution_chamber", "tabs": ["industrialforegoing:dissolution"], "tier": 1, "ticks": "processingTime", "whole": true, "power": 90, "upgrades": ["industrialforegoing:speed_addon_tier_1", "industrialforegoing:speed_addon_tier_2", "industrialforegoing:efficiency_addon_tier_1", "industrialforegoing:efficiency_addon_tier_2", "industrialforegoing:processing_addon_tier_1", "industrialforegoing:processing_addon_tier_2"]},
+    {"item": "industrialforegoing:washing_factory", "tabs": ["industrialforegoing:ore_washer"], "tier": 1, "ticks": 100, "whole": true, "power": 60, "upgrades": ["industrialforegoing:speed_addon_tier_1", "industrialforegoing:speed_addon_tier_2", "industrialforegoing:efficiency_addon_tier_1", "industrialforegoing:efficiency_addon_tier_2", "industrialforegoing:processing_addon_tier_1", "industrialforegoing:processing_addon_tier_2"]}
+  ]
+}
