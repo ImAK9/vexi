@@ -6,10 +6,12 @@ import com.ak.vexi.api.Page;
 import com.ak.vexi.api.Slot;
 import com.ak.vexi.book.Book;
 import com.ak.vexi.tree.Chain;
+import com.ak.vexi.tree.Guide;
 import com.ak.vexi.tree.Pin;
 import com.ak.vexi.tree.Plan;
 import com.ak.vexi.tree.Pool;
 import com.ak.vexi.tree.Spread;
+import com.ak.vexi.tree.Stores;
 import com.ak.vexi.tree.Sum;
 import com.ak.vexi.tree.Thing;
 import com.ak.vexi.tree.Trees;
@@ -439,6 +441,66 @@ final class TreeTests {
         same(h, read.pinned().stream().map(Trees.Tree::title).toList() + " " + read.isPinned(null) + read.isPinned(read.all().getLast()), "[Cake] truefalse", "all that are not set aside");
         read.pin(null, false);
         check(h, read.pinned().isEmpty(), "still pinned");
+    }
+
+    /** "take cobblestone 8 of Chest 5", "find raw_iron 3", "make furnace 1". */
+    private static String guide(Trees trees, Ways ways, Pool owned, Stores stores, boolean room) {
+        Guide g = Guide.of(trees.active(), trees, ways, new Guide.Asked(owned, stores.all(), stores.machines(), s -> s.where().pos().getX(), null, room, 10_000));
+        return switch (g.step) {
+            case null -> g.plan.isDone() ? "done" : "nothing";
+            case Guide.Take t -> "take " + t.things().entrySet().stream().map(e -> e.getKey().id().getPath() + " " + e.getValue()).sorted().collect(Collectors.joining(", ")) + " of " + t.from().name() + (t.ready() ? "" : " later");
+            case Guide.Find f -> "find " + f.thing().id().getPath() + " " + f.count() + f.others().stream().map(c -> ", " + c.thing.id().getPath() + " " + c.left).collect(Collectors.joining());
+            case Guide.Make m -> "make " + m.make().thing.id().getPath() + " " + m.count();
+        };
+    }
+
+    static void guided(GameTestHelper h) {
+        Ways ways = ways(BookTests.game(h));
+        Trees trees = trees(Items.BLAST_FURNACE, 1);   // 5 iron, a furnace, 3 smooth stone
+        Stores none = new Stores(), stores = new Stores();
+        same(h, guide(trees, ways, new Pool(), none, true), "find cobblestone 11, raw_iron 5", "with nothing: ingots and stone come from the furnace");
+        stores.put(StoreTests.store(7, 0, Items.COBBLESTONE, 64, Items.SMOOTH_STONE, 17, Items.IRON_INGOT, 2, Items.BREAD, 3));
+        stores.put(StoreTests.store(9, 0, Items.IRON_INGOT, 1));
+        same(h, guide(trees, ways, new Pool(), stores, true), "take cobblestone 8, iron_ingot 2, smooth_stone 3 of Chest 7", "all of the nearest chest at once");
+        Pool got = pool(Items.COBBLESTONE, 8, Items.SMOOTH_STONE, 3, Items.IRON_INGOT, 2);
+        stores.put(StoreTests.store(7, 0, Items.COBBLESTONE, 56, Items.SMOOTH_STONE, 14));
+        same(h, guide(trees, ways, got, stores, true), "make furnace 1", "what can be made comes first");
+        got = pool(Items.FURNACE, 1, Items.SMOOTH_STONE, 3, Items.IRON_INGOT, 2);
+        same(h, guide(trees, ways, got, stores, true), "take iron_ingot 1 of Chest 9", "the next chest");
+        got = pool(Items.FURNACE, 1, Items.SMOOTH_STONE, 3, Items.IRON_INGOT, 3);
+        stores.forget(new Stores.Where("minecraft:overworld", new net.minecraft.core.BlockPos(9, 64, 0)));
+        same(h, guide(trees, ways, got, stores, true), "find raw_iron 2", "no chest has it");
+        got.add(t(Items.RAW_IRON), 2);
+        same(h, guide(trees, ways, got, stores, true), "make iron_ingot 2", "smelt it");
+        // it lies in the furnace: 2 times 200 ticks are 20 s
+        got = pool(Items.FURNACE, 1, Items.SMOOTH_STONE, 3, Items.IRON_INGOT, 3);
+        stores.putMachine(StoreTests.store(3, 5_000, Items.RAW_IRON, 2));
+        same(h, guide(trees, ways, got, stores, true), "take iron_ingot 2 of Chest 3 later", "still at it");
+        stores.putMachine(StoreTests.store(3, -15_000, Items.RAW_IRON, 1, Items.IRON_INGOT, 1));
+        same(h, guide(trees, ways, got, stores, true), "take iron_ingot 2 of Chest 3", "done by now");
+        stores.putMachine(StoreTests.store(3, 0));
+        got.add(t(Items.IRON_INGOT), 2);
+        same(h, guide(trees, ways, got, stores, true), "make blast_furnace 1", "the last step");
+        same(h, guide(trees, ways, pool(Items.BLAST_FURNACE, 1), stores, true), "done", "the player has it");
+        // a full inventory
+        Trees many = trees(Items.OAK_PLANKS, 4000);
+        same(h, guide(many, ways, pool(Items.OAK_LOG, 500), none, true), "find oak_log 500", "all of it at once");
+        same(h, guide(many, ways, pool(Items.OAK_LOG, 500), none, false), "make oak_planks 2000", "or a part, if no more can be carried");
+        // chosen not to be made, a tool that must be made, liquids
+        trees.choose(null, t(Items.IRON_INGOT), Trees.NONE);
+        same(h, guide(trees, ways, pool(Items.FURNACE, 1, Items.SMOOTH_STONE, 3), none, true), "find iron_ingot 5", "the player buys them");
+        Ways press = ways(BookTests.make(h, with(kind("t:press", Items.PISTON,
+                Page.flow(List.of(in(Items.ELYTRA, 1), Slot.item(Slot.Role.KEPT, new ItemStack(Items.MACE)), Slot.fluid(Slot.Role.IN, new FluidStack(Fluids.LAVA, 100))), List.of(out(Items.BELL, 1)), 1, List.of())))));
+        Trees bells = trees(Items.BELL, 2);
+        same(h, guide(bells, press, pool(Items.ELYTRA, 2), none, true), "find heavy_core 1, breeze_rod 1", "what the tool is made of");
+        same(h, guide(bells, press, pool(Items.ELYTRA, 2, Items.BREEZE_ROD, 1, Items.HEAVY_CORE, 1), none, true), "make mace 1", "the tool");
+        same(h, guide(bells, press, pool(Items.ELYTRA, 2, Items.MACE, 1), none, true), "make bell 2", "a liquid is only told");
+        // kept
+        trees.guide(trees.all().getFirst(), true);
+        var registries = h.getLevel().registryAccess();
+        check(h, Trees.read(JsonParser.parseString(trees.write(registries).toString()).getAsJsonObject(), registries).isGuiding(), "the guide is forgotten");
+        trees.pin(null, true);
+        check(h, !trees.isGuiding(), "a pin still guides");
     }
 
     static void sums(GameTestHelper h) {

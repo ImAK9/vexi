@@ -96,6 +96,7 @@ final class Tests {
         add("pin_says_what_is_missing", TreeTests::pin);
         add("pin_with_liquids", TreeTests::pinLiquids);
         add("pins_are_saved", TreeTests::pinned);
+        add("guide_says_the_next_step", TreeTests::guided);
         add("chests_are_looked_into", StoreTests::look);
         add("a_double_chest_is_one", StoreTests::where);
         add("chests_are_kept", StoreTests::kept);

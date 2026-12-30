@@ -59,6 +59,10 @@ public final class Ways {
             "c:leathers", "c:strings", "c:feathers", "c:bones", "c:slime_balls", "c:gunpowders", "c:ender_pearls", "c:nether_stars", "c:rods/blaze", "c:rods/breeze", "c:dusts/redstone", "c:dusts/glowstone", "c:crops", "c:seeds", "c:eggs",
             "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, Identifier.parse(id))).toList();
 
+    /** What is gathered in a tree, but does not lie around. */
+    private static final List<TagKey<Item>> SMELTED = Stream.of("c:ingots", "c:stones").map(id -> TagKey.create(Registries.ITEM, Identifier.parse(id))).toList();
+    private static final TagKey<Item> RAW = TagKey.create(Registries.ITEM, Identifier.parse("c:raw_materials"));
+
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about",
             "industrialforegoing:machine_produce", "industrialforegoing:fluid_extractor");   // the machine stays, and a log gives latex many times
@@ -75,6 +79,7 @@ public final class Ways {
     private final Map<Way, Object> from = new IdentityHashMap<>();
     private final Map<Thing, String> usual = new HashMap<>();
     private final Map<Thing, String> machine = new HashMap<>();
+    private final Map<Thing, String> further = new HashMap<>();
     private final Map<Thing, Integer> far = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
     /** Kinds whose machines failed to say it, told once. */
@@ -264,6 +269,22 @@ public final class Ways {
         if (id == null) {
             Way w = isGathered(thing) ? null : best(thing, false);
             usual.put(thing, id = w == null ? "" : w.id());
+        }
+        return id.isEmpty() ? null : byId(thing, id);
+    }
+
+    /** How a player comes to an ingot or a stone, where a tree ends: from the raw metal if there is any. null for what the world has itself. */
+    public @Nullable Way further(Thing thing) {
+        if (thing.isFluid() || SMELTED.stream().noneMatch(thing.stack::is)) return null;
+        String id = further.get(thing);
+        if (id == null) {
+            Way way = null;
+            for (Way w : of(thing)) {
+                if (!fits(thing, w, false) || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().noneMatch(t -> !t.isFluid() && t.stack.is(RAW)))) continue;
+                if (way == null || w.kind().getPath().equals("smelting") && !way.kind().getPath().equals("smelting")) way = w;
+            }
+            if (way == null) way = best(thing, false);
+            further.put(thing, id = way == null ? "" : way.id());
         }
         return id.isEmpty() ? null : byId(thing, id);
     }
