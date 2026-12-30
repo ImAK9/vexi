@@ -322,6 +322,20 @@ final class ShelfTests {
             for (int i = 0; i < fav.size(); i++) check(h, fav.xs()[i] >= 0 && fav.xs()[i] + 18 <= left, "a favourite on the window");
             same(h, list.at(left, 100), -1, "a cell on the window");
         }
+        // other mods' buttons in the corner: whole rows are gone, a row stays empty, then all of the recent ones
+        for (int buttons : new int[]{0, 1, 2, 3, 6}) for (int kept : new int[]{0, 1, 5}) {
+            Area corner = new Area(0, 0, 69, buttons * 17 + 1);
+            Places fav = Places.favourites(232, 343, List.of(corner));
+            Places[] parts = fav.split(kept, 2);
+            String at = buttons + " rows of buttons and " + kept + " favourites";
+            int blocked = Math.max(0, (corner.h() - fav.y() + 17) / 18), rows = (kept + 3) / 4;
+            check(h, parts[0].size() >= kept && parts[1].size() == 8, at + ": " + parts[0].size() + ", " + parts[1].size());
+            same(h, parts[1].ys()[0], fav.y() + 18 * (blocked + rows + (blocked + rows == 0 ? 0 : 1)), "where the recent ones are below " + at);
+            for (int i = 0; i < 8; i++) check(h, !corner.meets(parts[1].xs()[i], parts[1].ys()[i], 18), "a recent one is under " + at);
+        }
+        Area window = new Area(232, 88, 176, 166);
+        check(h, Places.aside(new Area(0, 0, 69, 52), window, 640, 343) && Places.aside(new Area(400, 90, 20, 20), window, 640, 343), "buttons beside the window do not count");
+        check(h, !Places.aside(new Area(300, 100, 20, 18), window, 640, 343) && !Places.aside(new Area(0, 0, 640, 343), window, 640, 343) && !Places.aside(new Area(5, 5, 0, 16), window, 640, 343), "too much counts as a button");
         same(h, Places.pages(0, 10) + " " + Places.pages(10, 10) + " " + Places.pages(11, 10) + " " + Places.pages(5, 0), "1 1 2 1", "pages");
         int[] nine = new int[42], gap = new int[42];
         java.util.Arrays.fill(nine, 54);

@@ -49,15 +49,24 @@ public record Places(int x, int y, int columns, int rows, int[] xs, int[] ys) {
     /** As many rows as these things need, one empty, then so many rows for something of their own; without those if there is no room. */
     public Places[] split(int things, int more) {
         int first = 0;
-        while (first < rows && part(y, first, y + first * CELL).size() < things) first++;
+        while (first < rows && part(y, first, y, y + first * CELL).size() < things) first++;
         int from = first == 0 ? 0 : first + 1;
+        int free = from;
+        while (free < rows && part(y, 1, y + free * CELL, y + (free + 1) * CELL).size() == 0) free++;   // other mods' buttons take the whole row
+        if (free > from) from = free + 1;   // room for the word over them
         if (from + more > rows) return new Places[]{this, NONE};
-        return new Places[]{part(y, first, y + first * CELL), part(y + from * CELL, more, y + (from + more) * CELL)};
+        return new Places[]{part(y, first, y, y + first * CELL), part(y + from * CELL, more, y + from * CELL, y + (from + more) * CELL)};
     }
 
-    private Places part(int from, int high, int to) {
+    private Places part(int top, int high, int from, int to) {
         int[] in = java.util.stream.IntStream.range(0, ys.length).filter(i -> ys[i] >= from && ys[i] < to).toArray();
-        return new Places(x, from, columns, high, java.util.Arrays.stream(in).map(i -> xs[i]).toArray(), java.util.Arrays.stream(in).map(i -> ys[i]).toArray());
+        return new Places(x, top, columns, high, java.util.Arrays.stream(in).map(i -> xs[i]).toArray(), java.util.Arrays.stream(in).map(i -> ys[i]).toArray());
+    }
+
+    /** Whether a button of another mod is worth making room for: outside the window, and no invisible one over half the screen. */
+    public static boolean aside(Area button, Area window, int width, int height) {
+        if (button.w() <= 0 || button.h() <= 0 || button.w() * button.h() > width * height / 4) return false;
+        return button.x() < window.x() || button.y() < window.y() || button.x() + button.w() > window.x() + window.w() || button.y() + button.h() > window.y() + window.h();
     }
 
     private static Places of(int x, int y, int columns, int rows, List<Area> taken) {
