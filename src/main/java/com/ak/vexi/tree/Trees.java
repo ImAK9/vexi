@@ -107,6 +107,8 @@ public final class Trees {
     public final Map<String, Map<String, Integer>> upgrades = new LinkedHashMap<>();
     /** What is missing for all trees shows while one plays. */
     private boolean pinnedAll;
+    /** What is pinned shows its next step, not all that is missing. */
+    private boolean guiding;
     /** What lies in the chests the player opened counts too. */
     public boolean chests = true;
     /** On the right of the screen, not on the left. */
@@ -133,6 +135,17 @@ public final class Trees {
     public void pin(@Nullable Tree tree, boolean on) {
         for (Tree t : all()) t.pinned = on && t == tree;
         pinnedAll = on && tree == null;
+        guiding = false;
+    }
+
+    /** Pins it, and leads through it step by step. */
+    public void guide(@Nullable Tree tree, boolean on) {
+        pin(tree, on);
+        guiding = on;
+    }
+
+    public boolean isGuiding() {
+        return guiding;
     }
 
     /** The trees that show while one plays, together; none if nothing is pinned. */
@@ -249,6 +262,38 @@ public final class Trees {
             @Override
             public List<Plan.Goal> build(int goal, Thing thing) {
                 return trees.get(goal).alone ? List.of() : ways.build(thing);
+            }
+        };
+    }
+
+    /** The same for the {@link Guide}: it goes on where a tree ends, as an ingot can not be found. A goal after those of the trees is a tool. */
+    Plan.Choices guided(List<Tree> trees, Ways ways) {
+        Plan.Choices plain = choices(trees, ways);
+        return new Plan.Choices() {
+            @Override
+            public @Nullable Way way(int goal, Thing thing) {
+                Tree tree = goal < trees.size() ? trees.get(goal) : null;
+                if (thing.isFluid() && (tree == null || !tree.thing.equals(thing))) return null;
+                Way way = Trees.this.way(tree, thing, ways);
+                String id = tree == null ? null : tree.ways.get(thing);
+                if (id == null) id = Trees.this.ways.get(thing);
+                if (way != null) return id == null ? ways.apart(thing) : way;
+                return NONE.equals(id) ? null : ways.further(thing);
+            }
+
+            @Override
+            public Thing pick(Way.Part part, Thing made) {
+                return plain.pick(part, made);
+            }
+
+            @Override
+            public List<Plan.Goal> build(int goal, Thing thing) {
+                return goal < trees.size() ? plain.build(goal, thing) : List.of();
+            }
+
+            @Override
+            public boolean isBefore(int goal) {
+                return goal >= trees.size();   // a tool: a bowl that comes back from the last step is no help for the first
             }
         };
     }
@@ -492,6 +537,7 @@ public final class Trees {
         unreadPicks.forEach(ps::add);
         j.add("picks", ps);
         if (pinnedAll) j.addProperty("pinned", true);
+        if (guiding) j.addProperty("guiding", true);
         if (pinRight) j.addProperty("pin_right", true);
         if (per != Factory.Per.MINUTE) j.addProperty("per", per.name().toLowerCase(Locale.ROOT));
         if (!chests) j.addProperty("chests", false);
@@ -553,6 +599,7 @@ public final class Trees {
             else all.picks.add(t);
         }
         all.pinnedAll = j.has("pinned") && j.get("pinned").getAsBoolean();
+        all.guiding = j.has("guiding") && j.get("guiding").getAsBoolean();
         all.chests = !j.has("chests") || j.get("chests").getAsBoolean();
         if (j.has("per")) for (Factory.Per p : Factory.Per.values()) if (p.name().equalsIgnoreCase(j.get("per").getAsString())) all.per = p;
         all.pinRight = j.has("pin_right") && j.get("pin_right").getAsBoolean();

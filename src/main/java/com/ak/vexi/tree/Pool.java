@@ -40,7 +40,7 @@ public final class Pool {
     }
 
     /** Takes up to so many of what does for one of these, the first of them first; returns how many. */
-    long take(List<Thing> any, long most) {
+    public long take(List<Thing> any, long most) {
         return take(any, most, (t, n) -> {});
     }
 

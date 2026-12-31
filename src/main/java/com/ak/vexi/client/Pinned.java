@@ -22,12 +22,12 @@ import java.util.List;
 
 /** The pinned tree in a corner while one plays: what is still missing, and what can be made of what is carried. It counts anew only when that changes. */
 final class Pinned {
-    private static final int MOST = 12, ROW = 17, LINE = 0xFF5A5A5A, NAME = 0xFFE8E8E8, SOFT = 0xFFB8B8B8, GREEN = 0xFF55C04A, AMBER = 0xFFE09A20;
+    static final int MOST = 12, ROW = 17, LINE = 0xFF5A5A5A, NAME = 0xFFE8E8E8, SOFT = 0xFFB8B8B8, GREEN = 0xFF55C04A, AMBER = 0xFFE09A20;
     /** Ticks it still shows once the player has everything. */
     private static final int LAST = 100;
 
     /** icon: null for the book of all trees. */
-    private record Line(@Nullable Thing thing, Draw.Icon icon, Component name, Component count) {}
+    record Line(@Nullable Thing thing, Draw.Icon icon, Component name, Component count) {}
 
     private static boolean hidden, stale = true, failed;
     private static Pool owned = new Pool(), stored = new Pool();
@@ -36,7 +36,7 @@ final class Pinned {
     private static List<Line> rows = List.of(), fetch = List.of();
     private static final Draw.Icon CHEST = Draw.Icon.of(Items.CHEST);
     private static @Nullable Line next;
-    private static int ticks, done;
+    private static int ticks, done, changes;
 
     private Pinned() {}
 
@@ -51,9 +51,15 @@ final class Pinned {
     }
 
     /** A mistake in here must not close the game. */
+    /** Not hidden with its key. */
+    static boolean shows() {
+        return !hidden && MyTrees.trees.isGuiding();
+    }
+
     static void tick() {
         if (!failed) try {
             look();
+            if (pin != null && MyTrees.trees.isGuiding() && !hidden) Guiding.tick(MyTrees.trees.pinned());
         } catch (RuntimeException | LinkageError e) {
             Viewer.LOG.error("The pinned tree could not be kept up to date, so it is off until the game starts again", e);
             failed = true;
@@ -67,6 +73,7 @@ final class Pinned {
         if (mc.player == null || mc.level == null) {
             pin = null;
             stale = true;
+            Guiding.forget();
             return;
         }
         if (mc.screen != null) {   // it does not show, and the trees may change
@@ -85,11 +92,15 @@ final class Pinned {
         List<Trees.Tree> on = MyTrees.trees.pinned();
         Pool now = on.isEmpty() ? owned : MyTrees.owned(null);
         Pool chests = on.isEmpty() ? stored : MyTrees.stored();
-        if (!stale && chests == stored && now.equals(owned)) return;
+        boolean guided = MyTrees.trees.isGuiding() && !on.isEmpty();
+        if (!stale && chests == stored && now.equals(owned) && !(guided && (Chests.changes() != changes || Guiding.isStale()))) return;
         stale = false;
         owned = now;
         stored = chests;
         work(on);
+        if (guided && pin != null && !pin.done()) Guiding.work(on, owned);
+        else Guiding.forget();
+        changes = Chests.changes();   // it forgets what is gone
     }
 
     private static void work(List<Trees.Tree> on) {
@@ -139,6 +150,10 @@ final class Pinned {
 
     static void draw(GuiGraphics g, Font font, boolean right, int y, int width, int height, long now) {
         Saved saved = ViewerClient.OVERLAY.saved();
+        if (Guiding.isOn()) {
+            guided(g, font, right, y, width, height, now);
+            return;
+        }
         Line last = pin.done() || !saved.pinNext ? null : next;
         // room for the hotbar and what stands above it
         int fit = Nums.clamp((height - y - 25 - 13 - (last == null ? 0 : 29) - (fetch.isEmpty() ? 0 : 28) - 50) / ROW, 1, saved.pinLines);
@@ -159,11 +174,7 @@ final class Pinned {
         int h = 25 + ROW * rows.size() + (below == null ? 0 : 13) + (last == null ? 0 : 28) + (rows.isEmpty() && fetch.isEmpty() ? 0 : 1) + (chests == null ? 0 : 15 + ROW * fetch.size()) + (others == null ? 0 : 13);
         int x = right ? width - 4 - w : 4;
         if (saved.pinBack > 0) g.fill(x, y, x + w, y + h, saved.pinBack == 2 ? 0xA8000000 : 0x50000000);
-        icon(g, head, x + 3, y + 2, now);
-        text(g, font, head.name, x + 22, y + 6, most, Draw.WHITE);
-        g.fill(x + 4, y + 20, x + w - 4, y + 21, LINE);
-        float ready = pin.done() ? 1 : pin.ready();
-        if (ready > 0) g.fill(x + 4, y + 20, x + 4 + Math.max(1, (int) ((w - 8) * ready)), y + 21, ready >= 1 ? GREEN : AMBER);
+        head(g, font, x, y, w, most, now);
         y += 24;
         y = rows(g, font, rows, x, y, w, most, now);
         if (below != null) {
@@ -187,8 +198,27 @@ final class Pinned {
         text(g, font, last.count, x + 22, y + 16, most, SOFT);
     }
 
+    /** The same head, then only the next step. */
+    private static void guided(GuiGraphics g, Font font, boolean right, int y, int width, int height, long now) {
+        Saved saved = ViewerClient.OVERLAY.saved();
+        int most = Math.max(90, width / 2 - 110), lines = Nums.clamp((height - y - 25 - 72 - 13 - 50) / ROW, 0, saved.pinLines);
+        int w = Math.max(wide(font, head.name, most), Guiding.width(font, most, lines)) + 30, h = 25 + Guiding.draw(null, font, 0, 0, w, most, lines, now);
+        int x = right ? width - 4 - w : 4;
+        if (saved.pinBack > 0) g.fill(x, y, x + w, y + h, saved.pinBack == 2 ? 0xA8000000 : 0x50000000);
+        head(g, font, x, y, w, most, now);
+        Guiding.draw(g, font, x, y + 24, w, most, lines, now);
+    }
+
+    private static void head(GuiGraphics g, Font font, int x, int y, int w, int most, long now) {
+        icon(g, head, x + 3, y + 2, now);
+        text(g, font, head.name, x + 22, y + 6, most, Draw.WHITE);
+        g.fill(x + 4, y + 20, x + w - 4, y + 21, LINE);
+        float ready = pin.done() ? 1 : pin.ready();
+        if (ready > 0) g.fill(x + 4, y + 20, x + 4 + Math.max(1, (int) ((w - 8) * ready)), y + 21, ready >= 1 ? GREEN : AMBER);
+    }
+
     /** Returns where they end. */
-    private static int rows(GuiGraphics g, Font font, List<Line> rows, int x, int y, int w, int most, long now) {
+    static int rows(GuiGraphics g, Font font, List<Line> rows, int x, int y, int w, int most, long now) {
         for (Line l : rows) {
             icon(g, l, x + 3, y, now);
             text(g, font, l.name, x + 22, y + 4, most - 14 - font.width(l.count), NAME);
@@ -198,18 +228,18 @@ final class Pinned {
         return y;
     }
 
-    private static void icon(GuiGraphics g, Line l, int x, int y, long now) {
+    static void icon(GuiGraphics g, Line l, int x, int y, long now) {
         if (l.thing != null && l.thing.stuff != null) Draw.stuff(g, l.thing.stuff, x, y, now);
         else if (l.thing != null && l.thing.isFluid()) Draw.fluid(g, new FluidStack(l.thing.fluid, 1), x, y);
         else l.icon.draw(g, x, y, now);
     }
 
-    private static int wide(Font font, Component text, int most) {
+    static int wide(Font font, Component text, int most) {
         int w = font.width(text);
         return w <= most ? w : (int) Math.ceil(w * Draw.small());
     }
 
-    private static void text(GuiGraphics g, Font font, Component text, int x, int y, int most, int colour) {
+    static void text(GuiGraphics g, Font font, Component text, int x, int y, int most, int colour) {
         if (font.width(text) <= most) g.drawString(font, text, x, y, colour, true);
         else Draw.smallText(g, font, text.getVisualOrderText(), x, y + 1, colour, true);
     }

@@ -27,6 +27,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ContainerScreenEvent;
 import net.minecraftforge.client.event.RecipesUpdatedEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderTooltipEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
@@ -54,6 +55,13 @@ public final class ClientLoader {
 
     public static void send(CustomPacketPayload what) {
         Net.CHANNEL.sendToServer(what);
+    }
+
+    /** Each time the world was drawn, before the hand and all that is flat. */
+    public static void world(Runnable what) {
+        MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) what.run();
+        });
     }
 
     /** After each of the game's ticks. */

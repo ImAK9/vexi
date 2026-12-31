@@ -1,5 +1,6 @@
 package com.ak.vexi.tree;
 
+import net.minecraft.resources.RegistryOps;
 import com.ak.vexi.Nums;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -8,9 +9,10 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.FurnaceFuelSlot;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Items;
@@ -58,7 +60,13 @@ public final class Stores {
     /** The ones seen longest ago are forgotten first. */
     static final int MOST = 1000;
 
-    private final Map<Where, Store> all = new HashMap<>();
+    private final Map<Where, Store> all = new HashMap<>(), machines = new HashMap<>();
+    /** The furnaces, tables and machines the player opened, by the block, the last one used last. */
+    private final Map<ResourceLocation, List<Where>> used = new HashMap<>();
+    /** Of one block. */
+    private static final int MOST_USED = 50;
+    /** Goes up when anything changes. */
+    public int changes;
     private @Nullable Pool pool;
 
     public void put(Store store) {
@@ -66,13 +74,60 @@ public final class Stores {
             forget(store.where);
             return;
         }
+        changes++;
         Store old = all.put(store.where, store);
         if (old == null || !old.things.equals(store.things)) pool = null;
         if (all.size() > MOST) forget(all.values().stream().min(Comparator.comparingLong(Store::seen)).orElseThrow().where);
     }
 
     public void forget(Where where) {
-        if (all.remove(where) != null) pool = null;
+        if (all.remove(where) == null) return;
+        pool = null;
+        changes++;
+    }
+
+    // ---- what is no chest ----
+
+    /** What lay in a machine when it was closed; it may be done with it by now. */
+    public void putMachine(Store store) {
+        changes++;
+        if (store.things.isEmpty()) machines.remove(store.where);
+        else machines.put(store.where, store);
+        if (machines.size() > MOST) machines.remove(machines.values().stream().min(Comparator.comparingLong(Store::seen)).orElseThrow().where);
+    }
+
+    public Collection<Store> machines() {
+        return List.copyOf(machines.values());
+    }
+
+    /** The player opened such a block there. */
+    public void use(ResourceLocation block, Where where) {
+        List<Where> all = used.computeIfAbsent(block, b -> new ArrayList<>());
+        if (!all.isEmpty() && all.get(all.size() - 1).equals(where)) return;
+        all.remove(where);
+        all.add(where);
+        if (all.size() > MOST_USED) all.remove(0);
+        changes++;
+    }
+
+    public List<Where> used(ResourceLocation block) {
+        return List.copyOf(used.getOrDefault(block, List.of()));
+    }
+
+    /** That block is gone, with what was in it. */
+    public void lose(ResourceLocation block, Where where) {
+        machines.remove(where);
+        List<Where> all = used.get(block);
+        if (all != null && all.remove(where)) changes++;
+    }
+
+    /** For writing it beside the game. */
+    public Stores copy() {
+        Stores s = new Stores();
+        s.all.putAll(all);
+        s.machines.putAll(machines);
+        used.forEach((b, w) -> s.used.put(b, new ArrayList<>(w)));
+        return s;
     }
 
     public Collection<Store> all() {
@@ -139,17 +194,46 @@ public final class Stores {
         return free < LEAST || free * 2 < others ? null : in.rest();
     }
 
+    /** What lies in a machine, a result that waits too; not what it burns. */
+    public static Map<Thing, Long> inside(AbstractContainerMenu menu, Player player) {
+        Pool in = new Pool();
+        for (Slot s : menu.slots) if (s.container != player.getInventory() && !(s.container instanceof ResultContainer) && !(s instanceof FurnaceFuelSlot) && s.hasItem() && s.mayPickup(player)) in.add(s.getItem());
+        return in.rest();
+    }
+
     // ---- keeping them ----
+
+    public JsonObject write(HolderLookup.Provider registries) {
+        JsonObject j = write(all.values(), registries);
+        j.add("machines", write(machines.values(), registries).get("chests"));
+        JsonArray blocks = new JsonArray();
+        used.forEach((block, all) -> all.forEach(w -> {
+            JsonObject one = new JsonObject();
+            one.addProperty("block", block.toString());
+            write(w, one);
+            blocks.add(one);
+        }));
+        j.add("used", blocks);
+        return j;
+    }
+
+    private static void write(Where where, JsonObject j) {
+        if (where.isPlace()) j.addProperty("dimension", where.dimension);
+        j.addProperty("x", where.pos.getX());
+        j.addProperty("y", where.pos.getY());
+        j.addProperty("z", where.pos.getZ());
+    }
+
+    private static Where where(JsonObject j) {
+        return new Where(j.has("dimension") ? j.get("dimension").getAsString() : "", new BlockPos(j.get("x").getAsInt(), j.get("y").getAsInt(), j.get("z").getAsInt()));
+    }
 
     public static JsonObject write(Collection<Store> stores, HolderLookup.Provider registries) {
         var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         JsonArray list = new JsonArray();
         for (Store s : stores) {
             JsonObject j = new JsonObject();
-            if (s.where.isPlace()) j.addProperty("dimension", s.where.dimension);
-            j.addProperty("x", s.where.pos.getX());
-            j.addProperty("y", s.where.pos.getY());
-            j.addProperty("z", s.where.pos.getZ());
+            write(s.where, j);
             j.addProperty("name", s.name);
             j.addProperty("seen", s.seen);
             JsonArray things = new JsonArray();
@@ -169,17 +253,27 @@ public final class Stores {
 
     /** Things whose mod is gone are left out. Throws if the file is not one of ours. */
     public static Stores read(JsonObject from, HolderLookup.Provider registries) {
-        var ops = RegistryOps.create(JsonOps.INSTANCE, registries);
         Stores all = new Stores();
-        for (JsonElement e : from.getAsJsonArray("chests")) {
+        read(from.getAsJsonArray("chests"), registries).forEach(all::put);
+        if (from.has("machines")) read(from.getAsJsonArray("machines"), registries).forEach(all::putMachine);
+        if (from.has("used")) for (JsonElement e : from.getAsJsonArray("used")) {
+            ResourceLocation block = ResourceLocation.tryParse(e.getAsJsonObject().get("block").getAsString());
+            if (block != null) all.use(block, where(e.getAsJsonObject()));
+        }
+        return all;
+    }
+
+    private static List<Store> read(JsonArray from, HolderLookup.Provider registries) {
+        var ops = RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, registries);
+        List<Store> all = new ArrayList<>();
+        for (JsonElement e : from) {
             JsonObject j = e.getAsJsonObject();
             Map<Thing, Long> things = new LinkedHashMap<>();
             for (JsonElement o : j.getAsJsonArray("things")) {
                 Thing t = Trees.readThing(o.getAsJsonObject().get("thing"), ops);
                 if (t != null) things.put(t, Nums.clamp(o.getAsJsonObject().get("count").getAsLong(), 1, Long.MAX_VALUE));
             }
-            Where where = new Where(j.has("dimension") ? j.get("dimension").getAsString() : "", new BlockPos(j.get("x").getAsInt(), j.get("y").getAsInt(), j.get("z").getAsInt()));
-            all.put(new Store(where, j.get("name").getAsString(), j.get("seen").getAsLong(), things));
+            all.add(new Store(where(j), j.get("name").getAsString(), j.get("seen").getAsLong(), things));
         }
         return all;
     }
