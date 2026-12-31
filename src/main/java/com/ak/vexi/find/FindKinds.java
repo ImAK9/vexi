@@ -11,6 +11,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -85,16 +86,57 @@ public final class FindKinds {
 
     // ---- ores ----
 
+    /** In a few words where a thing comes from: an ore, a block, a mob or a chest. at: "Most at Y 16", for an ore. dimension: null if it does not matter. */
+    public record Hint(Component from, @Nullable Component at, @Nullable ResourceLocation dimension) {}
+
+    /** null if nobody knows, or if the thing is a block that only has to be dug up. here: the dimension the player is in, whose ores come first. */
+    public static @Nullable Hint hint(Finds finds, ItemStack thing, ResourceLocation here) {
+        Finds.Ore ore = null;
+        for (Finds.Ore o : finds.ores())
+            if ((ore == null || !ore.dimension().equals(here) && o.dimension().equals(here)) && (o.blocks().contains(thing.getItem()) || o.gives().stream().anyMatch(g -> g.is(thing.getItem())))) ore = o;
+        if (ore != null) {
+            float[] amounts = amounts(ore);
+            List<int[]> tops = tops(amounts);
+            return new Hint(new ItemStack(ore.blocks().getFirst()).getHoverName(), most(ore, amounts, tops.size() > 1 && isMountains(ore, tops) ? List.of(tops.getFirst()) : tops), ore.dimension());
+        }
+        for (Finds.Where where : List.of(Finds.Where.BLOCK, Finds.Where.MOB, Finds.Where.CHEST)) {
+            if (where == Finds.Where.CHEST && thing.getItem() instanceof BlockItem) return null;   // some chest has a log too
+            Given best = null;
+            for (Finds.Source s : finds.sources()) if (s.where() == where) for (Finds.Loot l : s.loot()) {
+                if (!l.item().is(thing.getItem())) continue;
+                if (where == Finds.Where.BLOCK && BuiltInRegistries.BLOCK.get(s.id()).asItem() == thing.getItem()) return null;
+                Given g = new Given(s, l);
+                if (best == null || BEST.compare(g, best) < 0) best = g;
+            }
+            if (best != null) return new Hint(switch (where) {
+                case BLOCK -> BuiltInRegistries.BLOCK.get(best.source.id()).getName();
+                case MOB -> BuiltInRegistries.ENTITY_TYPE.get(best.source.id()).getDescription();
+                default -> chest(best.source.id());
+            }, null, null);
+        }
+        return null;
+    }
+
+    private static float[] amounts(Finds.Ore o) {
+        float[] amounts = new float[o.amounts().size()];
+        for (int i = 0; i < amounts.length; i++) amounts[i] = o.amounts().get(i) / 65535F;
+        return amounts;
+    }
+
+    /** The game tries there everywhere, but there is stone only in mountains. */
+    private static boolean isMountains(Finds.Ore o, List<int[]> tops) {
+        return o.dimension().getPath().equals("overworld") && o.from() + tops.getLast()[0] > PLAINS;
+    }
+
     private static Page ore(Finds.Ore o) {
         List<Slot> unseen = new ArrayList<>();
         for (var i : o.blocks()) unseen.add(Slot.item(Slot.Role.OUT, new ItemStack(i)));
         for (ItemStack s : o.gives()) unseen.add(Slot.item(Slot.Role.OUT, s));
-        float[] amounts = new float[o.amounts().size()];
-        for (int i = 0; i < amounts.length; i++) amounts[i] = o.amounts().get(i) / 65535F;
+        float[] amounts = amounts(o);
 
         List<Component> lines = new ArrayList<>(), tip = new ArrayList<>();
         List<int[]> tops = tops(amounts);
-        if (o.dimension().getPath().equals("overworld") && o.from() + tops.getLast()[0] > PLAINS) {   // the game tries there everywhere, but there is stone only in mountains
+        if (isMountains(o, tops)) {
             if (tops.size() == 1) lines.add(Component.translatable("vexi.only_mountains"));
             else {
                 lines.add(Component.translatable("vexi.also_mountains", mid(o, tops.getLast())));

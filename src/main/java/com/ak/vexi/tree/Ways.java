@@ -52,16 +52,22 @@ public final class Ways {
     private static final int MOST = 300;
     /** Liquids looked at to tell how far one is, and what stands for too far. */
     private static final int MOST_LIQUIDS = 200, FAR = 1000;
+    /** So many things are looked at to see whether a way leads back. */
+    private static final int MOST_ROUND = 12;
     /** What comes from the world or stands for it: a tree ends there, unless the player goes on. Few pack makers would want more, and a click changes it. */
     private static final List<TagKey<Item>> GATHERED = Stream.of("c:ingots", "c:gems", "c:raw_materials", "c:ores", "c:cobblestones", "c:stones", "c:sands", "c:gravels", "c:netherracks", "c:end_stones", "c:obsidians",
             "c:leathers", "c:strings", "c:feathers", "c:bones", "c:slime_balls", "c:gunpowders", "c:ender_pearls", "c:nether_stars", "c:rods/blaze", "c:rods/breeze", "c:dusts/redstone", "c:dusts/glowstone", "c:crops", "c:seeds", "c:eggs",
             "c:mushrooms", "minecraft:logs", "minecraft:coals", "minecraft:wool", "minecraft:flowers", "minecraft:dirt").map(id -> TagKey.create(Registries.ITEM, ResourceLocation.parse(id))).toList();
 
+    /** What is gathered in a tree, but does not lie around. */
+    private static final TagKey<Item> INGOTS = TagKey.create(Registries.ITEM, ResourceLocation.parse("c:ingots")), STONES = TagKey.create(Registries.ITEM, ResourceLocation.parse("c:stones")), RAW = TagKey.create(Registries.ITEM, ResourceLocation.parse("c:raw_materials"));
+
     /** Tabs of other viewers that tell something else than how to make a thing: texts, what is mended or enchanted, where it is found or bought. */
     private static final Set<String> NONE = Set.of("jei", "jeresources", "jei_biome", "minecraft:anvil", "vexi:about",
             "industrialforegoing:machine_produce", "industrialforegoing:fluid_extractor");   // the machine stays, and a log gives latex many times
     /** Machines nobody means unless they say so, as they make what the world gives as well, or take finished things apart. */
-    private static final Set<String> SELDOM = Set.of("minecraft:compostable", "hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging");
+    private static final Set<String> SELDOM = Set.of("minecraft:compostable", "hostilenetworks:loot_fabricator", "hostilenetworks:sim_chamber", "twilightforest:uncrafting", "apotheosis:salvaging",
+            "occultism:miner", "mekanism:nucleosynthesizing");
     /** Recipes few mean, though what goes in is only gathered: most have wood, not bamboo. */
     private static final Set<String> RARE = Set.of("minecraft:crafting|minecraft:stick_from_bamboo_item");
 
@@ -73,6 +79,7 @@ public final class Ways {
     private final Map<Way, Object> from = new IdentityHashMap<>();
     private final Map<Thing, String> usual = new HashMap<>();
     private final Map<Thing, String> machine = new HashMap<>();
+    private final Map<Thing, String> further = new HashMap<>(), apart = new HashMap<>();
     private final Map<Thing, Integer> far = new HashMap<>();
     private Map<Item, List<ItemStack>> builds = Map.of();
     /** Kinds whose machines failed to say it, told once. */
@@ -266,6 +273,56 @@ public final class Ways {
         return id.isEmpty() ? null : byId(thing, id);
     }
 
+    /** How a player comes to an ingot or a stone, where a tree ends: from the raw metal if there is any. null for what the world has itself. */
+    public @Nullable Way further(Thing thing) {
+        if (thing.isFluid() || !thing.stack.is(INGOTS) && !thing.stack.is(STONES)) return null;
+        String id = further.get(thing);
+        if (id == null) {
+            Way way = null;
+            for (Way w : of(thing)) {
+                if (!fits(thing, w, false) || w.in().stream().anyMatch(p -> !p.kept() && p.any().stream().noneMatch(t -> !t.isFluid() && t.stack.is(RAW)))) continue;
+                if (way == null || w.kind().getPath().equals("smelting") && !way.kind().getPath().equals("smelting")) way = w;
+            }
+            if (way == null) way = best(thing, false);
+            if (way != null && !thing.stack.is(INGOTS) && way.in().stream().filter(p -> !p.kept()).count() != 1) way = null;   // andesite is dug up, not mixed
+            further.put(thing, id = way == null ? "" : way.id());
+        }
+        return id.isEmpty() ? null : byId(thing, id);
+    }
+
+    /** The usual way where ingots are made too: not from an ingot that is itself made of this, as a dust and its ingot are. */
+    public @Nullable Way apart(Thing thing) {
+        String id = apart.get(thing);
+        if (id == null) {
+            Way way = usual(thing);
+            if (way != null && leadsBack(thing, way)) {
+                Set<Way> not = new HashSet<>(Set.of(way));
+                way = best(thing, false, not);
+                while (way != null && (not.contains(way) || leadsBack(thing, way))) way = not.add(way) ? best(thing, false, not) : null;
+            }
+            apart.put(thing, id = way == null ? "" : way.id());
+        }
+        return id.isEmpty() ? null : byId(thing, id);
+    }
+
+    /** Whether making what goes in takes the thing itself. */
+    private boolean leadsBack(Thing thing, Way w) {
+        Set<Thing> seen = new HashSet<>();
+        ArrayDeque<Way> todo = new ArrayDeque<>(List.of(w));
+        while (!todo.isEmpty() && seen.size() < MOST_ROUND) {
+            Way next = todo.poll();
+            for (Way.Part p : next.in()) {
+                if (p.kept()) continue;
+                if (next != w && goesIn(thing, p)) return true;
+                Thing from = first(p, thing);
+                if (from.isFluid() || !seen.add(from)) continue;
+                Way its = isGathered(from) ? further(from) : usual(from);
+                if (its != null) todo.add(its);
+            }
+        }
+        return false;
+    }
+
     /** The same for a factory: a machine comes before the hand, if one makes it as well. */
     public @Nullable Way machine(Thing thing) {
         Way usual = usual(thing);
@@ -280,6 +337,14 @@ public final class Ways {
 
     /** New before dyed over, of the book before other mods' pages, from what is gathered before what is made first, without a tool before with one, from few things before many, from a liquid that is near before one that takes many steps; else the first. timed: only a machine of the book that is there to make it. */
     private @Nullable Way best(Thing thing, boolean timed) {
+        Set<Way> round = new HashSet<>();
+        Way best = best(thing, timed, round);
+        while (best != null && round.size() < MOST_ROUND && rounds(thing, best) && round.add(best)) best = best(thing, timed, round);
+        return best;
+    }
+
+    /** round: ways that lead back to the thing, only taken if there is no other. */
+    private @Nullable Way best(Thing thing, boolean timed, Set<Way> round) {
         Way best = null;
         int least = timed ? 1000 : Integer.MAX_VALUE, near = -1;
         for (Way w : of(thing)) {
@@ -292,7 +357,7 @@ public final class Ways {
                     if (!isGathered(first(p, thing))) made = 1;
                 }
             }
-            int cost = (turns(thing, w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.stuff != null || thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000)   // a gas split off is no by-product
+            int cost = (turns(thing, w) || round.contains(w) ? 2000 : 0) + (foreign.contains(w.kind()) ? 400 : 0) + (thing.stuff != null || thing.madeAs(w.out().getFirst().thing()) ? 0 : 1000)   // a gas split off is no by-product
                      + made * 500 + (RARE.contains(w.id()) ? 600 : 0) + kept * 100 + Math.min(parts, 99);
             if (cost < least) {
                 least = cost;
@@ -408,7 +473,10 @@ public final class Ways {
     private boolean circles(Thing thing, Way w) {
         int used = 0;
         for (Way.Part p : w.in()) {
-            if (p.kept()) continue;
+            if (p.kept()) {
+                if (p.any().stream().allMatch(thing::takes)) return true;   // a dye that is only copied
+                continue;
+            }
             used++;
             for (Thing t : p.any()) if (thing.takes(t) || t.takes(thing) || thing.isFluid() && holds(t, thing)) return true;
         }
@@ -416,10 +484,15 @@ public final class Ways {
             Thing from = first(p, thing);
             if (p.kept() || isGathered(from)) continue;
             List<Way> back = of(from);
-            // unpacked: it is made from nothing but this. Or it can not be had without this, as a honey block without honey
-            if (used == 1 && back.stream().anyMatch(b -> b.in().stream().allMatch(q -> q.kept() || goesIn(thing, q))) || !back.isEmpty() && back.stream().allMatch(b -> b.in().stream().anyMatch(q -> !q.kept() && goesIn(thing, q)))) return true;
+            // unpacked: it is made from nothing but this, not from an ore as well. Or it can not be had without this, as a honey block without honey
+            if (used == 1 && back.stream().anyMatch(b -> b.in().stream().allMatch(q -> q.kept() || goesIn(thing, q))) && back.stream().noneMatch(b -> isGathered(from, b) && b.in().stream().noneMatch(q -> goesIn(thing, q))) || !back.isEmpty() && back.stream().allMatch(b -> b.in().stream().anyMatch(q -> !q.kept() && goesIn(thing, q)))) return true;
         }
         return false;
+    }
+
+    /** Whether all that goes in is gathered. */
+    private static boolean isGathered(Thing made, Way w) {
+        return w.isSure(made) && !SELDOM.contains(w.kind().toString()) && w.in().stream().allMatch(p -> p.kept() || !p.any().getFirst().isFluid() && isGathered(first(p, made)));
     }
 
     /** Whether it is made from something that can be made from it, as one colour from another. */
@@ -427,6 +500,25 @@ public final class Ways {
         for (Way.Part p : w.in()) {
             Thing from = first(p, thing);
             if (!p.kept() && !isGathered(from) && of(from).stream().anyMatch(b -> b.in().stream().anyMatch(q -> !q.kept() && goesIn(thing, q)))) return true;
+        }
+        return false;
+    }
+
+    /** The same over several steps, each from one thing only: planks laid across, packed, and laid along again. */
+    private boolean rounds(Thing thing, Way w) {
+        Way.Part from = only(w);
+        if (from == null) return false;
+        Set<Thing> seen = new HashSet<>();
+        ArrayDeque<Thing> todo = new ArrayDeque<>(List.of(first(from, thing)));
+        while (!todo.isEmpty() && seen.size() < MOST_ROUND) {
+            Thing t = todo.poll();
+            if (isGathered(t) || !seen.add(t)) continue;
+            for (Way b : of(t)) {
+                Way.Part p = only(b);
+                if (p == null) continue;
+                if (goesIn(thing, p)) return true;
+                todo.add(first(p, t));
+            }
         }
         return false;
     }

@@ -8,6 +8,7 @@ import com.mojang.datafixers.util.Either;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -67,6 +68,11 @@ public final class ClientLoader {
 
     public static void send(CustomPacketPayload what) {
         ClientPlayNetworking.send(what);
+    }
+
+    /** Each time the world was drawn, before the hand and all that is flat. */
+    public static void world(Runnable what) {
+        WorldRenderEvents.LAST.register(world -> what.run());
     }
 
     /** After each of the game's ticks. */

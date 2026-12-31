@@ -102,6 +102,10 @@ public final class ClientBook {
         return direct.contains(mod);
     }
 
+    static Finds finds() {
+        return finds;
+    }
+
     /** What multiblocks take besides their controller, by it. */
     static Map<Item, List<ItemStack>> builds() {
         return builds;

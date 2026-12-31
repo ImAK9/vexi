@@ -218,6 +218,13 @@ final class FindTests {
         check(h, gold.get(0).biomes().isEmpty() && gold.get(1).biomes().size() == 3, "gold's biomes: " + gold.get(1).biomes());
         same(h, ores(h, Items.ANCIENT_DEBRIS).getFirst().dimension().getPath(), "the_nether", "where debris is");
         check(h, finds(h).ores().stream().noneMatch(o -> o.gives().stream().anyMatch(s -> s.is(Items.FLINT))), "flint lies in the ground");
+        same(h, java.util.stream.Stream.of(Items.RAW_IRON, Items.QUARTZ, Items.FLINT, Items.LEATHER, Items.OAK_LOG, Items.STICKY_PISTON).map(i -> hint(h, i)).toList(),
+                List.of("Iron Ore, Most at Y 16", "Nether Quartz Ore, Y 10 to 117", "Gravel", "Cow", "", ""), "where the guide sends a player");
+    }
+
+    private static String hint(GameTestHelper h, Item item) {
+        FindKinds.Hint hint = FindKinds.hint(finds(h), new ItemStack(item), net.minecraft.resources.ResourceLocation.withDefaultNamespace("overworld"));
+        return hint == null ? "" : hint.from().getString() + (hint.at() == null ? "" : ", " + hint.at().getString());
     }
 
     private static List<Finds.Ore> ores(GameTestHelper h, Item block) {

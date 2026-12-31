@@ -103,6 +103,7 @@ public final class ViewerClient {
         ClientLoader.tick(Pinned::tick);
         ClientLoader.tooltips(Draw::nameOnce);
         Chests.register();
+        Guiding.register();
         ClientBook.register();
         OVERLAY.register();
     }
