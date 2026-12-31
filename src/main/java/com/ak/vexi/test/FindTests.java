@@ -393,6 +393,7 @@ final class FindTests {
         check(h, offers > 40_000, "only " + offers + " offers");
         check(h, all.stream().filter(t -> t.who().equals(Finds.Trade.WANDERER)).count() > 60, "few offers of the wandering trader");
         check(h, all.stream().noneMatch(t -> t.gives().isEmpty() || t.uses() == 0), "offers that sell out after an unknown time");
+        same(h, all.stream().filter(t -> t.who().getPath().equals("librarian") && t.level() == 2 && t.gives().is(Items.ENCHANTED_BOOK)).mapToInt(Finds.Trade::high).max().orElse(0), 64, "the most a book costs");
         same(h, all.stream().filter(t -> t.who().getPath().equals("cartographer") && t.gives().is(Items.FILLED_MAP)).map(t -> t.gives().getHoverName().getString() + " " + t.wants()).toList(), List.of("Ocean Explorer Map [13 emerald, 1 compass]", "Woodland Explorer Map [14 emerald, 1 compass]"), "maps of a cartographer");
         int kinds = offered(h, all, Finds.Trade.WANDERER, 0, Finds.Trade.WANDERER, "the wandering trader", () -> new net.minecraft.world.entity.npc.WanderingTrader(EntityType.WANDERING_TRADER, h.getLevel()).getOffers());
         same(h, kinds, 360, "offers of 60 wandering traders");
