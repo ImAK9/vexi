@@ -318,21 +318,23 @@ final class Draw {
         g.renderOutline(x, y, 16, 16, on || hot ? WHITE : 0xFFA0A0A0);
     }
 
-    /** Around the small + and -, so that they show on white things too. */
-    private static final int EDGE = 0xFF202020;
+    /** Under the small + and -, as dark as the shadow of the game's own white text. */
+    private static final int SHADOW = 0xFF3F3F3F;
 
     /** The small + on a cell that holds several: in its lower corner, to cover as little as can be. */
     static void many(GuiGraphics g, int x, int y) {
-        fewer(g, x, y);
-        g.fill(x + 13, y + 12, x + 16, y + 13, EDGE);
-        g.fill(x + 13, y + 16, x + 16, y + 17, EDGE);
-        g.fill(x + 14, y + 13, x + 15, y + 14, WHITE);
-        g.fill(x + 14, y + 15, x + 15, y + 16, 0xFFD0D0D0);
+        cross(g, x + 1, y + 1, SHADOW);
+        cross(g, x, y, WHITE);
+    }
+
+    private static void cross(GuiGraphics g, int x, int y, int c) {
+        g.fill(x + 13, y + 14, x + 16, y + 15, c);
+        g.fill(x + 14, y + 13, x + 15, y + 16, c);
     }
 
     /** The small - on the first cell of an open group. */
     static void fewer(GuiGraphics g, int x, int y) {
-        g.fill(x + 12, y + 13, x + 17, y + 16, EDGE);
+        g.fill(x + 14, y + 15, x + 17, y + 16, SHADOW);
         g.fill(x + 13, y + 14, x + 16, y + 15, WHITE);
     }
 
