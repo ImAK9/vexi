@@ -1,3 +1,14 @@
+## 0.3.0
+
+**Added**
+- Gases of other mods in trees and factories
+
+**Changed**
+- Needs VEXI 0.5.0 or newer
+
+**Fixed**
+- Charged tools listed twice in the anvil
+
 ## 0.2.2
 
 **Added**

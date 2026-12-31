@@ -1,3 +1,22 @@
+## 0.5.0
+
+**Added**
+- Guide me: the next step of a tree on your screen, with the right chest or machine outlined
+- Machine upgrades in the factory planner
+- Planner support for Ender IO, Applied Energistics 2, ExtendedAE, Advanced AE, Powah, Industrial Foregoing and Farmer's Delight
+- Plans that start from your machines, your power or an ingredient
+- Build it: tick off the machines you have built
+- Amounts for each second, minute or hour
+- Trees and factories to share as text
+
+**Changed**
+- Clearer tooltips in trees and factories
+- Smaller + on groups
+- Clearer composting chances
+
+**Fixed**
+- Too few generators in some factories
+
 ## 0.4.0
 
 **Added**
