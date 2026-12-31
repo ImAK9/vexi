@@ -156,6 +156,8 @@ public final class TradeReader {
         int like = 1;
         /** Whether these villagers always have something to offer from it. */
         boolean sure = true;
+        /** Whether it is not the same each time, a price for one. */
+        boolean differs;
     }
 
     private void add(List<Finds.Trade> all, Pool pool) {
@@ -221,7 +223,7 @@ public final class TradeReader {
         Map<Key, Seen> all = new LinkedHashMap<>();
         Edges random = new Edges(RandomSource.create(27));
         who.forEach((origin, entity) -> {
-            int nothing = 0, times = SAME, i = 0;
+            int nothing = 0, times = e.differs ? MANY : SAME, i = 0;
             Set<Key> here = new HashSet<>();
             for (; i < times; i++) {
                 MerchantOffer o = listing.getOffer(entity, random);
@@ -235,7 +237,10 @@ public final class TradeReader {
                 Seen s = all.get(key);
                 boolean more = s == null || s.add(o);
                 if (s == null) all.put(key, new Seen(o));
-                if (more && i > 0) times = MANY;
+                if (more && i > 0) {
+                    e.differs = true;   // for the villagers after this one too
+                    times = MANY;
+                }
                 if (all.size() > KINDS) throw new IllegalStateException("gives too many things");
             }
             here.forEach(k -> all.get(k).origins.add(origin));

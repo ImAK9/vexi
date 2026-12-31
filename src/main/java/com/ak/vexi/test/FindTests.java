@@ -403,6 +403,7 @@ final class FindTests {
             var trader = all.stream().filter(t -> t.who().equals(Finds.Trade.WANDERER)).toList();
             check(h, trader.size() > 60, "only " + trader.size() + " offers of the wandering trader");
             check(h, all.stream().noneMatch(t -> t.gives().isEmpty() || t.uses() == 0), "offers that sell out after an unknown time");
+            same(h, all.stream().filter(t -> t.who().getPath().equals("librarian") && t.level() == 2 && t.gives().is(Items.ENCHANTED_BOOK)).mapToInt(Finds.Trade::high).max().orElse(0), 64, "the most a book costs");
             same(h, all.stream().filter(t -> t.who().getPath().equals("cartographer") && t.gives().is(Items.FILLED_MAP)).count() >= 3, true, "maps of a cartographer");
         }
         var wanderer = new net.minecraft.world.entity.npc.WanderingTrader(EntityType.WANDERING_TRADER, h.getLevel());
