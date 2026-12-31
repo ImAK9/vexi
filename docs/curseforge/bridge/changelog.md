@@ -1,3 +1,11 @@
+## 0.3.0
+
+**Added**
+- Mekanism's gases in trees and factories
+
+**Changed**
+- Needs VEXI 0.5.0 or newer
+
 ## 0.2.2
 
 **Added**
