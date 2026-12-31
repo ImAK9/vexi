@@ -10,6 +10,7 @@ For NeoForge and Fabric on Minecraft 1.21.1. Other versions have [their own bran
 - **Know where to find it.** Ores by height, what chests, mobs and blocks give, fishing and villager trades.
 - **See what goes into it.** <kbd>T</kbd> opens an item's tree, with what to gather and every step in order.
 - **Craft it all at once.** <kbd>Craft all</kbd> makes a tree's steps in a crafting table, from what you carry.
+- **Follow it step by step.** <kbd>Guide me</kbd> shows the next step, which chest has your things and which machine to use.
 - **Plan a factory.** How many machines you need for so many a minute.
 - **Keep it in sight.** Pin a tree and see what is still missing while you play.
 
