@@ -42,4 +42,4 @@ With a plugin you get a proper page for your machine, a working + button, the fa
 
 ## Will it break?
 
-Only use `com.ak.vexi.api` and `com.ak.vexi.api.client`. The rest of VEXI can change in any update. VEXI is at 0.4.0, so the API can still change before 1.0 too. If it does, it'll be in the changelog.
+Only use `com.ak.vexi.api` and `com.ak.vexi.api.client`. The rest of VEXI can change in any update. VEXI is at 0.5.0, so the API can still change before 1.0 too. If it does, it'll be in the changelog.
